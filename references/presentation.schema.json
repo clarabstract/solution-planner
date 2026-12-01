@@ -1,0 +1,635 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/clarabstract/solution-planner/v0.3/references/presentation.schema.json",
+  "title": "Presentation",
+  "description": "How the review page walks a person through a plan: the order to read things in, which diagrams to draw, and the notes a reviewer needs. This covers the shape of the file. Whether references resolve, and the other checks, are listed in the format reference.",
+  "type": "object",
+  "required": [
+    "summary",
+    "story"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "summary": {
+      "description": "The plan in two or three sentences, for someone who reads nothing else. May contain `code` in backticks and {references}.",
+      "$ref": "#/definitions/prose"
+    },
+    "story": {
+      "description": "The sections, in reading order, from the problem down to what's out. Aim for five to nine. Each should make sense having read only the ones before it.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/section"
+      }
+    },
+    "notes": {
+      "description": "What the reviewer has to weigh that the spec doesn't hold, because the spec records the result and not how it was reached. A note on an item shows after the block that first shows that item in full; every other note has to appear in a notes block.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/note"
+      }
+    },
+    "attention": {
+      "description": "Which spec items deserve more or less of the reviewer's attention than usual. The most specific entry that covers an item decides its level; everything else is normal.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/attentionEntry"
+      }
+    }
+  },
+  "definitions": {
+    "prose": {
+      "description": "Prose. `code` in backticks and a reference in braces, such as {solution-spec.components.billing-service}, are allowed inside it; everything else is plain text.",
+      "type": "string",
+      "minLength": 1
+    },
+    "reference": {
+      "description": "A reference, written from spec/, such as solution-spec.components.billing-service or requirements.remind.at-most-weekly.",
+      "type": "string",
+      "minLength": 1
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/reference"
+      }
+    },
+    "thing": {
+      "description": "A component reference, or a plain name for someone or something outside the plan that the picture needs, such as caller or your handlers.",
+      "type": "string",
+      "minLength": 1
+    },
+    "section": {
+      "type": "object",
+      "required": [
+        "title",
+        "blocks"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "description": "A name for the section, in kebab-case and unique within the story, that the reviewer's answers and questions point at. Left out, the section is named by its title.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "title": {
+          "description": "The section's title.",
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "description": "A short paragraph. May contain `code` in backticks and {references}.",
+          "$ref": "#/definitions/prose"
+        },
+        "blocks": {
+          "description": "What the section shows, in order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/block"
+          }
+        }
+      }
+    },
+    "block": {
+      "description": "One block of a section. The block field names its type.",
+      "type": "object",
+      "required": [
+        "block"
+      ],
+      "properties": {
+        "block": {
+          "enum": [
+            "facts",
+            "map",
+            "flow",
+            "components",
+            "requirements",
+            "constraints",
+            "no-gos",
+            "order",
+            "notes"
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "$ref": "#/definitions/factsBlock"
+        },
+        {
+          "$ref": "#/definitions/mapBlock"
+        },
+        {
+          "$ref": "#/definitions/flowBlock"
+        },
+        {
+          "$ref": "#/definitions/componentsBlock"
+        },
+        {
+          "$ref": "#/definitions/requirementsBlock"
+        },
+        {
+          "$ref": "#/definitions/constraintsBlock"
+        },
+        {
+          "$ref": "#/definitions/noGosBlock"
+        },
+        {
+          "$ref": "#/definitions/orderBlock"
+        },
+        {
+          "$ref": "#/definitions/notesBlock"
+        }
+      ]
+    },
+    "caption": {
+      "description": "One sentence stating what the picture shows. May contain `code` in backticks and {references}.",
+      "$ref": "#/definitions/prose"
+    },
+    "factsBlock": {
+      "description": "Top-level fields of the spec, shown as they are.",
+      "type": "object",
+      "required": [
+        "block",
+        "fields"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "const": "facts"
+        },
+        "fields": {
+          "description": "Any of problem, budget and stakes.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "problem",
+              "budget",
+              "stakes"
+            ]
+          }
+        }
+      }
+    },
+    "mapBlock": {
+      "description": "A diagram of components and their connections. Every connection between two components on the map is drawn as an arrow from from to to.",
+      "type": "object",
+      "required": [
+        "block",
+        "layers"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "const": "map"
+        },
+        "layers": {
+          "description": "A list of rows, top to bottom. All rows share one grid of equal columns, as many as the widest row needs. Put callers above what they call, make a box as wide as what sits under or over it, and put what everything calls in a column of its own at the side. Keep to about twelve boxes.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "array",
+            "items": {
+              "description": "A cell: a reference (one column), {item, span} (a box several columns wide), ~ (an empty cell), or a plain name for something outside the plan.",
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/definitions/thing"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "item"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "item": {
+                      "description": "The component reference or outside name to draw.",
+                      "$ref": "#/definitions/thing"
+                    },
+                    "span": {
+                      "description": "How many columns wide the box is. Defaults to 1.",
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "subtitles": {
+          "description": "A map from a component reference or outside name to a few words shown under its name in the box, saying what it does in this picture.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "labels": {
+          "description": "A map from a connection reference to a few words for its arrow, such as the call made or the route taken. Label the arrows the picture is about.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "arrows": {
+          "description": "Extra arrows, for anything that involves an outside name. Connections between components always come from the spec.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "description": "Where the arrow starts: a component reference or an outside name.",
+                "$ref": "#/definitions/thing"
+              },
+              "to": {
+                "description": "Where the arrow ends: a component reference or an outside name.",
+                "$ref": "#/definitions/thing"
+              },
+              "label": {
+                "description": "A few words for the arrow.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        "groups": {
+          "description": "Components that play the same part and sit side by side in one row. The map draws a frame around them, and one arrow to or from the frame where every member shares a connection that would not be straight.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "items"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "description": "The label on the frame.",
+                "type": "string",
+                "minLength": 1
+              },
+              "items": {
+                "description": "The components in the group, as references.",
+                "$ref": "#/definitions/references"
+              }
+            }
+          }
+        },
+        "highlight": {
+          "description": "Component references to emphasize; the rest are dimmed.",
+          "$ref": "#/definitions/references"
+        },
+        "caption": {
+          "$ref": "#/definitions/caption"
+        }
+      }
+    },
+    "flowBlock": {
+      "description": "A sequence diagram of one path through the components. Use a flow where the order of calls matters, which a map can't show.",
+      "type": "object",
+      "required": [
+        "block",
+        "steps"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "const": "flow"
+        },
+        "steps": {
+          "description": "The steps in time order. Lifelines appear in the order they're first mentioned.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "from",
+              "to",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "description": "A component reference, or a plain name for someone outside the plan, such as caller or bookkeeper.",
+                "$ref": "#/definitions/thing"
+              },
+              "to": {
+                "description": "A component reference, or a plain name for someone outside the plan.",
+                "$ref": "#/definitions/thing"
+              },
+              "label": {
+                "description": "What happens in this step.",
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "caption": {
+          "$ref": "#/definitions/caption"
+        }
+      }
+    },
+    "componentsBlock": {
+      "description": "A card per component: purpose, owns, does-not, why-separate, its requirements and its connections.",
+      "type": "object",
+      "required": [
+        "block",
+        "items"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "const": "components"
+        },
+        "items": {
+          "description": "The components to show, as references.",
+          "$ref": "#/definitions/references"
+        }
+      }
+    },
+    "requirementsBlock": {
+      "description": "Each requirement's statement and owners, with its cases folded away.",
+      "type": "object",
+      "required": [
+        "block",
+        "items"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "const": "requirements"
+        },
+        "items": {
+          "description": "The requirements to show, as references such as requirements.remind.at-most-weekly.",
+          "$ref": "#/definitions/references"
+        }
+      }
+    },
+    "constraintsBlock": {
+      "description": "Constraint statements.",
+      "type": "object",
+      "required": [
+        "block"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "const": "constraints"
+        },
+        "items": {
+          "description": "The constraints to show. All of them if this is left out.",
+          "$ref": "#/definitions/references"
+        }
+      }
+    },
+    "noGosBlock": {
+      "description": "No-go statements.",
+      "type": "object",
+      "required": [
+        "block"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "const": "no-gos"
+        },
+        "items": {
+          "description": "The no-gos to show. All of them if this is left out.",
+          "$ref": "#/definitions/references"
+        }
+      }
+    },
+    "orderBlock": {
+      "description": "A build order. The spec has no build-order field, so this is where an order the person asked for is shown. If the order is binding, it also has to be a constraint in the spec.",
+      "type": "object",
+      "required": [
+        "block",
+        "steps"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "const": "order"
+        },
+        "steps": {
+          "description": "The steps, in order.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "components"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "description": "What this step builds.",
+                "type": "string",
+                "minLength": 1
+              },
+              "components": {
+                "description": "The components in this step, as references.",
+                "$ref": "#/definitions/references"
+              },
+              "text": {
+                "description": "Why this comes here.",
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "noteKind": {
+      "description": "choice: a boundary that could reasonably go another way. inferred: something the planner worked out rather than was told. provisional: a decision made for now, to be confirmed. unresolved: a question nobody has answered. left-out: a part of the request that isn't in the plan.",
+      "enum": [
+        "choice",
+        "inferred",
+        "provisional",
+        "unresolved",
+        "left-out"
+      ]
+    },
+    "notesBlock": {
+      "description": "The matching notes, collected in one place. A note already placed after its item earlier is left out, unless on names that note's own target.",
+      "type": "object",
+      "required": [
+        "block"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "const": "notes"
+        },
+        "kinds": {
+          "description": "Only notes of these kinds.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/noteKind"
+          }
+        },
+        "on": {
+          "description": "Only notes on these items, or on anything under them: on solution-spec.components collects the notes on every component. Can be combined with kinds.",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/reference"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/reference"
+              }
+            }
+          ]
+        },
+        "remaining": {
+          "description": "Only notes shown nowhere else in the story: not placed after an item, and not in an earlier notes block. Can be combined with kinds and on.",
+          "type": "boolean"
+        }
+      }
+    },
+    "note": {
+      "type": "object",
+      "required": [
+        "key",
+        "kind",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "description": "The note's name, in kebab-case and unique within the file, such as no-monorepo. The reviewer's answers point at a note by it.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "kind": {
+          "$ref": "#/definitions/noteKind"
+        },
+        "on": {
+          "description": "A reference to the item it's about: a component or requirement, a whole section such as solution-spec.components, or the spec itself as solution-spec. Left out, the note is about the whole plan.",
+          "$ref": "#/definitions/reference"
+        },
+        "text": {
+          "description": "The note, in a few sentences.",
+          "$ref": "#/definitions/prose"
+        },
+        "alternative": {
+          "description": "The closest alternative, and what would make it the better one. Required for a choice.",
+          "$ref": "#/definitions/prose"
+        },
+        "level": {
+          "description": "high or low. See attention. A high note is listed first, in the strip at the top; a low one is folded into a count.",
+          "enum": [
+            "high",
+            "low"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "choice"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "alternative"
+        ],
+        "properties": {
+          "alternative": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "attentionEntry": {
+      "type": "object",
+      "required": [
+        "on",
+        "level"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "description": "A reference to the item. It covers the item and everything under it, so requirements.report covers every requirement in that activity.",
+          "$ref": "#/definitions/reference"
+        },
+        "level": {
+          "description": "high: getting it wrong is costly at these stakes, it is hard to reverse, you guessed with little to go on, or it is at odds with something the person said. low: conventional, cheap to change later, or follows mechanically from something already reviewed. normal takes one item back out of a wider high or low.",
+          "enum": [
+            "high",
+            "normal",
+            "low"
+          ]
+        },
+        "why": {
+          "description": "A few words the page shows beside a high item. Required for high. On a low line it is optional and only shows as the line's tooltip.",
+          "$ref": "#/definitions/prose"
+        },
+        "item": {
+          "description": "The exact text of one line of a component's owns or does-not, to rate that line alone. Only with an on ending in owns or does-not. high flags the line and needs a why; low shows it dimmed, as routine; normal is not allowed.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "item": true
+            },
+            "required": ["item"]
+          },
+          "then": {
+            "properties": {
+              "on": {
+                "type": "string",
+                "pattern": "\\.components\\.[^.]+\\.(owns|does-not)$"
+              },
+              "level": {
+                "enum": ["high", "low"]
+              }
+            }
+          }
+        }
+      ],
+      "if": {
+        "properties": {
+          "level": {
+            "const": "high"
+          }
+        },
+        "required": [
+          "level"
+        ]
+      },
+      "then": {
+        "required": [
+          "why"
+        ],
+        "properties": {
+          "why": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

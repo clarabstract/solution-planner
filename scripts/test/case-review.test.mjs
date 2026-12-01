@@ -1,0 +1,49 @@
+// Cases are reviewed up front only for high requirements: what the page shows,
+// and what the served page's scripts add. The scripts need a page to run, so
+// their rules are checked in the source.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { renderPage } from '../page.mjs';
+import { buildModel } from '../resolve.mjs';
+import { fixtureLoaded } from './helpers.mjs';
+
+const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const html = renderPage(buildModel(fixtureLoaded()));
+const entries = [...html.matchAll(/<article class="req lvl-([a-z]+)" id="requirement-[^"]+">[\s\S]*?<\/article>/g)];
+
+test('the cases control says "unreviewed" on every requirement that is not high, and on no high one', () => {
+  assert.ok(entries.some((e) => e[1] === 'high') && entries.some((e) => e[1] !== 'high'));
+  for (const [entry, level] of entries) {
+    assert.equal(/<summary>[^<]*case[^<]*<span class="case-state"> · unreviewed<\/span><\/summary>/.test(entry), level !== 'high', entry.slice(0, 80));
+  }
+  // folded as before
+  assert.doesNotMatch(html, /<details class="req-more[^>]* open/);
+});
+
+test('a requirement rated high through its group is high too: no mark', () => {
+  const loaded = fixtureLoaded();
+  loaded.presentation.attention = [{ on: 'requirements.remind', level: 'high', why: 'The weekly rule.' }];
+  const out = renderPage(buildModel(loaded));
+  const grouped = [...out.matchAll(/<article class="req lvl-high" id="requirement-remind\.[^"]+">[\s\S]*?<\/article>/g)];
+  assert.ok(grouped.length > 1);
+  for (const [entry] of grouped) assert.doesNotMatch(entry, /unreviewed/);
+});
+
+test('"cases reviewed" and the missing-case box are made only for a high requirement; saved ones still show elsewhere', () => {
+  const client = read('review-client.js');
+  assert.match(client, /requirementControls\(it\.on, node\.classList\.contains\('lvl-high'\)\)/);
+  const routine = client.slice(client.indexOf('if (!high) {'), client.indexOf('var cb = el('));
+  assert.match(routine, /data-rv-reviewed/);
+  assert.match(routine, /data-rv-missing/);
+  assert.doesNotMatch(routine, /data-rv-cases|add a missing case/);
+});
+
+test('the widget counts and lists high requirements whose cases are not reviewed, and opens them', () => {
+  const widget = read('progress-widget.js');
+  assert.match(widget, /if \(!node \|\| !node\.classList\.contains\('lvl-high'\)\) return null;/);
+  assert.match(widget, /\.cases !== 'reviewed'; \}\);/);
+  assert.match(widget, /var total = notes\.length \+ cases\.length;/);
+  assert.match(widget, /'Read the ' \+ plural\(n\.n, 'case'\) \+ ' of ' \+ n\.key/);
+  assert.match(widget, /show\(req, 'start', req\.querySelector\(':scope > details\.req-more'\)\)/);
+});

@@ -1,0 +1,205 @@
+summary: >
+  A weekly {solution-spec.components.send-reminders} script asks the billing service which
+  invoices are overdue, has a skill word each reminder and sends it
+  through an email provider. The bookkeeper stops writing reminders
+  by hand and only reads what went out.
+
+attention:
+  - on: solution-spec.components.billing-service
+    level: high
+    why: It changes a service other things already depend on.
+  - on: solution-spec.components.client-directory
+    level: low
+  - on: requirements.remind
+    level: low
+  - on: requirements.remind.at-most-weekly
+    level: high
+    why: Defines the weekly limit, which is easy to get subtly wrong.
+  - on: requirements.remind.after-a-week
+    level: normal
+  - on: solution-spec.no-gos
+    level: low
+  - on: solution-spec.no-gos.taking-payment
+    level: high
+    why: Moving money is the one thing a reminder must never do.
+
+story:
+  - title: The problem
+    text: >
+      Late invoices are chased by hand, so reminders go out late or
+      not at all. The plan is deliberately small, and the only change
+      to something that already exists is {solution-spec.components.billing-service}.
+    blocks:
+      - block: facts
+        fields: [problem, budget, stakes]
+      - block: notes
+        kinds: [left-out]
+        on: solution-spec.no-gos
+
+  - title: The whole shape
+    key: whole-shape
+    text: >
+      One script drives everything. The `billing-service` is
+      changed; the rest is new or already there. The wording lives in
+      {solution-spec.components.write-reminder}.
+    blocks:
+      - block: map
+        layers:
+          - [~, bookkeeper, ~]
+          - [{item: solution-spec.components.send-reminders, span: 3}]
+          - [solution-spec.components.billing-service,
+             solution-spec.components.write-reminder,
+             solution-spec.components.client-directory]
+          - [~, solution-spec.components.email-provider, ~]
+        subtitles:
+          bookkeeper: starts the round
+          solution-spec.components.send-reminders: the weekly round, once a week on Monday
+          solution-spec.components.write-reminder: wording only
+          solution-spec.components.email-provider: delivers the email
+        arrows:
+          - {from: bookkeeper, to: solution-spec.components.send-reminders,
+             label: starts}
+        groups:
+          - title: What the script asks
+            items:
+              - solution-spec.components.billing-service
+              - solution-spec.components.write-reminder
+              - solution-spec.components.client-directory
+        labels:
+          solution-spec.connections.script-reads-billing: asks
+          solution-spec.connections.script-sends-email: sends
+        caption: >
+          {solution-spec.components.send-reminders} drives everything;
+          nothing calls it, and the email goes round the middle row.
+
+  - title: One weekly round
+    blocks:
+      - block: flow
+        steps:
+          - {from: bookkeeper, to: solution-spec.components.send-reminders,
+             label: starts the weekly round}
+          - {from: solution-spec.components.send-reminders,
+             to: solution-spec.components.billing-service,
+             label: lists overdue invoices}
+          - {from: solution-spec.components.billing-service,
+             to: solution-spec.components.send-reminders,
+             label: returns them}
+          - {from: solution-spec.components.send-reminders,
+             to: solution-spec.components.send-reminders,
+             label: picks those due a reminder}
+          - {from: solution-spec.components.send-reminders,
+             to: solution-spec.components.write-reminder,
+             label: asks for wording}
+          - {from: solution-spec.components.send-reminders,
+             to: solution-spec.components.email-provider,
+             label: sends the email}
+        caption: One weekly round.
+
+  - title: The script and its neighbours
+    blocks:
+      - block: map
+        layers:
+          - [solution-spec.components.send-reminders]
+          - [solution-spec.components.billing-service,
+             solution-spec.components.write-reminder]
+        highlight: [solution-spec.components.send-reminders]
+        caption: Only the script is in focus here.
+      - block: components
+        items:
+          - solution-spec.components.send-reminders
+          - solution-spec.components.billing-service
+          - solution-spec.components.write-reminder
+          - solution-spec.components.client-directory
+          - solution-spec.components.email-provider
+      - block: notes
+        on: solution-spec.components
+        kinds: [choice, provisional, inferred]
+
+  - title: What each part must do
+    blocks:
+      - block: requirements
+        items:
+          - requirements.remind.after-a-week
+          - requirements.remind.at-most-weekly
+          - requirements.remind.gentler-for-long-standing
+          - requirements.report.what-went-out
+          - requirements.integrations.weekly-round
+      - block: notes
+        on: [requirements.remind, solution-spec.connections]
+        kinds: [choice, inferred]
+
+  - title: Build order
+    blocks:
+      - block: order
+        steps:
+          - title: Change billing first
+            text: Nothing else can run without `list overdue`.
+            components: [solution-spec.components.billing-service]
+          - title: Then the script and the skill
+            components:
+              - solution-spec.components.send-reminders
+              - solution-spec.components.write-reminder
+
+  - title: Rules and what is out
+    blocks:
+      - block: constraints
+      - block: no-gos
+        items: [solution-spec.no-gos.taking-payment]
+
+  - title: Everything to weigh
+    blocks:
+      - block: notes
+
+notes:
+  - key: wording-is-a-skill
+    kind: choice
+    level: high
+    on: solution-spec.components.write-reminder
+    text: >
+      The wording is a skill rather than a template in the script, so
+      tone can be judged per client.
+    alternative: >
+      A template in {solution-spec.components.send-reminders}, if tone
+      never needs judgement.
+  - key: one-call-per-invoice
+    kind: inferred
+    on: solution-spec.connections.script-gets-wording
+    text: The planner assumed one call per invoice, not per client.
+  - key: week-is-seven-days
+    kind: provisional
+    on: requirements.remind.after-a-week
+    text: A week means seven days, pending the bookkeeper's answer; see {requirements.remind.at-most-weekly}.
+  - key: billing-roadmap-owner
+    kind: unresolved
+    on: solution-spec.constraints.existing-billing
+    text: Nobody has said who owns the billing service's roadmap.
+  - key: no-sms
+    kind: left-out
+    text: Reminders by SMS were mentioned once and are not planned.
+  - key: one-contact-per-client
+    kind: left-out
+    level: low
+    on: solution-spec.no-gos.multiple-contacts
+    text: Some clients do have two accounts contacts; they are out.
+  - key: not-breaking
+    kind: provisional
+    on: solution-spec.components.billing-service
+    text: The `breaking` flag is false unless the export reads history.
+  - key: small-enough
+    kind: inferred
+    level: low
+    on: solution-spec.components
+    text: Four of five components are small enough to need no split.
+  - key: budget-unconfirmed
+    kind: unresolved
+    on: solution-spec
+    text: The budget of a day has not been confirmed with the firm.
+  - key: one-remind-activity
+    kind: choice
+    on: requirements.remind
+    text: Reminder rules are grouped under one activity.
+    alternative: Split by client type, if the rules diverge.
+  - key: due-rule-in-script
+    kind: inferred
+    on: solution-spec.components.send-reminders.owns
+    text: The due-for-reminder rule is taken to live in the script.

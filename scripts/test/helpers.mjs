@@ -1,0 +1,34 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadSolution } from '../load.mjs';
+
+export const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixture');
+
+const base = loadSolution(FIXTURE);
+
+// A fresh copy of the loaded fixture that a test can edit freely.
+export const fixtureLoaded = () => structuredClone(base);
+
+const VOID = new Set(['meta', 'br', 'hr', 'img', 'input', 'link']);
+
+// Returns a list of tag-balance errors (empty when the markup is well formed).
+export function balanceErrors(html) {
+  const body = html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<(script|style)>[\s\S]*?<\/\1>/g, '<$1></$1>');
+  const errors = [];
+  const stack = [];
+  for (const m of body.matchAll(/<(\/?)([a-zA-Z][\w:-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g)) {
+    const [, close, name, , selfClose] = m;
+    if (close) {
+      const top = stack.pop();
+      if (top !== name) errors.push(`expected </${top}> but found </${name}>`);
+    } else if (!selfClose && !VOID.has(name)) stack.push(name);
+  }
+  if (stack.length) errors.push(`unclosed: ${stack.join(', ')}`);
+  return errors;
+}
+
+export function allIds(html) {
+  return [...html.matchAll(/\sid="([^"]*)"/g)].map((m) => m[1]);
+}

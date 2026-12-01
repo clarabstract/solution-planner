@@ -1,0 +1,208 @@
+# Presentation format
+
+A presentation is a YAML file that tells the review page how to walk a person through a plan. It's named `presentation.yaml` and sits in the `review/` folder of a [solution folder](solution-spec-format.md#the-solution-folder). The page itself, `review/index.html`, is generated from the spec, the requirement files and this file by `scripts/render-review.mjs` in the skill.
+
+A person's review time is the scarcest thing in the whole process, and every line the page shows spends some of it. So the presentation's job is as much to say what can be skipped as to say what to read: it ranks everything by how much [attention](#attention) it deserves, and the page shows the minimum by default.
+
+The presentation holds only what takes judgement: the order to read things in, which diagrams to draw, the notes a reviewer needs, and what deserves their attention. Everything else on the page comes from the spec and the requirement files. Never copy a statement, a purpose or an `owns` list into it; name the item by [reference](solution-spec-format.md#references) and the page shows it.
+
+The presentation is part of the record: it's kept under version control and changes whenever the spec does, so its diff shows how the explanation of the plan moved with the plan. The page is generated, so it stays out of version control, and it shows test cases, so later stages must not read `review/`.
+
+A revision outside version control drafts its changes as `presentation.draft.yaml` beside the file, and the renderer uses the draft when there is one.
+
+## Top-level fields
+
+| Field | Required | Holds |
+| --- | --- | --- |
+| `summary` | Yes | The plan in two or three sentences, for someone who reads nothing else |
+| `story` | Yes | The sections, in reading order. See [Story](#story) |
+| `notes` | No | What the reviewer has to weigh. See [Notes](#notes) |
+| `attention` | No | Which spec items deserve more or less of the reviewer's attention than usual. See [Attention](#attention) |
+
+## Story
+
+The story goes from the highest level down: the problem, then the whole shape in one diagram, then how a request moves through it, then each group of components, then what's out. Each section should make sense having read only the ones before it. Aim for five to nine sections.
+
+Each section has a `title`, an optional `text` (a short paragraph) and a list of `blocks`. It can also have a `key`, in kebab-case and unique within the story, which the reviewer's [answers and questions](review-answers-format.md#addresses) use to point at it. Without one they use the title, so give a section a key before retitling it once a review has started.
+
+Wherever the file holds prose (`summary`, a section's `text`, a `caption`, a note's `text` or `alternative`), two things are allowed inside it: `code` in backticks, and a reference in braces, such as `{solution-spec.components.billing-service}`. The page shows a braced reference as the item's name, linked to its entry, with a preview on hover. Name things this way instead of spelling their keys out, so the page can link them and a renamed key shows up as a broken reference. A note is named the same way, as `{note.<key>}` with its [key](#notes): the page shows its kind and first few words, linked to its first card, with that card as the preview.
+
+A section doesn't have to cover everything. The page ends with a reference of every component, requirement, constraint and no-go, generated from the spec, and every name on the page links to its entry there. The page also lists any item the story never shows, so nothing is hidden by omission.
+
+## Blocks
+
+Each block has a `block` field naming its type. References are written from `spec/`, as in a finding: `solution-spec.components.billing-service`, `requirements.remind.at-most-weekly`.
+
+| Block | Fields | Shows |
+| --- | --- | --- |
+| `facts` | `fields`: any of `problem`, `budget`, `stakes` | Those top-level fields of the spec |
+| `map` | `layers`, optional `subtitles`, `labels`, `arrows`, `groups`, `highlight`, `caption` | A diagram of components and their connections |
+| `flow` | `steps`, optional `caption` | A sequence diagram of one path through the components |
+| `components` | `items` | A card per component: purpose, owns, does-not, why-separate, its requirements and its connections |
+| `requirements` | `items` | Each requirement's statement, with its owners and cases a click away |
+| `constraints` | optional `items` | Constraint statements; all of them if `items` is left out |
+| `no-gos` | optional `items` | No-go statements; all of them if `items` is left out |
+| `order` | `steps` | A build order |
+| `notes` | optional `kinds`, `on`, `remaining` | The matching [notes](#notes), collected in one place |
+
+### `map`
+
+`layers` is a list of rows, top to bottom. All rows share one grid of equal columns, as many as the widest row needs. A row's cells fill the columns from the left, so a shorter row needs empty cells to sit anywhere else. Each cell of a row is one of:
+
+- a component reference, which takes one column
+- `{item: <reference>, span: <n>}`, a box `n` columns wide
+- `~`, an empty cell
+- a plain name, alone or as an `item`, for someone or something outside the plan that the picture needs, such as `caller` or `your handlers`
+
+Every connection between two components on the map is drawn as an arrow from `from` to `to`. Where the two boxes overlap horizontally the arrow runs straight down, and otherwise it turns at right angles through the gaps between boxes. Arrows never cross a box.
+
+Lay the map out the way you'd draw it on a whiteboard:
+
+- **Put callers above what they call.**
+- **Make a box as wide as what sits under or over it.** A core that four adapters call spans all four columns, so each arrow drops straight down. This does more for a map than anything else.
+- **Put what everything calls in a column of its own at the side,** such as a token check or a logger, not in a row with the rest.
+- **Leave cells empty** to line a box up under the one it belongs to.
+- **Keep to about twelve boxes.** Draw the whole shape once, then smaller maps per group.
+
+Other fields:
+
+- `subtitles`: a map from a component reference or outside name to a few words shown under its name in the box, saying what it does in this picture. The spec's `purpose` is a sentence, which is too long for a box.
+- `labels`: a map from a connection reference to a few words for its arrow, such as the call made or the route taken. Label the arrows the picture is about.
+- `arrows`: extra arrows, each with `from`, `to` and an optional `label`, for anything that involves an outside name. Connections between components always come from the spec, so an extra arrow between two components is reported and not drawn.
+- `groups`: a list of groups, each with a `title` and `items`, components that sit side by side in one row. The map draws a frame around them. Where every member has a connection to the same component, or from it, and the arrows wouldn't be straight, the map draws one arrow to or from the frame in place of one per member.
+- `highlight`: component references to emphasize; the rest are dimmed.
+- `caption`: one sentence stating what the picture shows.
+
+```yaml
+- block: map
+  layers:
+    - [{item: solution-spec.components.send-reminders, span: 3}]
+    - [solution-spec.components.billing-service,
+       solution-spec.components.write-reminder,
+       solution-spec.components.email-provider]
+  subtitles:
+    solution-spec.components.send-reminders: the weekly round
+    solution-spec.components.write-reminder: wording only
+  labels:
+    solution-spec.connections.script-reads-billing: lists overdue
+  caption: The script drives everything; nothing calls it.
+```
+
+### `flow`
+
+`steps` is a list in time order. Each has `from`, `to` and `label`. `from` and `to` are component references, or a plain name for someone outside the plan, such as `caller` or `bookkeeper`. Lifelines appear in the order they're first mentioned. Use a flow where the order of calls matters, which a map can't show.
+
+```yaml
+- block: flow
+  steps:
+    - {from: bookkeeper, to: solution-spec.components.send-reminders,
+       label: starts the weekly round}
+    - {from: solution-spec.components.send-reminders,
+       to: solution-spec.components.billing-service,
+       label: lists overdue invoices}
+  caption: One weekly round.
+```
+
+### `order`
+
+`steps` is a list, each with a `title`, a list of `components` and an optional `text`. The spec has no build-order field, so this is where an order the person asked for is shown. If the order is binding, it also has to be a constraint in the spec.
+
+## Notes
+
+A note is something the reviewer has to weigh that the spec doesn't hold, because the spec records the result and not how it was reached. Notes are the only free text in the file that carries substance, so keep each to a few sentences.
+
+Approval settles some notes. Once a plan is approved, its `inferred` and `provisional` notes are removed, since the person has now confirmed them, and an `unresolved` note stays only if the person chose to approve with it open. `choice` and `left-out` notes stay, so a later reader can see why a boundary sits where it does and what was dropped on purpose.
+
+| Field | Required | Holds |
+| --- | --- | --- |
+| `key` | Yes | The note's name, in kebab-case and unique within the file, such as `no-monorepo`. The reviewer's [answers](review-answers-format.md) point at a note by it, so keep it when the note's text changes |
+| `kind` | Yes | One of the kinds below |
+| `on` | No | A reference to the item it's about. Left out, the note is about the whole plan |
+| `text` | Yes | The note |
+| `alternative` | For `choice` | The closest alternative, and what would make it the better one |
+| `level` | No | `high` or `low`. See [Attention](#attention) |
+
+| Kind | Means |
+| --- | --- |
+| `choice` | A boundary that could reasonably go another way |
+| `inferred` | Something the planner worked out rather than was told |
+| `provisional` | A decision made for now, to be confirmed |
+| `unresolved` | A question nobody has answered |
+| `left-out` | A part of the request that isn't in the plan |
+
+`on` can name anything a reference can: one component or requirement, a whole section such as `solution-spec.components`, or the spec itself as `solution-spec`.
+
+A decision is shown only once the reader has what they need to make it. So the page places a note on a component, requirement, constraint or no-go right after the block that first shows that item in full: its `components`, `requirements`, `constraints` or `no-gos` block, not a `map` or a `flow`. A note on a connection goes after the first `components` block that shows either end. Several notes after one block are grouped, high first. Notes on a section, a group, a top-level field or the spec aren't placed. The planner writes `notes` blocks only for those and for notes about the whole plan, or to bring a note up again later.
+
+A note with `on` also shows as a marker beside that item wherever the page shows it, and opens in place. A `notes` block collects notes, filtered by `kinds`, by `on`, or both. A block's `on` matches notes on that item and on anything under it, so `on: solution-spec.components` collects the notes on every component. It leaves out a note already placed earlier, unless its `on` names that note's own target. With `remaining: true` it collects only the notes shown nowhere else: not placed, and not in an earlier `notes` block. Every note has to be placed or collected, or the page says which aren't.
+
+Write a note only when the person could reasonably decide differently, or would be surprised later not to have been told. An inference nobody would question isn't worth a note.
+
+## Attention
+
+Every reviewable item has an attention level: `high`, `low`, or normal when nothing says otherwise. A note carries its own `level`. Spec items get theirs from the top-level `attention` list:
+
+```yaml
+attention:
+  - on: solution-spec.components.billing-service
+    level: high
+    why: It changes a service other things already depend on.
+  - on: requirements.report
+    level: low
+```
+
+Each entry has `on`, a reference, and `level`. A `high` entry also needs `why`, a few words the page shows beside the item. `on` covers the item and everything under it, so `requirements.report` covers every requirement in that activity, and the most specific entry wins. An entry can say `level: normal` to take one item back out of a wider `high` or `low`.
+
+One line of a component's `owns` or `does-not` can be rated without rating the component:
+
+```yaml
+  - on: solution-spec.components.billing-service.does-not
+    item: send anything to a client
+    level: high
+    why: Whoever sends has to be someone else.
+```
+
+`item` is the line's exact text, and goes only with an `on` ending in `owns` or `does-not`. The level is `high` or `low`, never `normal`. A line that no longer matches is reported, since it was probably reworded, and so is a line given two entries; one rated both `high` and `low` shows as `high`.
+
+A `high` line needs `why`. The page marks it on the component's card and its reference entry, shows it without the card being opened, and lists it in the strip under its component. Flag a line when the ownership is surprising, or when a `does-not` decides who else must do something. Each flagged line counts as a high item below.
+
+A `low` line is a routine one, and `why` is optional. It keeps its place in the list, dimmed, and is read out as routine; it is never hidden or folded, in any view. A `why` shows only as the line's tooltip. A low line isn't in the strip, doesn't count towards the share rated high, and doesn't change the component's level or folding. Don't try to rate every line.
+
+| Level | When | The page |
+| --- | --- | --- |
+| `high` | Getting it wrong is costly at these stakes, it's hard to reverse (a boundary, a contract, who owns data), you guessed with little to go on, or it's at odds with something the person said | Marks it, lists it first in a strip at the top, and shows its statement or purpose with the reason; its details and cases are still a click away |
+| normal | Everything else | Shows one line, with the rest a click away. A note is short already, so it's shown whole |
+| `low` | It's conventional, cheap to change later, or follows mechanically from something already reviewed, and nobody would overrule it | Folds it into a count, such as "12 routine items", that opens on demand |
+
+Rating a requirement `high` also asks the person to review its cases; no other cases are reviewed up front. So rate `high` any requirement where a case wrong in the lenient direction, which passes silently, would be serious, such as isolation or access control.
+
+Be strict in both directions. If a third of the plan is `high`, the mark means nothing, so keep it to roughly one item in seven. And rate `low` everything that honestly is, since each one is review time handed back. Hidden never means absent: the page says how many items it has folded away and where, the reference at the end is always complete, and one control shows everything.
+
+## What changed
+
+After a revision, the page can show what's different from an earlier state of the plan, in the plan's terms: items added, removed or changed, a statement's old and new wording, cases gained, lost or changed, notes and story parts. It's off until asked for. The **Changes** control under the detail control lists the sources the folder has, and the choice goes in the URL as `?changes=<source>`:
+
+| Source | Compares | Offered when |
+| --- | --- | --- |
+| `draft` | The approved files with the drafts beside them (`solution-spec.draft.yaml`, `*.draft.feature`, `presentation.draft.yaml`) | A draft sits beside its approved file. Listed first, as the default |
+| `uncommitted` | `HEAD` with the working tree | The folder is in git and has changes under `spec/` or in the presentation |
+| `last-commit` | `HEAD~1` with `HEAD` | `HEAD~1` exists |
+| `since-pull` | `ORIG_HEAD` with `HEAD` | `ORIG_HEAD` exists, as after a pull or merge |
+| `git:<ref>` or `git:<a>..<b>` | That commit with the working tree, or `a` with `b` | The folder is in git; typed in the control's box |
+
+The read-only export takes the same sources: `node scripts/render-review.mjs <solution folder> --diff <source>`. Cases are matched by title where they have one, else by content, and the page says which. A key that disappears while a very similar one appears is reported as possibly renamed, not paired.
+
+Every added, changed or removed tag opens to the changes it stands for, and what was taken out of a section leaves a line there. A removed note is **settled**, not a change to weigh, if `answers.yaml` has it accepted, or it was `inferred` or `provisional` with no verdict there and no look of a rename. Settled notes get no tag and don't mark their section as changed; each section has one quiet line for them, and so does the list at the top.
+
+## Checks
+
+The renderer reports these and still writes the page:
+
+- A reference that doesn't resolve.
+- A connection between two components on a map whose arrow would point upwards, which usually means the rows are in the wrong order.
+- An extra arrow between two components, a group with another box between its members, or a group whose merged arrows carry different labels.
+- An `attention` entry that covers no component, requirement, constraint or no-go.
+- A note that is neither placed after its item nor collected by a `notes` block.
+- A note with no `key`, or with the same `key` as another; a section `key` that isn't kebab-case or is used twice.
+- A `high` attention entry with no `why`, and more than about one item in five rated `high`.
+- A component, requirement, constraint or no-go that the story never shows.

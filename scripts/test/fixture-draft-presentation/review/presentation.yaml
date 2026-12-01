@@ -1,0 +1,6 @@
+summary: The recorded presentation.
+story:
+  - title: Recorded
+    blocks:
+      - block: components
+        items: [solution-spec.components.only-script]

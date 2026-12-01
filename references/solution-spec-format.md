@@ -30,13 +30,16 @@ Everything approved is under `spec/`. Working files and the files that protect t
       AGENTS.md
       <activity>/<name>.feature
   findings/
+  review/
+    presentation.yaml
+    index.html
   scripts/
   AGENTS.md
   .ignore
   .gitignore
 ```
 
-`findings/` exists only while a finding is open. For the rest of the root, see [Keeping cases out of later work](#keeping-cases-out-of-later-work).
+`findings/` exists only while a finding is open. `review/` holds the [presentation](presentation-format.md), which says how to walk a person through the plan, and the page generated from it. The presentation is part of the record and changes with the spec. The page is generated, so it isn't. For the rest of the root, see [Keeping cases out of later work](#keeping-cases-out-of-later-work).
 
 ## Top-level fields
 
@@ -124,7 +127,7 @@ Good cases:
 - **Use a table for sets of inputs and outputs:** when cases differ only in their values, write one `Scenario Outline` with an `Examples` table rather than many near-identical cases.
 - **Keep Backgrounds short:** [rethink one that runs past 4 lines](https://cucumber.io/docs/gherkin/reference/).
 
-Cases can be drafted with an agent's help, but a person has to review them, so they never become final unattended.
+Cases can be drafted with an agent's help. A person reviews those of a requirement rated `high` (see [Attention](presentation-format.md#attention)) before approving them. All others stay unreviewed drafts until something fails one: the implementing agent then stops and shows the person that case and the statement, and the person decides whether the case, the statement or the code is wrong. A case that's wrong in the lenient direction passes silently, so rate `high` any requirement where that would be serious, such as isolation or access control.
 
 ### Integrations
 
@@ -155,8 +158,8 @@ A later chat that loads the cases could overfit to them without meaning to. The 
 | --- | --- |
 | `scripts/list-requirement-statements.ps1` and `.sh` | Print every statement at once, without the cases or any draft, so later stages have no need to open the files. One is for Windows, the other for macOS and Linux, and neither needs anything installed |
 | `AGENTS.md` | Says the folder belongs to the planner except `findings/`, how to raise a finding and where to get the skill, and asks agents to leave `spec/requirements/` alone unless they're planning the solution or editing cases at the user's request |
-| `.ignore` | Keeps cases out of searches by tools that honour it, such as ripgrep. It doesn't stop direct reads |
-| `.gitignore` | Keeps `findings/` out of version control. Findings are working files, and the spec diff shows what changed |
+| `.ignore` | Keeps cases, and the review page that shows them, out of searches by tools that honour it, such as ripgrep. It doesn't stop direct reads |
+| `.gitignore` | Keeps `findings/` and the generated `review/index.html` out of version control. Findings are working files, and the spec diff shows what changed |
 | `spec/requirements/AGENTS.md` | Tells an agent that has opened a case to stop and tell the user |
 
 Later stages should start in a new session and repeat the request in their own instructions, because not every agent or subagent loads `AGENTS.md`.

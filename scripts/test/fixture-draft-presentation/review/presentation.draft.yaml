@@ -1,0 +1,6 @@
+summary: The draft presentation.
+story:
+  - title: Drafted
+    blocks:
+      - block: components
+        items: [solution-spec.components.only-script]

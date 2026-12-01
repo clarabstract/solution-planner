@@ -1,0 +1,19 @@
+{
+  "name": "solution-planner-render-review",
+  "private": true,
+  "type": "module",
+  "description": "Renders review/index.html for a solution folder",
+  "scripts": {
+    "test": "node --test",
+    "render": "node render-review.mjs",
+    "serve": "node review-server.mjs"
+  },
+  "dependencies": {
+    "@cucumber/gherkin": "43.0.0",
+    "@cucumber/messages": "35.0.0",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0"
+  }
+}

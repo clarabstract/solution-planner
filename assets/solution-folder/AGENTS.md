@@ -7,6 +7,7 @@ This folder holds a solution spec and its requirements, written by the solution-
 Everything here except `findings/` belongs to the solution-planner skill. Don't edit `spec/solution-spec.yaml` or the requirement files directly, even for a small fix. The one exception is adding test cases when the user asks (see `spec/requirements/AGENTS.md`).
 
 - If something in the plan is wrong or missing, write a short Markdown file in `findings/` and stop: the component it came from, what you found with a `path:line` citation, what part of the plan it affects, and a suggested change if you have one. Name parts of the plan by their path from `spec/`, such as `solution-spec.components.<key>.owns` or `requirements.<activity>.<name>`. Then tell the user the plan needs revising.
+- If your code fails a requirement case, stop and show the user the case, as the test run reports it, and the statement; don't change either yourself.
 - If `findings/` has any file in it, the plan isn't usable yet. Stop and tell the user.
 - The skill makes the change, in a new session. If it isn't installed, it's at https://github.com/clarabstract/solution-planner.
 
@@ -14,7 +15,7 @@ Everything here except `findings/` belongs to the solution-planner skill. Don't 
 
 Unless you're the solution-planner skill or editing cases at the user's request:
 
-- Don't open or search files under `spec/requirements/`.
+- Don't open or search files under `spec/requirements/` or `review/`. The review page shows the same cases.
 - To get the requirement statements, run the script for your system from this folder. It prints all of them at once, without the cases.
   - Windows: `powershell -ExecutionPolicy Bypass -File scripts\list-requirement-statements.ps1`
   - macOS or Linux: `sh scripts/list-requirement-statements.sh`

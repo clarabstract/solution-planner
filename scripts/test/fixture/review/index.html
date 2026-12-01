@@ -1,0 +1,1313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review: invoice-reminders</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #faf9fc;
+  --surface: #ffffff;
+  --fg: #1e1c24;
+  --muted: #5e5a69;
+  --rule: #d9d5e0;
+  --accent: #5b34a8;
+  --accent-tint: #efeaf8;
+  --bar1: 2.6rem;
+  --bar2: 2.2rem;
+  --mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16141a;
+    --surface: #1e1b24;
+    --fg: #e6e3ec;
+    --muted: #a29db0;
+    --rule: #3b3646;
+    --accent: #b9a2f0;
+    --accent-tint: #2b2440;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 var(--sans); }
+code, .mono { font-family: var(--mono); font-size: 0.92em; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a.ref { text-decoration: none; }
+a.ref:hover { text-decoration: underline; }
+a.ref code { color: inherit; }
+/* a name stays whole on a line: pg-tenant-guard, not pg- / tenant-guard (a phone may still break it) */
+@media (min-width: 701px) { .order a.ref code, .links a.ref code, a.ref.conn { white-space: nowrap; } }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 0 0 0.5rem; }
+h1 { font: 700 2rem/1.2 var(--serif); }
+h2 { font: 700 1.35rem/1.25 var(--serif); margin-top: 0; }
+h3 { font-size: 1.15rem; }
+h4 { font-size: 1rem; }
+h5 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0.9rem 0 0.3rem; }
+h6 { font-size: 0.8rem; margin: 0.5rem 0 0.2rem; color: var(--muted); }
+p { margin: 0.5rem 0; }
+ul, ol { margin: 0.3rem 0; padding-left: 1.3rem; }
+
+.page { max-width: 1500px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+.top { margin-bottom: 1.5rem; padding-bottom: 1rem; border-bottom: 1px solid var(--rule); }
+.top .summary p { font-size: 1.1rem; }
+.status { display: inline-block; font: 600 0.75rem/1 var(--sans); letter-spacing: 0.06em; text-transform: uppercase; padding: 0.3rem 0.5rem; border: 1.5px solid var(--accent); color: var(--accent); vertical-align: middle; margin-left: 0.5rem; }
+.status.draft { border-style: dashed; }
+.counts { color: var(--muted); font-size: 0.9rem; margin: 0.75rem 0 0; }
+
+/* attention */
+.lvl-mark { display: inline-block; font: 700 0.68rem/1 var(--sans); letter-spacing: 0.06em; text-transform: uppercase; background: var(--accent); color: var(--bg); padding: 0.22rem 0.4rem; border-radius: 2px; vertical-align: middle; margin-left: 0.4rem; }
+.why { margin: 0.3rem 0; padding-left: 0.6rem; border-left: 3px solid var(--accent); font-size: 0.93rem; }
+.first { margin: 1rem 0 0.4rem; padding: 0.6rem 0.9rem; background: var(--accent-tint); border: 1px solid var(--accent); }
+.first-title { margin: 0 0 0.3rem; font-weight: 700; }
+.first-title .count { font-weight: 400; color: var(--muted); }
+.first ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr)); gap: 0.45rem 1.5rem; }
+.first li { margin: 0; max-width: none; }
+.first .tag { margin-left: 0; margin-right: 0.3rem; }
+.first-more { margin-top: 0.5rem; }
+.first-more > summary { cursor: pointer; display: inline-block; border: 1px solid var(--accent); color: var(--accent); border-radius: 1rem; padding: 0.05rem 0.7rem; font-size: 0.85rem; margin-bottom: 0.4rem; }
+.first-count { color: var(--muted); font-size: 0.88rem; }
+.first-why { display: block; color: var(--muted); font-size: 0.88rem; margin-left: 0.1rem; }
+.first ul.first-lines { display: block; margin: 0.15rem 0 0 0.9rem; }
+.line-flag > .lvl-mark { margin: 0 0.3rem 0 0; }
+.line-flag .line-text { font-weight: 700; }
+.line-list { color: var(--muted); }
+/* a routine line: the muted colour, which still meets AA, never opacity */
+.line-low { color: var(--muted); position: relative; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.line-why { display: block; padding-left: 0.6rem; border-left: 3px solid var(--accent); font-size: 0.9rem; }
+.to-check { display: inline-block; margin-left: 1.1rem; font-size: 0.85rem; font-weight: 700; text-decoration: underline; }
+.card-flags { margin: 0.4rem 0 0; padding-left: 1.1rem; list-style: none; }
+.card-flags li { margin: 0.3rem 0; }
+/* an open card marks the lines in its lists; a copy not yet filled has none */
+.card-more[open][data-filled] + .card-flags, .card-more[open]:not(.lazy) + .card-flags { display: none; }
+.fold { grid-column: 1 / -1; margin: 0.5rem 0; }
+.fold > summary { display: inline-block; cursor: pointer; border: 1px solid var(--rule); border-radius: 1rem; padding: 0.1rem 0.7rem; font-size: 0.85rem; color: var(--muted); }
+.fold[open] > summary { color: var(--accent); border-color: var(--accent); }
+.fold-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr)); gap: 0.75rem; align-items: start; margin-top: 0.5rem; }
+.fold-body > ul, .fold-body > .cards { grid-column: 1 / -1; }
+.fold-quiet { display: contents; }
+.fold-quiet > summary { display: none; }
+.quiet-body { display: contents; }
+html[data-view="high"] .fold-quiet { display: block; margin: 0.5rem 0; }
+html[data-view="high"] .fold-quiet > summary { display: inline-block; }
+.card-more > summary, .req-more > summary { cursor: pointer; }
+.card-more > summary.brief { list-style: none; display: block; padding: 0.1rem 0; }
+.card-more > summary.brief::-webkit-details-marker { display: none; }
+.card-more > summary.brief::before { content: "+"; display: inline-block; width: 1.1rem; color: var(--accent); font-weight: 700; }
+.card-more[open] > summary.brief::before { content: "-"; }
+.brief .purpose { font-weight: 600; }
+.brief .counts { display: block; margin-left: 1.1rem; color: var(--muted); font-size: 0.85rem; font-weight: 400; }
+.card-body { margin-top: 0.4rem; }
+.req-more > summary { color: var(--accent); font-size: 0.88rem; }
+.req-more[open] > summary { margin-bottom: 0.4rem; }
+.case-state { color: var(--muted); }
+.case-state[hidden] { display: none; }
+.view-ctl { display: flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; margin-bottom: 0.8rem; font-size: 0.8rem; }
+.view-ctl[hidden] { display: none; }
+.view-ctl button { flex: 1; background: var(--surface); color: var(--fg); border: 0; border-right: 1px solid var(--rule); padding: 0.4rem 0.3rem; font: inherit; cursor: pointer; }
+.view-ctl button:last-child { border-right: 0; }
+.view-ctl button[aria-checked="true"] { background: var(--accent); color: var(--bg); font-weight: 700; }
+.folded-line { color: var(--muted); font-size: 0.9rem; }
+
+/* contents */
+.layout { display: block; }
+.toc { border: 1px solid var(--rule); background: var(--surface); padding: 0.5rem 0.9rem; margin-bottom: 1.5rem; font-size: 0.9rem; }
+.toc summary { cursor: pointer; font-weight: 600; }
+.toc ol, .toc ul { list-style: none; padding-left: 0; margin: 0.4rem 0; }
+.toc ul { padding-left: 0.5rem; }
+.toc li { margin: 0.1rem 0; }
+.toc a { display: block; padding: 0.15rem 0.5rem; text-decoration: none; }
+.toc a:hover { text-decoration: underline; }
+.toc a[aria-current] { font-weight: 600; background: var(--accent-tint); box-shadow: inset 3px 0 0 var(--accent); }
+.toc .num { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 0.35rem; }
+.toc .group { margin: 0.7rem 0 0; padding-left: 0.5rem; color: var(--muted); font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; }
+@media (min-width: 61em) {
+  .layout { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 2.5rem; align-items: start; }
+  .toc-nav { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; border-right: 1px solid var(--rule); padding-right: 0.8rem; }
+  .toc { border: 0; background: transparent; padding: 0; margin: 0; }
+  .toc summary { display: none; }
+}
+
+main section.story, main section.reference, main section.checks { margin: 0 0 3rem; }
+/* wide containers, narrow text: running prose keeps a readable measure wherever it sits */
+main p, main .statement, .top .summary p, .prose, .caption, .note, ul.plain > li, dl.facts dd { max-width: 68ch; }
+.note p { max-width: none; }
+.block { margin: 1.5rem 0; }
+.placed-notes { margin: -0.5rem 0 1.5rem; }
+.caption { color: var(--muted); font-size: 0.9rem; margin-top: 0.4rem; }
+.empty { color: var(--muted); font-style: italic; }
+
+/* pinned headings: the section title, then the item being read under it */
+main h2, .part > h3 {
+  position: sticky; top: 0; z-index: 4;
+  height: var(--bar1); line-height: var(--bar1); margin: 0 0 0.75rem; padding: 0;
+  background: var(--bg); border-bottom: 1px solid var(--rule);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.part > h3 { font-size: 1.2rem; }
+.part > h3 small { font-weight: 400; color: var(--muted); font-size: 0.8rem; }
+main section.reference > h2 { position: static; height: auto; line-height: 1.25; border: 0; overflow: visible; white-space: normal; }
+.story .card > header, .reference .card > header, .story article.req > h4, .reference .group > h4 {
+  position: sticky; top: var(--bar1); z-index: 3;
+  height: var(--bar2); line-height: var(--bar2); margin: 0 0 0.5rem; padding: 0;
+  background: var(--surface); border-bottom: 1px solid var(--rule);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.story .card > header, .reference .card > header, .story article.req > h4 { margin: -0.9rem -1rem 0.5rem; padding: 0 1rem; }
+.reference .group > h4 { background: var(--bg); }
+.card > header { display: flex; align-items: center; gap: 0.2rem; }
+.card > header h4 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.02rem; line-height: inherit; }
+.card > header .tag { flex: none; }
+/* on a narrow screen the pinned bar keeps the name whole: the kind and action
+   tags give way (the map's boxes and the card's left edge still say them) */
+@media (max-width: 700px) { .card > header .tag { display: none; } }
+
+/* every anchor target lands below the pinned headings */
+[id] { scroll-margin-top: calc(var(--bar1) + var(--bar2) + 0.75rem); }
+section.story[id], section.checks[id], .part > h3[id], #top { scroll-margin-top: 0; }
+article[id], li[id], h4[id], .group[id] { scroll-margin-top: calc(var(--bar1) + 0.25rem); }
+/* a requirement in the reference sits under two pinned bars: its part's and its group's */
+.reference .group article[id] { scroll-margin-top: calc(var(--bar1) + var(--bar2) + 0.25rem); }
+
+dl.facts { display: grid; grid-template-columns: 8rem 1fr; gap: 0.5rem 1rem; max-width: 70ch; }
+dl.facts dt { font-weight: 600; color: var(--muted); }
+dl.facts dd { margin: 0; }
+
+.tag { display: inline-block; font: 0.72rem/1 var(--sans); letter-spacing: 0.04em; text-transform: uppercase; border: 1px solid var(--rule); color: var(--muted); padding: 0.2rem 0.4rem; margin-left: 0.4rem; vertical-align: middle; }
+.tag-action { color: var(--fg); border-color: var(--fg); }
+
+/* cards: one column, so there is one pinned name at a time */
+.cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
+.block-requirements, .group, .block-notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr)); gap: 0.75rem; align-items: start; }
+.group > h4, .group > .marker { grid-column: 1 / -1; }
+.block-notes > .empty { grid-column: 1 / -1; }
+.card, article.req { background: var(--surface); border: 1px solid var(--rule); padding: 0.9rem 1rem; }
+.card { border-left-width: 4px; }
+.card.action-build { border-left-style: solid; border-left-color: var(--accent); }
+.card.action-modify { border-left-style: double; border-left-width: 6px; border-left-color: var(--accent); }
+.card.action-reuse { border-left-style: solid; border-left-color: var(--muted); border-left-width: 2px; }
+.card.action-external { border-left-style: dashed; border-left-color: var(--muted); }
+.purpose { font-weight: 600; margin-top: 0; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0 1.5rem; }
+.field ul { padding-left: 1.1rem; }
+.uses { color: var(--muted); font-size: 0.88rem; }
+.conn { font-family: var(--mono); font-size: 0.75rem; color: var(--muted); }
+.req-list { list-style: none; padding: 0; }
+.req-list li { margin: 0.7rem 0; }
+.req-list .statement { margin: 0 0 0.2rem; }
+/* an entry that has a key and prose: a header row (key, badge, marks; the actions at the right), then the statement on its own line */
+.ent-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem 0.5rem; min-height: 1.7rem; }
+.ent-key { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ent-head .lvl-mark { flex: none; }
+ul.plain > li.ent, .req-list > li.ent { padding: 0.15rem 0 0.35rem; }
+li.ent > .statement { margin: 0.1rem 0 0.2rem; }
+article.req { margin: 0; }
+.story > .block-requirements, .block-requirements { row-gap: 0.75rem; }
+article.req h4 { margin: 0 0 0.3rem; }
+.statement { margin: 0.3rem 0; }
+.owners { font-size: 0.9rem; color: var(--muted); margin: 0.3rem 0; }
+.owners a { color: var(--accent); }
+details.cases > summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; }
+details.cases[open] > summary { margin-bottom: 0.4rem; }
+.case, .rule { border-left: 2px solid var(--rule); padding: 0.1rem 0 0.1rem 0.8rem; margin: 0.6rem 0; }
+.rule { border-left-color: var(--accent); }
+.rule .case { margin-left: 0; }
+ol.steps { list-style: none; padding-left: 0; margin: 0.2rem 0; }
+ol.steps li { margin: 0.1rem 0; }
+.kw { font-weight: 600; margin-right: 0.15rem; }
+pre { font: 0.85rem/1.4 var(--mono); background: var(--bg); padding: 0.5rem; overflow-x: auto; margin: 0.3rem 0; }
+table.data { border-collapse: collapse; margin: 0.4rem 0 0.4rem 1rem; font-size: 0.9rem; display: block; overflow-x: auto; max-width: 100%; }
+table.data th, table.data td { border: 1px solid var(--rule); padding: 0.2rem 0.6rem; text-align: left; vertical-align: top; }
+table.data th { background: var(--accent-tint); }
+table.data caption { text-align: left; font-size: 0.8rem; color: var(--muted); padding-bottom: 0.2rem; }
+
+/* notes */
+.marker { display: block; margin: 0.4rem 0; font-size: 0.85rem; }
+.marker > summary { display: inline-block; cursor: pointer; border: 1px solid var(--accent); color: var(--accent); padding: 0.05rem 0.5rem; border-radius: 1rem; list-style-position: inside; }
+.marker[open] > summary { background: var(--accent-tint); }
+.marker-body { margin-top: 0.4rem; }
+.note { background: var(--surface); border: 1px solid var(--fg); border-left-width: 5px; padding: 0.5rem 0.8rem; margin: 0.5rem 0; font-size: 0.93rem; }
+.note p { margin: 0.25rem 0; }
+.note-head { font-size: 0.82rem; color: var(--muted); }
+.note-kind { font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg); margin-right: 0.3rem; }
+.note-choice { border-style: solid; }
+.note-inferred { border-style: dashed; }
+.note-provisional { border-style: dotted; border-left-style: dotted; }
+.note-unresolved { border-style: double; border-width: 3px; border-left-width: 7px; }
+.note-left-out { border-style: solid; border-color: var(--rule); border-left-color: var(--muted); border-left-width: 2px; }
+.note-alt { border-top: 1px dotted var(--rule); padding-top: 0.3rem; }
+
+/* the popover that shows a marker's notes beside it */
+.note-pop { position: absolute; z-index: 30; max-width: min(30rem, calc(100vw - 16px)); max-height: min(26rem, calc(100vh - 16px)); overflow: auto; background: var(--surface); border: 1px solid var(--accent); border-radius: 4px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.28); padding: 0.1rem 0.7rem 0.3rem; }
+.note-pop[hidden] { display: none; }
+.note-pop .note { max-width: none; }
+.note-pop p { max-width: 62ch; }
+.map-note-group h6 { margin: 0.8rem 0 0; }
+.note-pop .peek-head { margin: 0.3rem 0; }
+.note-pop .peek .cols { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+.note-pop .peek ul { margin: 0.1rem 0; }
+.note-pop .peek h5 { margin: 0.5rem 0 0.1rem; }
+
+/* order */
+ol.order { padding-left: 0; list-style: none; counter-reset: step; max-width: 70ch; }
+ol.order > li { counter-increment: step; border-left: 2px solid var(--accent); padding: 0.1rem 0 0.1rem 1rem; margin: 0.8rem 0; position: relative; }
+ol.order > li::before { content: counter(step); position: absolute; left: -0.9rem; top: 0; background: var(--bg); color: var(--accent); font-weight: 700; width: 1.6rem; text-align: center; }
+ol.order h4 { margin: 0; }
+ol.order .comps a { margin-right: 0.6rem; }
+
+/* diagrams */
+.diagram { overflow-x: auto; border: 1px solid var(--rule); background: var(--surface); padding: 0.5rem; }
+.diagram svg { display: block; width: 100%; height: auto; color: var(--fg); font-family: var(--sans); }
+.scroll-hint { margin: 0 0 0.3rem; font-size: 0.82rem; color: var(--muted); }
+.scroll-hint[hidden] { display: none; }
+/* narrow screens: a diagram fits the width whatever its text size; a tap opens it full-screen */
+.tap-hint { display: none; }
+@media (max-width: 700px) {
+  .diagram svg { min-width: 0 !important; }
+  .diagram { cursor: zoom-in; }
+  .scroll-hint { display: none; }
+  .tap-hint { display: block; margin: 0 0 0.3rem; font-size: 0.82rem; color: var(--muted); }
+}
+html.viewer-open { overflow: hidden; }
+.diagram-viewer[hidden] { display: none; }
+.diagram-viewer { position: fixed; inset: 0; z-index: 50; background: var(--surface); display: flex; flex-direction: column; }
+.viewer-bar { display: flex; gap: 0.5rem; justify-content: flex-end; padding: 0.5rem; border-bottom: 1px solid var(--rule); }
+.viewer-bar button { font: inherit; min-width: 2.75rem; min-height: 2.75rem; border: 1px solid var(--rule); background: var(--bg); color: var(--fg); border-radius: 4px; }
+.viewer-pane { flex: 1; overflow: auto; padding: 0.5rem; -webkit-overflow-scrolling: touch; }
+.viewer-pane svg { display: block; max-width: none; color: var(--fg); font-family: var(--sans); }
+svg .shape { fill: var(--surface); stroke: currentColor; stroke-width: 1.5; }
+svg .shape-build { stroke-width: 2.5; fill: var(--accent-tint); }
+svg .shape-modify { stroke-width: 2; fill: var(--accent-tint); }
+svg .shape-inner { fill: none; stroke: currentColor; stroke-width: 1; }
+svg .shape-reuse { stroke-width: 1; }
+svg .shape-external { stroke-dasharray: 6 4; }
+svg .shape-head { fill: var(--accent-tint); }
+svg .shape-plain { stroke-dasharray: 3 3; }
+svg .box { cursor: pointer; }
+svg .box:hover .shape, svg .box:focus .shape { stroke: var(--accent); }
+svg .box-key { font: 600 13px var(--mono); fill: var(--accent); }
+svg .plain-name { font: italic 13px var(--sans); fill: currentColor; }
+svg .box-kind { font: 11px var(--sans); fill: var(--muted); }
+svg .edge path { stroke: currentColor; stroke-width: 1.4; }
+svg .head { fill: currentColor; }
+svg .edge-label { font: 12px var(--sans); fill: currentColor; }
+svg .label-bg { fill: var(--surface); stroke: var(--rule); stroke-width: 0.8; }
+svg .box-sub { font: 11.5px var(--sans); fill: var(--fg); }
+svg .step-no { font: 11px var(--mono); fill: var(--muted); }
+svg .lifeline { stroke: var(--muted); stroke-dasharray: 4 4; }
+svg.flow .edge-label { paint-order: stroke; stroke: var(--surface); stroke-width: 5px; stroke-linejoin: round; }
+/* not in focus: faded, and drawn as a thin dotted outline with no fill, so it
+   doesn't read as low attention (faded only) */
+svg .dim { opacity: 0.4; }
+svg .dim .shape, svg.legend-dim .shape { fill: none; stroke-width: 1; stroke-dasharray: 2 3; }
+.legend-arrow path { stroke: currentColor; stroke-width: 1.4; fill: none; }
+.legend-arrow .head { fill: currentColor; stroke: none; }
+.legend-frame rect { fill: var(--bg); stroke: var(--muted); stroke-width: 1.2; }
+svg .frame rect { fill: var(--bg); stroke: var(--muted); stroke-width: 1.2; }
+svg .frame text { font: 600 11px var(--sans); letter-spacing: 0.05em; text-transform: uppercase; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
+svg .lvl-low { opacity: 0.6; }
+svg .lvl-high .shape { stroke-width: 3.5; }
+svg .high-flag circle { fill: var(--fg); }
+svg .high-flag text, .legend-flag text { font: 700 12px var(--sans); fill: var(--bg); }
+.legend-flag circle { fill: var(--fg); }
+.legend-note circle { fill: var(--accent); }
+.legend-low { opacity: 0.6; }
+.legend-dim { opacity: 0.4; }
+svg .badge { cursor: pointer; }
+svg .badge:focus-visible circle { stroke: var(--fg); stroke-width: 2.5; }
+svg .badge circle { fill: var(--accent); stroke: var(--surface); stroke-width: 1.5; }
+svg .badge text { font: 700 11px var(--sans); fill: var(--surface); }
+.legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; font-size: 0.82rem; color: var(--muted); margin: 0 0 0.4rem; padding: 0; list-style: none; }
+/* the key is a fold only below 700px (page-script.js closes it there); wider, it is just the list */
+.legend-key { margin: 0 0 0.4rem; }
+.legend-key > summary { display: none; }
+@media (max-width: 700px) {
+  .legend-key > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--accent); font-size: 0.9rem; }
+  .legend-key[open] > summary { margin-bottom: 0.2rem; }
+}
+.return-place { display: flex; align-items: center; gap: 0.25rem; margin: 0.25rem 0 0.75rem; font-size: 0.92rem; }
+.return-place[hidden] { display: none; }
+.return-place .rp-go { display: inline-flex; align-items: center; min-height: 44px; padding: 0 0.75rem; border: 1px solid var(--rule); border-radius: 6px; background: var(--accent-tint); color: var(--accent); text-decoration: none; line-height: 1.3; }
+.return-place .rp-go:hover { text-decoration: underline; }
+.return-place .rp-x { min-width: 44px; min-height: 44px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 1.4rem; cursor: pointer; }
+.legend li { display: flex; align-items: center; gap: 0.4rem; }
+.legend svg { color: var(--fg); }
+.map-notes { margin-top: 0.5rem; }
+.map-notes:target > summary { background: var(--accent-tint); }
+
+/* reference */
+.part { margin: 0 0 2rem; }
+.part > h3 { margin-top: 1rem; }
+.group { margin: 1rem 0; }
+ul.plain { list-style: none; padding: 0; }
+ul.plain > li { padding: 0.6rem 0; border-bottom: 1px solid var(--rule); }
+.checks h3 { margin-top: 1.5rem; }
+.checks li { margin: 0.3rem 0; }
+.checks ul { max-width: 100ch; }
+@media (max-width: 40em) {
+  :root { --bar1: 2.1rem; --bar2: 1.8rem; }
+  h1 { font-size: 1.6rem; }
+  main h2 { font-size: 1.1rem; }
+  .part > h3 { font-size: 1rem; }
+  .card > header h4 { font-size: 0.95rem; }
+  dl.facts { grid-template-columns: 1fr; gap: 0.1rem; }
+  dl.facts dd { margin-bottom: 0.6rem; }
+  table.data { margin-left: 0; }
+}
+article:target, li:target { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* the phone menu: where the sidebar is not a sidebar (below 61em) a button pinned top left opens
+   the contents nav as a panel (page-script.js moves the nav into it). Only with the script
+   (html.menu-on); wide screens never show either. */
+.menu-btn, .menu-dialog:not([open]) { display: none; }
+html.menu-open { overflow: hidden; scrollbar-gutter: stable; }
+@media not all and (min-width: 61em) {
+  html.menu-on { --bar1: 44px; }
+  html.menu-on .page { padding-top: calc(44px + 0.5rem); }
+  /* under the connection banner (--conn-h), over the pinned headings, under everything that opens over the page */
+  html.menu-on .menu-btn { display: flex; align-items: center; justify-content: center; position: fixed; z-index: 5; top: var(--conn-h, 0px); left: 0; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background: var(--bg); color: var(--fg); cursor: pointer; }
+  html.menu-on main h2, html.menu-on .part > h3 { padding-left: 36px; }
+  html.menu-on main section.reference > h2, html.menu-on main .chg-strip h2 { padding-left: 0; }
+  .menu-dialog[open] { display: flex; flex-direction: column; position: fixed; inset: 0 auto auto 0; box-sizing: border-box; width: min(22rem, 88vw); max-width: none; height: 100vh; height: var(--menu-h, 100dvh); max-height: none; margin: 0; padding: 0; border: 0; border-right: 1px solid var(--accent); background: var(--bg); color: var(--fg); box-shadow: 4px 0 24px rgba(0, 0, 0, 0.35); overscroll-behavior: contain; animation: menu-in 0.2s ease-out; }
+  .menu-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+  .menu-head { display: flex; flex-wrap: wrap; align-items: center; padding: 0 0 0 1rem; border-bottom: 1px solid var(--rule); }
+  .menu-title { flex: 1; font-weight: 700; }
+  .menu-close { min-width: 44px; min-height: 44px; border: 0; background: none; color: var(--fg); font: inherit; font-size: 1.6rem; line-height: 1; cursor: pointer; }
+  .menu-effect { flex-basis: 100%; margin: 0; padding: 0 1rem 0.5rem 0; color: var(--muted); font-size: 0.85rem; }
+  .menu-effect:empty { display: none; }
+  .menu-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.75rem 1rem 1.5rem; }
+  .menu-body .toc { border: 0; background: transparent; padding: 0; margin: 0; }
+  .menu-body .toc summary { display: none; }
+  .menu-body .toc a { display: flex; align-items: baseline; min-height: 44px; align-content: center; padding-top: 0.6rem; padding-bottom: 0.6rem; box-sizing: border-box; }
+  .menu-body .view-ctl button, .menu-body .chg-ctl select, .menu-body .chg-ctl input, .menu-body .chg-ctl button { min-height: 44px; }
+  .menu-body .chg-ctl input, .menu-body .chg-ctl select { font-size: 16px; }
+  .menu-btn:focus-visible, .menu-close:focus-visible { outline-offset: -3px; }
+}
+@keyframes menu-in { from { transform: translateX(-100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .menu-dialog[open] { animation: none; } }
+</style>
+</head>
+<body>
+<div class="page" id="top">
+<button type="button" class="menu-btn" aria-label="Menu" aria-haspopup="dialog" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" focusable="false"><path d="M3 6h16M3 11h16M3 16h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+<header class="top">
+<h1><code>invoice-reminders</code> <span class="status draft">Draft</span></h1>
+
+<div class="summary"><p>A weekly <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a> script asks the billing service which invoices are overdue, has a skill word each reminder and sends it through an email provider. The bookkeeper stops writing reminders by hand and only reads what went out.</p></div>
+<section class="first" aria-label="Look at these first"><p class="first-title">Look at these first <span class="count">4</span></p><ul><li><span class="tag">component</span> <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a> <span class="first-why">It changes a service other things already depend on.</span></li><li><span class="tag">requirement</span> <a class="ref" href="#requirement-remind.at-most-weekly" data-peek="peek-requirement-remind.at-most-weekly"><code>remind.at-most-weekly</code></a> <span class="first-why">Defines the weekly limit, which is easy to get subtly wrong.</span></li><li><span class="tag">no-go</span> <a class="ref" href="#no-go-taking-payment" data-peek="peek-no-go-taking-payment"><code>taking-payment</code></a> <span class="first-why">Moving money is the one thing a reminder must never do.</span></li><li><span class="tag tag-note">choice</span> <a class="ref" href="#note-1" data-peek="peek-note-note-1">The wording is a skill rather than a template in the script, so tone can be judged per client.</a></li></ul></section>
+<p class="counts">5 components · 5 requirements, 7 cases · 11 notes · 4 high · <a href="#folded">5 routine items folded</a></p>
+<details class="marker"><summary data-peek="marker-7">1 note on the whole plan</summary><div class="marker-body" id="marker-7"><aside class="note note-unresolved lvl-normal" data-note="budget-unconfirmed"><p class="note-head"><span class="note-kind">Unresolved</span> on <a class="ref" href="#top">the whole plan</a></p><p>The budget of a day has not been confirmed with the firm.</p></aside></div></details>
+</header>
+<div class="layout">
+<nav class="toc-nav" aria-label="Contents"><div class="view-ctl" role="radiogroup" aria-label="Detail" hidden><button type="button" role="radio" aria-checked="false" data-view="high">High only</button><button type="button" role="radio" aria-checked="true" data-view="default">Default</button><button type="button" role="radio" aria-checked="false" data-view="all">Everything</button></div><details class="toc" open><summary>Contents</summary><ol>
+<li><a href="#section-1"><span class="num">1.</span>The problem</a></li>
+<li><a href="#section-2"><span class="num">2.</span>The whole shape</a></li>
+<li><a href="#section-3"><span class="num">3.</span>One weekly round</a></li>
+<li><a href="#section-4"><span class="num">4.</span>The script and its neighbours</a></li>
+<li><a href="#section-5"><span class="num">5.</span>What each part must do</a></li>
+<li><a href="#section-6"><span class="num">6.</span>Build order</a></li>
+<li><a href="#section-7"><span class="num">7.</span>Rules and what is out</a></li>
+<li><a href="#section-8"><span class="num">8.</span>Everything to weigh</a></li>
+</ol><p class="group">Reference</p><ul>
+<li><a href="#reference-components">Components</a></li><li><a href="#reference-requirements">Requirements</a></li><li><a href="#reference-connections">Connections</a></li><li><a href="#reference-constraints">Constraints</a></li><li><a href="#reference-no-gos">No-gos</a></li>
+</ul><p class="group">Checks</p><ul><li><a href="#checks">Check results</a></li></ul></details></nav>
+<main>
+<section class="story" id="section-1"><h2><span class="num">1.</span> The problem</h2><div class="text prose"><p>Late invoices are chased by hand, so reminders go out late or not at all. The plan is deliberately small, and the only change to something that already exists is <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a>.</p></div><div class="block block-facts" id="s1-b1"><dl class="facts"><dt>Problem</dt><dd><p>A bookkeeper at a small firm chases overdue invoices by hand, checking the billing system each week and writing every email. Reminders go out late or not at all. Success means overdue clients hear from the firm on time without the bookkeeper writing each message.</p></dd><dt>Budget</dt><dd><p>About a day of review</p></dd><dt>Stakes</dt><dd><p>A wrong reminder embarrasses the firm with a client, but no money moves</p></dd></dl></div><div class="block block-notes" id="s1-b2"><details class="fold" data-fold="low"><summary>1 minor note</summary><div class="fold-body"><aside class="note note-left-out lvl-low" id="note-6" data-note="one-contact-per-client"><p class="note-head"><span class="note-kind">Left out</span> on <a class="ref" href="#no-go-multiple-contacts" data-peek="peek-no-go-multiple-contacts"><code>multiple-contacts</code></a></p><p>Some clients do have two accounts contacts; they are out.</p></aside></div></details></div></section>
+<section class="story" id="section-2"><h2><span class="num">2.</span> The whole shape</h2><div class="text prose"><p>One script drives everything. The <code>billing-service</code> is changed; the rest is new or already there. The wording lives in <a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a>.</p></div><div class="block block-map" id="s2-b1"><details class="legend-key" open><summary>Key</summary><ul class="legend" aria-label="Legend"><li><svg width="34" height="18" viewBox="0 0 34 18" aria-hidden="true" class="legend-arrow"><path d="M2 9 L26 9"/><path class="head" d="M32 9 L25 5 L25 13 Z"/></svg>calls: from the caller to what it calls</li><li><svg width="34" height="18" viewBox="0 0 34 18" aria-hidden="true" class="legend-frame"><rect x="1.5" y="1.5" width="31" height="15" rx="4"/></svg>group: an arrow to or from the frame goes to or from every box in it</li><li><svg width="34" height="18" viewBox="0 0 34 18" aria-hidden="true"><rect class="shape shape-build" x="2" y="2" width="30" height="14" rx="6"/></svg>build</li><li><svg width="34" height="18" viewBox="0 0 34 18" aria-hidden="true"><rect class="shape shape-modify" x="2" y="2" width="30" height="14" rx="2"/><rect class="shape-inner" x="5" y="5" width="24" height="8"/></svg>modify</li><li><svg width="34" height="18" viewBox="0 0 34 18" aria-hidden="true"><rect class="shape shape-reuse" x="2" y="2" width="30" height="14" rx="2"/></svg>reuse</li><li><svg width="34" height="18" viewBox="0 0 34 18" aria-hidden="true"><rect class="shape shape-external" x="2" y="2" width="30" height="14" rx="2"/></svg>external</li><li><svg width="34" height="18" viewBox="0 0 34 18" aria-hidden="true"><rect class="shape shape-plain" x="2" y="2" width="30" height="14" rx="7"/></svg>outside the plan</li><li><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" class="legend-flag"><circle cx="9" cy="9" r="8"/><text x="9" y="13" text-anchor="middle">!</text></svg>high attention</li><li><svg width="34" height="18" viewBox="0 0 34 18" aria-hidden="true" class="legend-low"><rect class="shape shape-build" x="2" y="2" width="30" height="14" rx="6"/></svg>low attention</li><li><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" class="legend-note"><circle cx="9" cy="9" r="6"/></svg>has notes</li></ul></details><p class="tap-hint">Tap the diagram to open it full-screen.</p><p class="scroll-hint" hidden>Wider than the window: scroll sideways.</p><div class="diagram"><svg class="map" role="img" aria-label="send-reminders drives everything; nothing calls it, and the email goes round the middle row." viewBox="0 0 639 590" style="max-width:639px;min-width:524px"><g class="frame"><rect x="24" y="312" width="591" height="106" rx="8"/></g><g class="edge"><title>script-reads-billing: send-reminders to billing-service</title><path d="M114.5 254 L114.5 338" fill="none"/><polygon class="head" points="114.5,338 110,329 119,329"/></g><g class="edge"><title>script-gets-wording: send-reminders to write-reminder</title><path d="M319.5 254 L319.5 338" fill="none"/><polygon class="head" points="319.5,338 315,329 324,329"/></g><g class="edge"><title>script-reads-clients: send-reminders to client-directory</title><path d="M524.5 254 L524.5 338" fill="none"/><polygon class="head" points="524.5,338 520,329 529,329"/></g><g class="edge"><title>script-sends-email: send-reminders to email-provider</title><path d="M36 219 L22 219 Q14 219 14 227 L14 519 Q14 527 22 527 L241 527" fill="none"/><polygon class="head" points="241,527 232,531.5 232,522.5"/></g><g class="edge"><title>arrow-1: bookkeeper to send-reminders</title><path d="M319.5 100 L319.5 184" fill="none"/><polygon class="head" points="319.5,184 315,175 324,175"/></g><g class="outside"><rect class="shape shape-plain" x="241" y="46" width="157" height="54" rx="20"/><text class="plain-name" x="319.5" y="70" text-anchor="middle">bookkeeper</text><text class="box-sub" x="319.5" y="85" text-anchor="middle">starts the round</text></g><a href="#component-send-reminders" class="box" data-peek="peek-component-send-reminders"><title>send-reminders: Runs the weekly round of reminders</title><rect class="shape shape-build" x="36" y="184" width="567" height="70" rx="12"/><text class="box-key" x="319.5" y="207" text-anchor="middle">send-reminders</text><text class="box-sub" x="319.5" y="223" text-anchor="middle">the weekly round, once a week on Monday</text><text class="box-kind" x="319.5" y="244" text-anchor="middle">script · build</text></a><a href="#component-billing-service" class="box lvl-high" data-peek="peek-component-billing-service"><title>billing-service: Tracks invoices until they are paid</title><rect class="shape shape-modify" x="36" y="338" width="157" height="70" rx="3"/><rect class="shape-inner" x="40" y="342" width="149" height="62" rx="1"/><text class="box-key" x="114.5" y="361" text-anchor="middle">billing-service</text><text class="box-kind" x="114.5" y="398" text-anchor="middle">service · modify</text></a><a href="#component-write-reminder" class="box" data-peek="peek-component-write-reminder"><title>write-reminder: Writes the wording of one reminder</title><rect class="shape shape-build" x="241" y="338" width="157" height="70" rx="12"/><text class="box-key" x="319.5" y="361" text-anchor="middle">write-reminder</text><text class="box-sub" x="319.5" y="377" text-anchor="middle">wording only</text><text class="box-kind" x="319.5" y="398" text-anchor="middle">skill · build</text></a><a href="#component-client-directory" class="box lvl-low" data-peek="peek-component-client-directory"><title>client-directory: Holds each client&#39;s contact details</title><rect class="shape shape-reuse" x="446" y="338" width="157" height="70" rx="3"/><text class="box-key" x="524.5" y="361" text-anchor="middle">client-directory</text><text class="box-kind" x="524.5" y="398" text-anchor="middle">service · reuse</text></a><a href="#component-email-provider" class="box" data-peek="peek-component-email-provider"><title>email-provider: Delivers email</title><rect class="shape shape-external" x="241" y="492" width="157" height="70" rx="3"/><text class="box-key" x="319.5" y="515" text-anchor="middle">email-provider</text><text class="box-sub" x="319.5" y="531" text-anchor="middle">delivers the email</text><text class="box-kind" x="319.5" y="552" text-anchor="middle">service · external</text></a><g class="frame"><text x="34" y="328">What the script asks</text></g><g class="edge-label-group"><rect class="label-bg" x="121.5" y="259" width="34.8" height="18" rx="3"/><text class="edge-label" x="138.9" y="272" text-anchor="middle">asks</text></g><g class="edge-label-group"><rect class="label-bg" x="21" y="260" width="41" height="18" rx="3"/><text class="edge-label" x="41.5" y="273" text-anchor="middle">sends</text></g><g class="edge-label-group"><rect class="label-bg" x="326.5" y="105" width="47.2" height="18" rx="3"/><text class="edge-label" x="350.1" y="118" text-anchor="middle">starts</text></g><a href="#s2-b1-notes" class="badge" data-peek="s2-b1-notes-send-reminders" aria-label="1 note on send-reminders"><circle cx="603" cy="184" r="7"/></a><g class="high-flag"><title>High attention</title><circle cx="36" cy="338" r="9"/><text x="36" y="342" text-anchor="middle">!</text></g><a href="#s2-b1-notes" class="badge" data-peek="s2-b1-notes-billing-service" aria-label="1 note on billing-service"><circle cx="193" cy="338" r="7"/></a><a href="#s2-b1-notes" class="badge" data-peek="s2-b1-notes-write-reminder" aria-label="1 note on write-reminder"><circle cx="398" cy="338" r="7"/></a></svg></div><details class="marker map-notes" id="s2-b1-notes"><summary>Notes on the components in this map (3)</summary><div class="marker-body"><div class="map-note-group" data-for="send-reminders"><h6><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a></h6><div class="group-notes" id="s2-b1-notes-send-reminders"><aside class="note note-inferred lvl-normal" data-note="due-rule-in-script"><p class="note-head"><span class="note-kind">Inferred</span> on <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders.owns</code></a></p><p>The due-for-reminder rule is taken to live in the script.</p></aside></div></div><div class="map-note-group" data-for="billing-service"><h6><a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a></h6><div class="group-notes" id="s2-b1-notes-billing-service"><aside class="note note-provisional lvl-normal" data-note="not-breaking"><p class="note-head"><span class="note-kind">Provisional</span> on <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a></p><p>The <code>breaking</code> flag is false unless the export reads history.</p></aside></div></div><div class="map-note-group" data-for="write-reminder"><h6><a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a></h6><div class="group-notes" id="s2-b1-notes-write-reminder"><aside class="note note-choice lvl-high" data-note="wording-is-a-skill"><p class="note-head"><span class="note-kind">Choice</span> <span class="lvl-mark">High</span> on <a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a></p><p>The wording is a skill rather than a template in the script, so tone can be judged per client.</p><p class="note-alt"><strong>Closest alternative.</strong> A template in <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a>, if tone never needs judgement.</p></aside></div></div></div></details><p class="caption"><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a> drives everything; nothing calls it, and the email goes round the middle row.</p></div></section>
+<section class="story" id="section-3"><h2><span class="num">3.</span> One weekly round</h2><div class="block block-flow" id="s3-b1"><p class="tap-hint">Tap the diagram to open it full-screen.</p><p class="scroll-hint" hidden>Wider than the window: scroll sideways.</p><div class="diagram"><svg class="flow" role="img" aria-label="One weekly round." viewBox="0 0 756.5 414" style="max-width:756.5px;min-width:620.3px"><line class="lifeline" x1="71" y1="40" x2="71" y2="406"/><g><rect class="shape shape-plain" x="16" y="8" width="110" height="32" rx="16"/><text class="plain-name" x="71" y="29" text-anchor="middle">bookkeeper</text></g><line class="lifeline" x1="211.2" y1="40" x2="211.2" y2="406"/><a href="#component-send-reminders" class="box" data-peek="peek-component-send-reminders"><title>send-reminders</title><rect class="shape shape-head" x="146" y="8" width="130.4" height="32" rx="4"/><text class="box-key" x="211.2" y="29" text-anchor="middle">send-reminders</text></a><line class="lifeline" x1="370.7" y1="40" x2="370.7" y2="406"/><a href="#component-billing-service" class="box" data-peek="peek-component-billing-service"><title>billing-service</title><rect class="shape shape-head" x="301.7" y="8" width="138" height="32" rx="4"/><text class="box-key" x="370.7" y="29" text-anchor="middle">billing-service</text></a><line class="lifeline" x1="524.9" y1="40" x2="524.9" y2="406"/><a href="#component-write-reminder" class="box" data-peek="peek-component-write-reminder"><title>write-reminder</title><rect class="shape shape-head" x="459.7" y="8" width="130.4" height="32" rx="4"/><text class="box-key" x="524.9" y="29" text-anchor="middle">write-reminder</text></a><line class="lifeline" x1="675.3" y1="40" x2="675.3" y2="406"/><a href="#component-email-provider" class="box" data-peek="peek-component-email-provider"><title>email-provider</title><rect class="shape shape-head" x="610.1" y="8" width="130.4" height="32" rx="4"/><text class="box-key" x="675.3" y="29" text-anchor="middle">email-provider</text></a><g class="edge"><text class="step-no" x="4" y="100">1</text><path d="M71 96 L211.2 96" fill="none"/><polygon class="head" points="211.2,96 202.2,100.5 202.2,91.5"/><text class="edge-label" x="141.1" y="76" text-anchor="middle">starts the<tspan x="141.1" dy="14">weekly round</tspan></text></g><g class="edge"><text class="step-no" x="4" y="160">2</text><path d="M211.2 156 L370.7 156" fill="none"/><polygon class="head" points="370.7,156 361.7,160.5 361.7,151.5"/><text class="edge-label" x="291" y="136" text-anchor="middle">lists overdue<tspan x="291" dy="14">invoices</tspan></text></g><g class="edge"><text class="step-no" x="4" y="206">3</text><path d="M370.7 202 L211.2 202" fill="none"/><polygon class="head" points="211.2,202 220.2,197.5 220.2,206.5"/><text class="edge-label" x="291" y="196" text-anchor="middle">returns them</text></g><g class="edge"><text class="step-no" x="4" y="266">4</text><path d="M211.2 262 L241.2 262 L241.2 280 L211.2 280" fill="none"/><polygon class="head" points="211.2,280 220.2,275.5 220.2,284.5"/><text class="edge-label" x="249.2" y="261">picks those due<tspan x="249.2" dy="14">a reminder</tspan></text></g><g class="edge"><text class="step-no" x="4" y="312">5</text><path d="M211.2 308 L524.9 308" fill="none"/><polygon class="head" points="524.9,308 515.9,312.5 515.9,303.5"/><text class="edge-label" x="368" y="302" text-anchor="middle">asks for wording</text></g><g class="edge"><text class="step-no" x="4" y="358">6</text><path d="M211.2 354 L675.3 354" fill="none"/><polygon class="head" points="675.3,354 666.3,358.5 666.3,349.5"/><text class="edge-label" x="443.3" y="348" text-anchor="middle">sends the email</text></g></svg></div><p class="caption">One weekly round.</p></div></section>
+<section class="story" id="section-4"><h2><span class="num">4.</span> The script and its neighbours</h2><div class="block block-map" id="s4-b1"><details class="legend-key" open><summary>Key</summary><ul class="legend" aria-label="Legend"><li><svg width="34" height="18" viewBox="0 0 34 18" aria-hidden="true" class="legend-arrow"><path d="M2 9 L26 9"/><path class="head" d="M32 9 L25 5 L25 13 Z"/></svg>calls: from the caller to what it calls</li><li><svg width="34" height="18" viewBox="0 0 34 18" aria-hidden="true"><rect class="shape shape-build" x="2" y="2" width="30" height="14" rx="6"/></svg>build</li><li><svg width="34" height="18" viewBox="0 0 34 18" aria-hidden="true"><rect class="shape shape-modify" x="2" y="2" width="30" height="14" rx="2"/><rect class="shape-inner" x="5" y="5" width="24" height="8"/></svg>modify</li><li><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" class="legend-flag"><circle cx="9" cy="9" r="8"/><text x="9" y="13" text-anchor="middle">!</text></svg>high attention</li><li><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" class="legend-note"><circle cx="9" cy="9" r="6"/></svg>has notes</li><li><svg width="34" height="18" viewBox="0 0 34 18" aria-hidden="true" class="legend-dim"><rect class="shape shape-build" x="2" y="2" width="30" height="14" rx="6"/></svg>not in focus</li></ul></details><p class="tap-hint">Tap the diagram to open it full-screen.</p><p class="scroll-hint" hidden>Wider than the window: scroll sideways.</p><div class="diagram"><svg class="map" role="img" aria-label="Only the script is in focus here." viewBox="0 0 418 270" style="max-width:418px;min-width:342.8px"><g class="edge"><title>script-reads-billing: send-reminders to billing-service</title><path d="M110.5 102 L110.5 186" fill="none"/><polygon class="head" points="110.5,186 106,177 115,177"/></g><g class="edge"><title>script-gets-wording: send-reminders to write-reminder</title><path d="M185 74 L299.5 74 Q307.5 74 307.5 82 L307.5 186" fill="none"/><polygon class="head" points="307.5,186 303,177 312,177"/></g><a href="#component-send-reminders" class="box" data-peek="peek-component-send-reminders"><title>send-reminders: Runs the weekly round of reminders</title><rect class="shape shape-build" x="36" y="46" width="149" height="56" rx="12"/><text class="box-key" x="110.5" y="69" text-anchor="middle">send-reminders</text><text class="box-kind" x="110.5" y="92" text-anchor="middle">script · build</text></a><a href="#component-billing-service" class="box lvl-high dim" data-peek="peek-component-billing-service"><title>billing-service: Tracks invoices until they are paid</title><rect class="shape shape-modify" x="36" y="186" width="149" height="56" rx="3"/><rect class="shape-inner" x="40" y="190" width="141" height="48" rx="1"/><text class="box-key" x="110.5" y="209" text-anchor="middle">billing-service</text><text class="box-kind" x="110.5" y="232" text-anchor="middle">service · modify</text></a><a href="#component-write-reminder" class="box dim" data-peek="peek-component-write-reminder"><title>write-reminder: Writes the wording of one reminder</title><rect class="shape shape-build" x="233" y="186" width="149" height="56" rx="12"/><text class="box-key" x="307.5" y="209" text-anchor="middle">write-reminder</text><text class="box-kind" x="307.5" y="232" text-anchor="middle">skill · build</text></a><a href="#s4-b1-notes" class="badge" data-peek="s4-b1-notes-send-reminders" aria-label="1 note on send-reminders"><circle cx="185" cy="46" r="7"/></a><g class="high-flag"><title>High attention</title><circle cx="36" cy="186" r="9"/><text x="36" y="190" text-anchor="middle">!</text></g><a href="#s4-b1-notes" class="badge" data-peek="s4-b1-notes-billing-service" aria-label="1 note on billing-service"><circle cx="185" cy="186" r="7"/></a><a href="#s4-b1-notes" class="badge" data-peek="s4-b1-notes-write-reminder" aria-label="1 note on write-reminder"><circle cx="382" cy="186" r="7"/></a></svg></div><details class="marker map-notes" id="s4-b1-notes"><summary>Notes on the components in this map (3)</summary><div class="marker-body"><div class="map-note-group" data-for="send-reminders"><h6><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a></h6><div class="group-notes" id="s4-b1-notes-send-reminders"><aside class="note note-inferred lvl-normal" data-note="due-rule-in-script"><p class="note-head"><span class="note-kind">Inferred</span> on <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders.owns</code></a></p><p>The due-for-reminder rule is taken to live in the script.</p></aside></div></div><div class="map-note-group" data-for="billing-service"><h6><a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a></h6><div class="group-notes" id="s4-b1-notes-billing-service"><aside class="note note-provisional lvl-normal" data-note="not-breaking"><p class="note-head"><span class="note-kind">Provisional</span> on <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a></p><p>The <code>breaking</code> flag is false unless the export reads history.</p></aside></div></div><div class="map-note-group" data-for="write-reminder"><h6><a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a></h6><div class="group-notes" id="s4-b1-notes-write-reminder"><aside class="note note-choice lvl-high" data-note="wording-is-a-skill"><p class="note-head"><span class="note-kind">Choice</span> <span class="lvl-mark">High</span> on <a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a></p><p>The wording is a skill rather than a template in the script, so tone can be judged per client.</p><p class="note-alt"><strong>Closest alternative.</strong> A template in <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a>, if tone never needs judgement.</p></aside></div></div></div></details><p class="caption">Only the script is in focus here.</p></div><div class="block block-components" id="s4-b2"><div class="cards"><article class="card lvl-high action-modify">
+<header><h4><a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a></h4><span class="tag">service</span><span class="tag tag-action">modify</span> <span class="lvl-mark">High</span></header>
+<p class="why">It changes a service other things already depend on.</p><details class="marker"><summary data-peek="marker-1">1 note</summary><div class="marker-body" id="marker-1"><aside class="note note-provisional lvl-normal" data-note="not-breaking"><p class="note-head"><span class="note-kind">Provisional</span> on <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a></p><p>The <code>breaking</code> flag is false unless the export reads history.</p></aside></div></details>
+<details class="card-more lazy" data-card="billing-service" data-body="high" open><summary class="brief"><span class="purpose">Tracks invoices until they are paid</span> <span class="counts">3 owns, 2 does-not, 2 changes, 3 requirements</span></summary><div class="card-body"><p><a href="#component-billing-service">Open in reference</a></p></div></details>
+</article></div><details class="fold" data-fold="normal" open><summary>3 more components</summary><div class="fold-body"><div class="cards"><article class="card lvl-normal action-build">
+<header><h4><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a></h4><span class="tag">script</span><span class="tag tag-action">build</span></header>
+<details class="marker"><summary data-peek="marker-3">1 note</summary><div class="marker-body" id="marker-3"><aside class="note note-inferred lvl-normal" data-note="due-rule-in-script"><p class="note-head"><span class="note-kind">Inferred</span> on <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders.owns</code></a></p><p>The due-for-reminder rule is taken to live in the script.</p></aside></div></details>
+<details class="card-more lazy" data-card="send-reminders" data-body="normal"><summary class="brief"><span class="purpose">Runs the weekly round of reminders</span> <span class="counts">1 owns, 2 does-not, 3 requirements</span></summary><div class="card-body"><p><a href="#component-send-reminders">Open in reference</a></p></div></details>
+</article><article class="card lvl-normal action-build">
+<header><h4><a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a></h4><span class="tag">skill</span><span class="tag tag-action">build</span></header>
+<details class="marker"><summary data-peek="marker-4">1 note</summary><div class="marker-body" id="marker-4"><aside class="note note-choice lvl-high" data-note="wording-is-a-skill"><p class="note-head"><span class="note-kind">Choice</span> <span class="lvl-mark">High</span> on <a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a></p><p>The wording is a skill rather than a template in the script, so tone can be judged per client.</p><p class="note-alt"><strong>Closest alternative.</strong> A template in <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a>, if tone never needs judgement.</p></aside></div></details>
+<details class="card-more lazy" data-card="write-reminder" data-body="normal"><summary class="brief"><span class="purpose">Writes the wording of one reminder</span> <span class="counts">1 owns, 2 does-not, 2 requirements</span></summary><div class="card-body"><p><a href="#component-write-reminder">Open in reference</a></p></div></details>
+</article><article class="card lvl-normal action-external">
+<header><h4><a class="ref" href="#component-email-provider" data-peek="peek-component-email-provider"><code>email-provider</code></a></h4><span class="tag">service</span><span class="tag tag-action">external</span></header>
+
+<details class="card-more lazy" data-card="email-provider" data-body="normal"><summary class="brief"><span class="purpose">Delivers email</span> <span class="counts">2 relied on</span></summary><div class="card-body"><p><a href="#component-email-provider">Open in reference</a></p></div></details>
+</article></div></div></details><details class="fold" data-fold="low"><summary>1 routine component</summary><div class="fold-body"><div class="cards"><article class="card lvl-low action-reuse">
+<header><h4><a class="ref" href="#component-client-directory" data-peek="peek-component-client-directory"><code>client-directory</code></a></h4><span class="tag">service</span><span class="tag tag-action">reuse</span></header>
+
+<details class="card-more lazy" data-card="client-directory" data-body="normal"><summary class="brief"><span class="purpose">Holds each client&#39;s contact details</span> <span class="counts">2 owns, 1 does-not</span></summary><div class="card-body"><p><a href="#component-client-directory">Open in reference</a></p></div></details>
+</article></div></div></details></div><div class="block-notes placed-notes" id="s4-b2-notes"><aside class="note note-choice lvl-high" id="note-1" data-note="wording-is-a-skill"><p class="note-head"><span class="note-kind">Choice</span> <span class="lvl-mark">High</span> on <a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a></p><p>The wording is a skill rather than a template in the script, so tone can be judged per client.</p><p class="note-alt"><strong>Closest alternative.</strong> A template in <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a>, if tone never needs judgement.</p></aside><details class="fold" data-fold="normal" open><summary>3 more notes</summary><div class="fold-body"><aside class="note note-inferred lvl-normal" id="note-2" data-note="one-call-per-invoice"><p class="note-head"><span class="note-kind">Inferred</span> on <a class="ref" href="#connection-script-gets-wording" data-peek="peek-connection-script-gets-wording"><code>script-gets-wording</code></a></p><p>The planner assumed one call per invoice, not per client.</p></aside><aside class="note note-provisional lvl-normal" id="note-7" data-note="not-breaking"><p class="note-head"><span class="note-kind">Provisional</span> on <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a></p><p>The <code>breaking</code> flag is false unless the export reads history.</p></aside><aside class="note note-inferred lvl-normal" id="note-11" data-note="due-rule-in-script"><p class="note-head"><span class="note-kind">Inferred</span> on <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders.owns</code></a></p><p>The due-for-reminder rule is taken to live in the script.</p></aside></div></details></div><div class="block block-notes" id="s4-b3"><details class="fold" data-fold="low"><summary>1 minor note</summary><div class="fold-body"><aside class="note note-inferred lvl-low" id="note-8" data-note="small-enough"><p class="note-head"><span class="note-kind">Inferred</span> on <a class="ref" href="#reference-components"><code>components</code></a></p><p>Four of five components are small enough to need no split.</p></aside></div></details></div></section>
+<section class="story" id="section-5"><h2><span class="num">5.</span> What each part must do</h2><div class="block block-requirements" id="s5-b1"><article class="req lvl-high">
+<h4 class="req-key"><a class="ref" href="#requirement-remind.at-most-weekly" data-peek="peek-requirement-remind.at-most-weekly"><code>remind.at-most-weekly</code></a> <span class="lvl-mark">High</span></h4>
+<p class="statement">A client gets at most one reminder per invoice per week.</p>
+<p class="why">Defines the weekly limit, which is easy to get subtly wrong.</p>
+<details class="req-more lazy" data-req="remind.at-most-weekly"><summary>3 cases, 2 owners</summary><div class="req-body"><p><a href="#requirement-remind.at-most-weekly">Open in reference</a></p></div></details>
+</article><details class="fold" data-fold="normal" open><summary>3 more requirements</summary><div class="fold-body"><article class="req lvl-normal">
+<h4 class="req-key"><a class="ref" href="#requirement-remind.after-a-week" data-peek="peek-requirement-remind.after-a-week"><code>remind.after-a-week</code></a></h4>
+<p class="statement">A client gets a reminder once an invoice is more than a week
+overdue.</p>
+<details class="marker"><summary data-peek="marker-5">1 note</summary><div class="marker-body" id="marker-5"><aside class="note note-provisional lvl-normal" data-note="week-is-seven-days"><p class="note-head"><span class="note-kind">Provisional</span> on <a class="ref" href="#requirement-remind.after-a-week" data-peek="peek-requirement-remind.after-a-week"><code>remind.after-a-week</code></a></p><p>A week means seven days, pending the bookkeeper&#39;s answer; see <a class="ref" href="#requirement-remind.at-most-weekly" data-peek="peek-requirement-remind.at-most-weekly"><code>remind.at-most-weekly</code></a>.</p></aside></div></details>
+<details class="req-more lazy" data-req="remind.after-a-week"><summary>1 case, 1 owner<span class="case-state"> · unreviewed</span></summary><div class="req-body"><p><a href="#requirement-remind.after-a-week">Open in reference</a></p></div></details>
+</article><article class="req lvl-normal">
+<h4 class="req-key"><a class="ref" href="#requirement-report.what-went-out" data-peek="peek-requirement-report.what-went-out"><code>report.what-went-out</code></a></h4>
+<p class="statement">The bookkeeper can see which reminders went out in a given week,
+including a note when an email address was missing.</p>
+
+<details class="req-more lazy" data-req="report.what-went-out"><summary>1 case, 1 owner<span class="case-state"> · unreviewed</span></summary><div class="req-body"><p><a href="#requirement-report.what-went-out">Open in reference</a></p></div></details>
+</article><article class="req lvl-normal">
+<h4 class="req-key"><a class="ref" href="#requirement-integrations.weekly-round" data-peek="peek-requirement-integrations.weekly-round"><code>integrations.weekly-round</code></a></h4>
+<p class="statement">An overdue invoice leads to one reminder, which then shows in what
+went out that week.</p>
+
+<details class="req-more lazy" data-req="integrations.weekly-round"><summary>1 case, 3 owners<span class="case-state"> · unreviewed</span></summary><div class="req-body"><p><a href="#requirement-integrations.weekly-round">Open in reference</a></p></div></details>
+</article></div></details><details class="fold" data-fold="low"><summary>1 routine requirement</summary><div class="fold-body"><article class="req lvl-low">
+<h4 class="req-key"><a class="ref" href="#requirement-remind.gentler-for-long-standing" data-peek="peek-requirement-remind.gentler-for-long-standing"><code>remind.gentler-for-long-standing</code></a> <span class="tag">draft file</span></h4>
+<p class="statement">Reminders to clients with a long record of paying on time are
+worded more gently, and say how to reach the bookkeeper.</p>
+
+<details class="req-more lazy" data-req="remind.gentler-for-long-standing"><summary>1 case, 1 owner<span class="case-state"> · unreviewed</span></summary><div class="req-body"><p><a href="#requirement-remind.gentler-for-long-standing">Open in reference</a></p></div></details>
+</article></div></details></div><div class="block-notes placed-notes" id="s5-b1-notes"><details class="fold fold-quiet" data-fold="normal" open><summary>1 note</summary><div class="quiet-body"><aside class="note note-provisional lvl-normal" id="note-3" data-note="week-is-seven-days"><p class="note-head"><span class="note-kind">Provisional</span> on <a class="ref" href="#requirement-remind.after-a-week" data-peek="peek-requirement-remind.after-a-week"><code>remind.after-a-week</code></a></p><p>A week means seven days, pending the bookkeeper&#39;s answer; see <a class="ref" href="#requirement-remind.at-most-weekly" data-peek="peek-requirement-remind.at-most-weekly"><code>remind.at-most-weekly</code></a>.</p></aside></div></details></div><div class="block block-notes" id="s5-b2"><details class="fold fold-quiet" data-fold="normal" open><summary>1 note</summary><div class="quiet-body"><aside class="note note-choice lvl-normal" id="note-10" data-note="one-remind-activity"><p class="note-head"><span class="note-kind">Choice</span> on <a class="ref" href="#requirements-remind"><code>remind</code></a></p><p>Reminder rules are grouped under one activity.</p><p class="note-alt"><strong>Closest alternative.</strong> Split by client type, if the rules diverge.</p></aside></div></details></div></section>
+<section class="story" id="section-6"><h2><span class="num">6.</span> Build order</h2><div class="block block-order" id="s6-b1"><ol class="order"><li><h4>Change billing first</h4><p>Nothing else can run without <code>list overdue</code>.</p><p class="comps"><a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a></p></li><li><h4>Then the script and the skill</h4><p class="comps"><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a> <a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a></p></li></ol></div></section>
+<section class="story" id="section-7"><h2><span class="num">7.</span> Rules and what is out</h2><div class="block block-constraints" id="s7-b1"><details class="fold fold-quiet" data-fold="normal" open><summary>1 constraint</summary><div class="quiet-body"><ul class="plain"><li class="lvl-normal ent"><div class="ent-head"><span class="ent-key"><a class="ref" href="#constraint-existing-billing" data-peek="peek-constraint-existing-billing"><code>existing-billing</code></a></span></div><p class="statement">Overdue status comes from the existing billing service</p><details class="marker"><summary data-peek="marker-6">1 note</summary><div class="marker-body" id="marker-6"><aside class="note note-unresolved lvl-normal" data-note="billing-roadmap-owner"><p class="note-head"><span class="note-kind">Unresolved</span> on <a class="ref" href="#constraint-existing-billing" data-peek="peek-constraint-existing-billing"><code>existing-billing</code></a></p><p>Nobody has said who owns the billing service&#39;s roadmap.</p></aside></div></details></li></ul></div></details></div><div class="block-notes placed-notes" id="s7-b1-notes"><details class="fold fold-quiet" data-fold="normal" open><summary>1 note</summary><div class="quiet-body"><aside class="note note-unresolved lvl-normal" id="note-4" data-note="billing-roadmap-owner"><p class="note-head"><span class="note-kind">Unresolved</span> on <a class="ref" href="#constraint-existing-billing" data-peek="peek-constraint-existing-billing"><code>existing-billing</code></a></p><p>Nobody has said who owns the billing service&#39;s roadmap.</p></aside></div></details></div><div class="block block-no-gos" id="s7-b2"><ul class="plain"><li class="lvl-high ent"><div class="ent-head"><span class="ent-key"><a class="ref" href="#no-go-taking-payment" data-peek="peek-no-go-taking-payment"><code>taking-payment</code></a></span> <span class="lvl-mark">High</span></div><p class="statement">Taking payment from within a reminder</p><p class="why">Moving money is the one thing a reminder must never do.</p></li></ul></div></section>
+<section class="story" id="section-8"><h2><span class="num">8.</span> Everything to weigh</h2><div class="block block-notes" id="s8-b1"><details class="fold" data-fold="normal" open><summary>3 notes</summary><div class="fold-body"><aside class="note note-left-out lvl-normal" id="note-5" data-note="no-sms"><p class="note-head"><span class="note-kind">Left out</span> on the whole plan</p><p>Reminders by SMS were mentioned once and are not planned.</p></aside><aside class="note note-unresolved lvl-normal" id="note-9" data-note="budget-unconfirmed"><p class="note-head"><span class="note-kind">Unresolved</span> on <a class="ref" href="#top">the whole plan</a></p><p>The budget of a day has not been confirmed with the firm.</p></aside><aside class="note note-choice lvl-normal" data-note="one-remind-activity"><p class="note-head"><span class="note-kind">Choice</span> on <a class="ref" href="#requirements-remind"><code>remind</code></a></p><p>Reminder rules are grouped under one activity.</p><p class="note-alt"><strong>Closest alternative.</strong> Split by client type, if the rules diverge.</p></aside></div></details><details class="fold" data-fold="low"><summary>2 minor notes</summary><div class="fold-body"><aside class="note note-left-out lvl-low" data-note="one-contact-per-client"><p class="note-head"><span class="note-kind">Left out</span> on <a class="ref" href="#no-go-multiple-contacts" data-peek="peek-no-go-multiple-contacts"><code>multiple-contacts</code></a></p><p>Some clients do have two accounts contacts; they are out.</p></aside><aside class="note note-inferred lvl-low" data-note="small-enough"><p class="note-head"><span class="note-kind">Inferred</span> on <a class="ref" href="#reference-components"><code>components</code></a></p><p>Four of five components are small enough to need no split.</p></aside></div></details></div></section>
+<section class="reference" id="reference"><h2>Reference</h2><section class="part"><h3 id="reference-components">Components <small>5</small></h3><details class="marker"><summary data-peek="marker-8">1 note</summary><div class="marker-body" id="marker-8"><aside class="note note-inferred lvl-low" data-note="small-enough"><p class="note-head"><span class="note-kind">Inferred</span> on <a class="ref" href="#reference-components"><code>components</code></a></p><p>Four of five components are small enough to need no split.</p></aside></div></details><div class="cards"><article class="card lvl-high action-modify" id="component-billing-service">
+<header><h4><code>billing-service</code></h4><span class="tag">service</span><span class="tag tag-action">modify</span> <span class="lvl-mark">High</span></header>
+<p class="why">It changes a service other things already depend on.</p><details class="marker"><summary data-peek="marker-9">1 note</summary><div class="marker-body" id="marker-9"><aside class="note note-provisional lvl-normal" data-note="not-breaking"><p class="note-head"><span class="note-kind">Provisional</span> on <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a></p><p>The <code>breaking</code> flag is false unless the export reads history.</p></aside></div></details>
+<details class="card-more" data-body="high" open><summary class="brief"><span class="purpose">Tracks invoices until they are paid</span> <span class="counts">3 owns, 2 does-not, 2 changes, 3 requirements</span></summary><div class="card-body"><div class="cols"><div class="field"><h5>Owns</h5><ul><li>invoices</li><li>payment status</li><li>reminder history</li></ul></div><div class="field"><h5>Does not</h5><ul><li>decide who gets reminded</li><li>contact clients</li></ul></div></div><div class="cols"><div class="field"><h5>Changes</h5><ul><li>adds an operation to list overdue invoices</li><li>adds a reminder history</li></ul></div><div class="field"><h5>Affects</h5><ul><li>accounting-export</li></ul></div></div><div class="field"><h5>Breaking</h5><p>No</p></div><div class="field"><h5>Location</h5><p><a href="https://example.com/billing-service">https://example.com/billing-service</a></p></div><div class="field"><h5>Requirements</h5><ul class="req-list"><li class="lvl-high ent"><div class="ent-head"><span class="ent-key"><a class="ref" href="#requirement-remind.at-most-weekly" data-peek="peek-requirement-remind.at-most-weekly"><code>remind.at-most-weekly</code></a></span> <span class="lvl-mark">High</span></div><p class="statement">A client gets at most one reminder per invoice per week.</p><p class="why">Defines the weekly limit, which is easy to get subtly wrong.</p><details class="req-more lazy" data-req="remind.at-most-weekly"><summary>3 cases, 2 owners</summary><div class="req-body"><p><a href="#requirement-remind.at-most-weekly">Open in reference</a></p></div></details></li></ul><details class="fold" data-fold="normal" open><summary>2 more requirements</summary><div class="fold-body"><ul class="req-list"><li class="lvl-normal ent"><div class="ent-head"><span class="ent-key"><a class="ref" href="#requirement-report.what-went-out" data-peek="peek-requirement-report.what-went-out"><code>report.what-went-out</code></a></span></div><p class="statement">The bookkeeper can see which reminders went out in a given week,
+including a note when an email address was missing.</p><details class="req-more lazy" data-req="report.what-went-out"><summary>1 case, 1 owner<span class="case-state"> · unreviewed</span></summary><div class="req-body"><p><a href="#requirement-report.what-went-out">Open in reference</a></p></div></details></li><li class="lvl-normal ent"><div class="ent-head"><span class="ent-key"><a class="ref" href="#requirement-integrations.weekly-round" data-peek="peek-requirement-integrations.weekly-round"><code>integrations.weekly-round</code></a></span></div><p class="statement">An overdue invoice leads to one reminder, which then shows in what
+went out that week.</p><details class="req-more lazy" data-req="integrations.weekly-round"><summary>1 case, 3 owners<span class="case-state"> · unreviewed</span></summary><div class="req-body"><p><a href="#requirement-integrations.weekly-round">Open in reference</a></p></div></details></li></ul></div></details></div><div class="cols links"><div class="field"><h5>Calls</h5><p class="empty">nothing</p></div><div class="field"><h5>Called by</h5><ul><li><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a> <span class="uses">uses list overdue invoices; record a reminder</span> <a class="ref conn" href="#connection-script-reads-billing" data-peek="peek-connection-script-reads-billing">script-reads-billing</a></li></ul></div></div></div></details>
+</article></div><details class="fold" data-fold="normal" open><summary>3 more components</summary><div class="fold-body"><div class="cards"><article class="card lvl-normal action-build" id="component-send-reminders">
+<header><h4><code>send-reminders</code></h4><span class="tag">script</span><span class="tag tag-action">build</span></header>
+<details class="marker"><summary data-peek="marker-11">1 note</summary><div class="marker-body" id="marker-11"><aside class="note note-inferred lvl-normal" data-note="due-rule-in-script"><p class="note-head"><span class="note-kind">Inferred</span> on <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders.owns</code></a></p><p>The due-for-reminder rule is taken to live in the script.</p></aside></div></details>
+<details class="card-more" data-body="normal"><summary class="brief"><span class="purpose">Runs the weekly round of reminders</span> <span class="counts">1 owns, 2 does-not, 3 requirements</span></summary><div class="card-body"><div class="cols"><div class="field"><h5>Owns</h5><ul><li>which invoices are due a reminder</li></ul></div><div class="field"><h5>Does not</h5><ul><li>write the wording</li><li>store history</li></ul></div></div><div class="field"><h5>Why separate</h5><p>Deterministic logic that changes on its own schedule, separate from billing data</p></div><div class="field"><h5>Requirements</h5><ul class="req-list"><li class="lvl-high ent"><div class="ent-head"><span class="ent-key"><a class="ref" href="#requirement-remind.at-most-weekly" data-peek="peek-requirement-remind.at-most-weekly"><code>remind.at-most-weekly</code></a></span> <span class="lvl-mark">High</span></div><p class="statement">A client gets at most one reminder per invoice per week.</p><p class="why">Defines the weekly limit, which is easy to get subtly wrong.</p><details class="req-more lazy" data-req="remind.at-most-weekly"><summary>3 cases, 2 owners</summary><div class="req-body"><p><a href="#requirement-remind.at-most-weekly">Open in reference</a></p></div></details></li></ul><details class="fold" data-fold="normal" open><summary>2 more requirements</summary><div class="fold-body"><ul class="req-list"><li class="lvl-normal ent"><div class="ent-head"><span class="ent-key"><a class="ref" href="#requirement-remind.after-a-week" data-peek="peek-requirement-remind.after-a-week"><code>remind.after-a-week</code></a></span></div><p class="statement">A client gets a reminder once an invoice is more than a week
+overdue.</p><details class="req-more lazy" data-req="remind.after-a-week"><summary>1 case, 1 owner<span class="case-state"> · unreviewed</span></summary><div class="req-body"><p><a href="#requirement-remind.after-a-week">Open in reference</a></p></div></details><details class="marker"><summary data-peek="marker-10">1 note</summary><div class="marker-body" id="marker-10"><aside class="note note-provisional lvl-normal" data-note="week-is-seven-days"><p class="note-head"><span class="note-kind">Provisional</span> on <a class="ref" href="#requirement-remind.after-a-week" data-peek="peek-requirement-remind.after-a-week"><code>remind.after-a-week</code></a></p><p>A week means seven days, pending the bookkeeper&#39;s answer; see <a class="ref" href="#requirement-remind.at-most-weekly" data-peek="peek-requirement-remind.at-most-weekly"><code>remind.at-most-weekly</code></a>.</p></aside></div></details></li><li class="lvl-normal ent"><div class="ent-head"><span class="ent-key"><a class="ref" href="#requirement-integrations.weekly-round" data-peek="peek-requirement-integrations.weekly-round"><code>integrations.weekly-round</code></a></span></div><p class="statement">An overdue invoice leads to one reminder, which then shows in what
+went out that week.</p><details class="req-more lazy" data-req="integrations.weekly-round"><summary>1 case, 3 owners<span class="case-state"> · unreviewed</span></summary><div class="req-body"><p><a href="#requirement-integrations.weekly-round">Open in reference</a></p></div></details></li></ul></div></details></div><div class="cols links"><div class="field"><h5>Calls</h5><ul><li><a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a> <span class="uses">uses list overdue invoices; record a reminder</span> <a class="ref conn" href="#connection-script-reads-billing" data-peek="peek-connection-script-reads-billing">script-reads-billing</a></li><li><a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a> <span class="uses">uses draft wording for an invoice</span> <a class="ref conn" href="#connection-script-gets-wording" data-peek="peek-connection-script-gets-wording">script-gets-wording</a></li><li><a class="ref" href="#component-client-directory" data-peek="peek-component-client-directory"><code>client-directory</code></a> <span class="uses">uses look up an invoice email address</span> <a class="ref conn" href="#connection-script-reads-clients" data-peek="peek-connection-script-reads-clients">script-reads-clients</a></li><li><a class="ref" href="#component-email-provider" data-peek="peek-component-email-provider"><code>email-provider</code></a> <span class="uses">uses send an email</span> <a class="ref conn" href="#connection-script-sends-email" data-peek="peek-connection-script-sends-email">script-sends-email</a></li></ul></div><div class="field"><h5>Called by</h5><p class="empty">nothing</p></div></div></div></details>
+</article><article class="card lvl-normal action-build" id="component-write-reminder">
+<header><h4><code>write-reminder</code></h4><span class="tag">skill</span><span class="tag tag-action">build</span></header>
+<details class="marker"><summary data-peek="marker-12">1 note</summary><div class="marker-body" id="marker-12"><aside class="note note-choice lvl-high" data-note="wording-is-a-skill"><p class="note-head"><span class="note-kind">Choice</span> <span class="lvl-mark">High</span> on <a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a></p><p>The wording is a skill rather than a template in the script, so tone can be judged per client.</p><p class="note-alt"><strong>Closest alternative.</strong> A template in <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a>, if tone never needs judgement.</p></aside></div></details>
+<details class="card-more" data-body="normal"><summary class="brief"><span class="purpose">Writes the wording of one reminder</span> <span class="counts">1 owns, 2 does-not, 2 requirements</span></summary><div class="card-body"><div class="cols"><div class="field"><h5>Owns</h5><ul><li>tone rules</li></ul></div><div class="field"><h5>Does not</h5><ul><li>send anything</li><li>decide who gets reminded</li></ul></div></div><div class="field"><h5>Why separate</h5><p>Judgement logic, kept apart from the script</p></div><div class="field"><h5>Requirements</h5><details class="fold" data-fold="normal" open><summary>1 requirement</summary><div class="fold-body"><ul class="req-list"><li class="lvl-normal ent"><div class="ent-head"><span class="ent-key"><a class="ref" href="#requirement-integrations.weekly-round" data-peek="peek-requirement-integrations.weekly-round"><code>integrations.weekly-round</code></a></span></div><p class="statement">An overdue invoice leads to one reminder, which then shows in what
+went out that week.</p><details class="req-more lazy" data-req="integrations.weekly-round"><summary>1 case, 3 owners<span class="case-state"> · unreviewed</span></summary><div class="req-body"><p><a href="#requirement-integrations.weekly-round">Open in reference</a></p></div></details></li></ul></div></details><details class="fold" data-fold="low"><summary>1 routine requirement</summary><div class="fold-body"><ul class="req-list"><li class="lvl-low ent"><div class="ent-head"><span class="ent-key"><a class="ref" href="#requirement-remind.gentler-for-long-standing" data-peek="peek-requirement-remind.gentler-for-long-standing"><code>remind.gentler-for-long-standing</code></a></span></div><p class="statement">Reminders to clients with a long record of paying on time are
+worded more gently, and say how to reach the bookkeeper.</p><details class="req-more lazy" data-req="remind.gentler-for-long-standing"><summary>1 case, 1 owner<span class="case-state"> · unreviewed</span></summary><div class="req-body"><p><a href="#requirement-remind.gentler-for-long-standing">Open in reference</a></p></div></details></li></ul></div></details></div><div class="cols links"><div class="field"><h5>Calls</h5><p class="empty">nothing</p></div><div class="field"><h5>Called by</h5><ul><li><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a> <span class="uses">uses draft wording for an invoice</span> <a class="ref conn" href="#connection-script-gets-wording" data-peek="peek-connection-script-gets-wording">script-gets-wording</a></li></ul></div></div></div></details>
+</article><article class="card lvl-normal action-external" id="component-email-provider">
+<header><h4><code>email-provider</code></h4><span class="tag">service</span><span class="tag tag-action">external</span></header>
+
+<details class="card-more" data-body="normal"><summary class="brief"><span class="purpose">Delivers email</span> <span class="counts">2 relied on</span></summary><div class="card-body"><div class="cols"><div class="field"><h5>Relied on for</h5><ul><li>delivery</li><li>bounce reports</li></ul></div><div class="field"><h5>Replace with</h5><p>Any provider with a send API, changing only the sending step of the script</p></div></div><div class="field"><h5>Location</h5><p><a href="https://example.com/email-provider">https://example.com/email-provider</a></p></div><div class="cols links"><div class="field"><h5>Calls</h5><p class="empty">nothing</p></div><div class="field"><h5>Called by</h5><ul><li><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a> <span class="uses">uses send an email</span> <a class="ref conn" href="#connection-script-sends-email" data-peek="peek-connection-script-sends-email">script-sends-email</a></li></ul></div></div></div></details>
+</article></div></div></details><details class="fold" data-fold="low"><summary>1 routine component</summary><div class="fold-body"><div class="cards"><article class="card lvl-low action-reuse" id="component-client-directory">
+<header><h4><code>client-directory</code></h4><span class="tag">service</span><span class="tag tag-action">reuse</span></header>
+
+<details class="card-more" data-body="normal"><summary class="brief"><span class="purpose">Holds each client&#39;s contact details</span> <span class="counts">2 owns, 1 does-not</span></summary><div class="card-body"><div class="cols"><div class="field"><h5>Owns</h5><ul><li>client names</li><li>invoice email addresses</li></ul></div><div class="field"><h5>Does not</h5><ul><li>track invoices</li></ul></div></div><div class="field"><h5>Location</h5><p><a href="https://example.com/client-directory">https://example.com/client-directory</a></p></div><div class="cols links"><div class="field"><h5>Calls</h5><p class="empty">nothing</p></div><div class="field"><h5>Called by</h5><ul><li><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a> <span class="uses">uses look up an invoice email address</span> <a class="ref conn" href="#connection-script-reads-clients" data-peek="peek-connection-script-reads-clients">script-reads-clients</a></li></ul></div></div></div></details>
+</article></div></div></details></section><section class="part"><h3 id="reference-requirements">Requirements <small>5</small></h3><section class="group"><h4 id="requirements-integrations">integrations</h4><details class="fold fold-quiet" data-fold="normal" open><summary>1 requirement</summary><div class="quiet-body"><article class="req lvl-normal" id="requirement-integrations.weekly-round">
+<h4 class="req-key"><code>integrations.weekly-round</code></h4>
+<p class="statement">An overdue invoice leads to one reminder, which then shows in what
+went out that week.</p>
+
+<details class="req-more"><summary>1 case, 3 owners<span class="case-state"> · unreviewed</span></summary><div class="req-body"><p class="owners">Owners: <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a>, <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a>, <a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a></p><section class="case"><h5>Example 1</h5><ol class="steps"><li><span class="kw">Given</span> an invoice eight days overdue with no reminders</li><li><span class="kw">When</span> the round runs</li><li><span class="kw">And</span> the bookkeeper checks that week&#39;s reminders</li><li><span class="kw">Then</span> exactly one reminder appears for it</li></ol></section></div></details>
+</article></div></details></section><section class="group"><h4 id="requirements-remind">remind</h4><details class="marker"><summary data-peek="marker-13">1 note</summary><div class="marker-body" id="marker-13"><aside class="note note-choice lvl-normal" data-note="one-remind-activity"><p class="note-head"><span class="note-kind">Choice</span> on <a class="ref" href="#requirements-remind"><code>remind</code></a></p><p>Reminder rules are grouped under one activity.</p><p class="note-alt"><strong>Closest alternative.</strong> Split by client type, if the rules diverge.</p></aside></div></details><article class="req lvl-high" id="requirement-remind.at-most-weekly">
+<h4 class="req-key"><code>remind.at-most-weekly</code> <span class="lvl-mark">High</span></h4>
+<p class="statement">A client gets at most one reminder per invoice per week.</p>
+<p class="why">Defines the weekly limit, which is easy to get subtly wrong.</p>
+<details class="req-more"><summary>3 cases, 2 owners</summary><div class="req-body"><p class="owners">Owners: <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a>, <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a></p><section class="case"><h5>Example 1</h5><ol class="steps"><li><span class="kw">Given</span> a client with two overdue invoices</li><li><span class="kw">When</span> the round runs</li><li><span class="kw">Then</span> the client gets one reminder for each</li></ol></section><section class="rule"><h5>Rule</h5><div class="background"><h6>Background</h6><ol class="steps"><li><span class="kw">Given</span> an invoice reminded on Monday</li></ol></div><section class="case"><h5>Example 2</h5><ol class="steps"><li><span class="kw">When</span> the round runs again on Thursday</li><li><span class="kw">Then</span> no reminder goes out</li></ol></section><section class="case"><h5>Example 3</h5><ol class="steps"><li><span class="kw">Given</span> the invoice is still overdue</li><li><span class="kw">When</span> the round runs the following Monday</li><li><span class="kw">Then</span> one reminder goes out</li></ol></section></section></div></details>
+</article><details class="fold" data-fold="normal" open><summary>1 more requirement</summary><div class="fold-body"><article class="req lvl-normal" id="requirement-remind.after-a-week">
+<h4 class="req-key"><code>remind.after-a-week</code></h4>
+<p class="statement">A client gets a reminder once an invoice is more than a week
+overdue.</p>
+<details class="marker"><summary data-peek="marker-14">1 note</summary><div class="marker-body" id="marker-14"><aside class="note note-provisional lvl-normal" data-note="week-is-seven-days"><p class="note-head"><span class="note-kind">Provisional</span> on <a class="ref" href="#requirement-remind.after-a-week" data-peek="peek-requirement-remind.after-a-week"><code>remind.after-a-week</code></a></p><p>A week means seven days, pending the bookkeeper&#39;s answer; see <a class="ref" href="#requirement-remind.at-most-weekly" data-peek="peek-requirement-remind.at-most-weekly"><code>remind.at-most-weekly</code></a>.</p></aside></div></details>
+<details class="req-more"><summary>1 case, 1 owner<span class="case-state"> · unreviewed</span></summary><div class="req-body"><p class="owners">Owners: <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a></p><div class="background"><h6>Background</h6><ol class="steps"><li><span class="kw">Given</span> the round runs on a Monday</li></ol></div><section class="case"><h5>Scenario Outline: Reminder depends on days overdue</h5><ol class="steps"><li><span class="kw">Given</span> an invoice &lt;days&gt; days overdue with no reminders</li><li><span class="kw">When</span> the round runs</li><li><span class="kw">Then</span> the client gets &lt;reminders&gt; reminders</li></ol><table class="data examples"><caption>Examples: Around the threshold</caption><thead><tr><th>days</th><th>reminders</th></tr></thead><tbody><tr><td>6</td><td>0</td></tr><tr><td>7</td><td>0</td></tr><tr><td>8</td><td>1</td></tr><tr><td>30</td><td>1</td></tr></tbody></table></section></div></details>
+</article></div></details><details class="fold" data-fold="low"><summary>1 routine requirement</summary><div class="fold-body"><article class="req lvl-low" id="requirement-remind.gentler-for-long-standing">
+<h4 class="req-key"><code>remind.gentler-for-long-standing</code> <span class="tag">draft file</span></h4>
+<p class="statement">Reminders to clients with a long record of paying on time are
+worded more gently, and say how to reach the bookkeeper.</p>
+
+<details class="req-more"><summary>1 case, 1 owner<span class="case-state"> · unreviewed</span></summary><div class="req-body"><p class="owners">Owners: <a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a></p><section class="case"><h5>Example: Long-standing client</h5><ol class="steps"><li><span class="kw">Given</span> a client who has paid on time for two years</li><li><span class="kw">When</span> their invoice is a week overdue</li><li><span class="kw">Then</span> the reminder opens with a courtesy line</li><li><span class="kw">And</span> the reminder names the bookkeeper&#39;s phone number</li></ol></section></div></details>
+</article></div></details></section><section class="group"><h4 id="requirements-report">report</h4><details class="fold fold-quiet" data-fold="normal" open><summary>1 requirement</summary><div class="quiet-body"><article class="req lvl-normal" id="requirement-report.what-went-out">
+<h4 class="req-key"><code>report.what-went-out</code></h4>
+<p class="statement">The bookkeeper can see which reminders went out in a given week,
+including a note when an email address was missing.</p>
+
+<details class="req-more"><summary>1 case, 1 owner<span class="case-state"> · unreviewed</span></summary><div class="req-body"><p class="owners">Owners: <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a></p><section class="case"><h5>Example: A week with one bounce</h5><ol class="steps"><li><span class="kw">Given</span> these reminders were sent in the week of 3 March<table class="data"><tbody><tr><td>invoice</td><td>outcome</td></tr><tr><td>1042</td><td>sent</td></tr><tr><td>1043</td><td>bounced</td></tr></tbody></table></li><li><span class="kw">When</span> the bookkeeper asks what went out that week</li><li><span class="kw">Then</span> both invoices are listed with their outcome</li><li><span class="kw">And</span> the note reads<pre>1043: the address bounced &lt;check it&gt;</pre></li></ol></section></div></details>
+</article></div></details></section></section><section class="part"><h3 id="reference-connections">Connections <small>4</small></h3><ul class="plain"><li id="connection-script-reads-billing" class="ent"><div class="ent-head"><span class="ent-key"><code>script-reads-billing</code></span></div><p class="statement"><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a> to <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a><br>uses list overdue invoices; record a reminder; contract owned by <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a></p></li><li id="connection-script-gets-wording" class="ent"><div class="ent-head"><span class="ent-key"><code>script-gets-wording</code></span></div><p class="statement"><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a> to <a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a><br>uses draft wording for an invoice; contract owned by <a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a></p><details class="marker"><summary data-peek="marker-15">1 note</summary><div class="marker-body" id="marker-15"><aside class="note note-inferred lvl-normal" data-note="one-call-per-invoice"><p class="note-head"><span class="note-kind">Inferred</span> on <a class="ref" href="#connection-script-gets-wording" data-peek="peek-connection-script-gets-wording"><code>script-gets-wording</code></a></p><p>The planner assumed one call per invoice, not per client.</p></aside></div></details></li><li id="connection-script-reads-clients" class="ent"><div class="ent-head"><span class="ent-key"><code>script-reads-clients</code></span></div><p class="statement"><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a> to <a class="ref" href="#component-client-directory" data-peek="peek-component-client-directory"><code>client-directory</code></a><br>uses look up an invoice email address; contract owned by <a class="ref" href="#component-client-directory" data-peek="peek-component-client-directory"><code>client-directory</code></a></p></li><li id="connection-script-sends-email" class="ent"><div class="ent-head"><span class="ent-key"><code>script-sends-email</code></span></div><p class="statement"><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a> to <a class="ref" href="#component-email-provider" data-peek="peek-component-email-provider"><code>email-provider</code></a><br>uses send an email; contract owned by <a class="ref" href="#component-email-provider" data-peek="peek-component-email-provider"><code>email-provider</code></a></p></li></ul></section><section class="part"><h3 id="reference-constraints">Constraints <small>1</small></h3><details class="fold fold-quiet" data-fold="normal" open><summary>1 constraint</summary><div class="quiet-body"><ul class="plain"><li class="lvl-normal ent" id="constraint-existing-billing"><div class="ent-head"><span class="ent-key"><code>existing-billing</code></span></div><p class="statement">Overdue status comes from the existing billing service</p><details class="marker"><summary data-peek="marker-16">1 note</summary><div class="marker-body" id="marker-16"><aside class="note note-unresolved lvl-normal" data-note="billing-roadmap-owner"><p class="note-head"><span class="note-kind">Unresolved</span> on <a class="ref" href="#constraint-existing-billing" data-peek="peek-constraint-existing-billing"><code>existing-billing</code></a></p><p>Nobody has said who owns the billing service&#39;s roadmap.</p></aside></div></details></li></ul></div></details></section><section class="part"><h3 id="reference-no-gos">No-gos <small>2</small></h3><ul class="plain"><li class="lvl-high ent" id="no-go-taking-payment"><div class="ent-head"><span class="ent-key"><code>taking-payment</code></span> <span class="lvl-mark">High</span></div><p class="statement">Taking payment from within a reminder</p><p class="why">Moving money is the one thing a reminder must never do.</p></li></ul><details class="fold" data-fold="low"><summary>1 routine no-go</summary><div class="fold-body"><ul class="plain"><li class="lvl-low ent" id="no-go-multiple-contacts"><div class="ent-head"><span class="ent-key"><code>multiple-contacts</code></span></div><p class="statement">More than one email address per client for invoices</p><details class="marker"><summary data-peek="marker-17">1 note</summary><div class="marker-body" id="marker-17"><aside class="note note-left-out lvl-low" data-note="one-contact-per-client"><p class="note-head"><span class="note-kind">Left out</span> on <a class="ref" href="#no-go-multiple-contacts" data-peek="peek-no-go-multiple-contacts"><code>multiple-contacts</code></a></p><p>Some clients do have two accounts contacts; they are out.</p></aside></div></details></li></ul></div></details></section></section>
+<section class="checks" id="checks"><h2>Check results</h2><h3>Never shown in the story</h3><ul><li>no-go <a class="ref" href="#no-go-multiple-contacts" data-peek="peek-no-go-multiple-contacts"><code>multiple-contacts</code></a></li></ul><p class="folded-line" id="folded">Folded as routine: 1 component, 1 requirement, 1 no-go, 2 notes.</p></section>
+</main>
+</div>
+</div>
+<dialog class="menu-dialog" aria-label="Menu"><div class="menu-head"><span class="menu-title">Menu</span><button type="button" class="menu-close" aria-label="Close menu">×</button><p class="menu-effect" aria-live="polite"></p></div><div class="menu-body"></div></dialog>
+<div hidden>
+<template id="peek-component-billing-service"><div class="peek"><p class="peek-head"><a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a><span class="tag">service</span><span class="tag tag-action">modify</span></p><p class="purpose">Tracks invoices until they are paid</p><div class="cols"><div class="field"><h5>Owns</h5><ul><li>invoices</li><li>payment status</li><li>reminder history</li></ul></div><div class="field"><h5>Does not</h5><ul><li>decide who gets reminded</li><li>contact clients</li></ul></div></div></div></template>
+<template id="peek-component-send-reminders"><div class="peek"><p class="peek-head"><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a><span class="tag">script</span><span class="tag tag-action">build</span></p><p class="purpose">Runs the weekly round of reminders</p><div class="cols"><div class="field"><h5>Owns</h5><ul><li>which invoices are due a reminder</li></ul></div><div class="field"><h5>Does not</h5><ul><li>write the wording</li><li>store history</li></ul></div></div></div></template>
+<template id="peek-component-write-reminder"><div class="peek"><p class="peek-head"><a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a><span class="tag">skill</span><span class="tag tag-action">build</span></p><p class="purpose">Writes the wording of one reminder</p><div class="cols"><div class="field"><h5>Owns</h5><ul><li>tone rules</li></ul></div><div class="field"><h5>Does not</h5><ul><li>send anything</li><li>decide who gets reminded</li></ul></div></div></div></template>
+<template id="peek-component-client-directory"><div class="peek"><p class="peek-head"><a class="ref" href="#component-client-directory" data-peek="peek-component-client-directory"><code>client-directory</code></a><span class="tag">service</span><span class="tag tag-action">reuse</span></p><p class="purpose">Holds each client&#39;s contact details</p><div class="cols"><div class="field"><h5>Owns</h5><ul><li>client names</li><li>invoice email addresses</li></ul></div><div class="field"><h5>Does not</h5><ul><li>track invoices</li></ul></div></div></div></template>
+<template id="peek-component-email-provider"><div class="peek"><p class="peek-head"><a class="ref" href="#component-email-provider" data-peek="peek-component-email-provider"><code>email-provider</code></a><span class="tag">service</span><span class="tag tag-action">external</span></p><p class="purpose">Delivers email</p><div class="field"><h5>Relied on for</h5><ul><li>delivery</li><li>bounce reports</li></ul></div></div></template>
+<template id="peek-requirement-integrations.weekly-round"><div class="peek"><p class="peek-head"><a class="ref" href="#requirement-integrations.weekly-round" data-peek="peek-requirement-integrations.weekly-round"><code>integrations.weekly-round</code></a></p><p class="statement">An overdue invoice leads to one reminder, which then shows in what
+went out that week.</p><p class="owners">Owners: <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a>, <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a>, <a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a></p><p class="owners">1 case</p></div></template>
+<template id="peek-requirement-remind.after-a-week"><div class="peek"><p class="peek-head"><a class="ref" href="#requirement-remind.after-a-week" data-peek="peek-requirement-remind.after-a-week"><code>remind.after-a-week</code></a></p><p class="statement">A client gets a reminder once an invoice is more than a week
+overdue.</p><p class="owners">Owners: <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a></p><p class="owners">1 case</p></div></template>
+<template id="peek-requirement-remind.at-most-weekly"><div class="peek"><p class="peek-head"><a class="ref" href="#requirement-remind.at-most-weekly" data-peek="peek-requirement-remind.at-most-weekly"><code>remind.at-most-weekly</code></a></p><p class="statement">A client gets at most one reminder per invoice per week.</p><p class="owners">Owners: <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a>, <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a></p><p class="owners">3 cases</p></div></template>
+<template id="peek-requirement-remind.gentler-for-long-standing"><div class="peek"><p class="peek-head"><a class="ref" href="#requirement-remind.gentler-for-long-standing" data-peek="peek-requirement-remind.gentler-for-long-standing"><code>remind.gentler-for-long-standing</code></a><span class="tag">draft file</span></p><p class="statement">Reminders to clients with a long record of paying on time are
+worded more gently, and say how to reach the bookkeeper.</p><p class="owners">Owners: <a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a></p><p class="owners">1 case</p></div></template>
+<template id="peek-requirement-report.what-went-out"><div class="peek"><p class="peek-head"><a class="ref" href="#requirement-report.what-went-out" data-peek="peek-requirement-report.what-went-out"><code>report.what-went-out</code></a></p><p class="statement">The bookkeeper can see which reminders went out in a given week,
+including a note when an email address was missing.</p><p class="owners">Owners: <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a></p><p class="owners">1 case</p></div></template>
+<template id="peek-connection-script-reads-billing"><div class="peek"><p class="peek-head"><a class="ref" href="#connection-script-reads-billing" data-peek="peek-connection-script-reads-billing"><code>script-reads-billing</code></a></p><p><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a> calls <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a></p><p class="owners">Uses list overdue invoices; record a reminder</p></div></template>
+<template id="peek-connection-script-gets-wording"><div class="peek"><p class="peek-head"><a class="ref" href="#connection-script-gets-wording" data-peek="peek-connection-script-gets-wording"><code>script-gets-wording</code></a></p><p><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a> calls <a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a></p><p class="owners">Uses draft wording for an invoice</p></div></template>
+<template id="peek-connection-script-reads-clients"><div class="peek"><p class="peek-head"><a class="ref" href="#connection-script-reads-clients" data-peek="peek-connection-script-reads-clients"><code>script-reads-clients</code></a></p><p><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a> calls <a class="ref" href="#component-client-directory" data-peek="peek-component-client-directory"><code>client-directory</code></a></p><p class="owners">Uses look up an invoice email address</p></div></template>
+<template id="peek-connection-script-sends-email"><div class="peek"><p class="peek-head"><a class="ref" href="#connection-script-sends-email" data-peek="peek-connection-script-sends-email"><code>script-sends-email</code></a></p><p><a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a> calls <a class="ref" href="#component-email-provider" data-peek="peek-component-email-provider"><code>email-provider</code></a></p><p class="owners">Uses send an email</p></div></template>
+<template id="peek-constraint-existing-billing"><div class="peek"><p class="peek-head"><a class="ref" href="#constraint-existing-billing" data-peek="peek-constraint-existing-billing"><code>existing-billing</code></a><span class="tag">constraint</span></p><p class="statement">Overdue status comes from the existing billing service</p></div></template>
+<template id="peek-no-go-taking-payment"><div class="peek"><p class="peek-head"><a class="ref" href="#no-go-taking-payment" data-peek="peek-no-go-taking-payment"><code>taking-payment</code></a><span class="tag">no-go</span></p><p class="statement">Taking payment from within a reminder</p></div></template>
+<template id="peek-no-go-multiple-contacts"><div class="peek"><p class="peek-head"><a class="ref" href="#no-go-multiple-contacts" data-peek="peek-no-go-multiple-contacts"><code>multiple-contacts</code></a><span class="tag">no-go</span></p><p class="statement">More than one email address per client for invoices</p></div></template>
+<template id="peek-note-note-1"><div class="peek"><aside class="note note-choice lvl-high" data-note="wording-is-a-skill"><p class="note-head"><span class="note-kind">Choice</span> <span class="lvl-mark">High</span> on <a class="ref" href="#component-write-reminder" data-peek="peek-component-write-reminder"><code>write-reminder</code></a></p><p>The wording is a skill rather than a template in the script, so tone can be judged per client.</p><p class="note-alt"><strong>Closest alternative.</strong> A template in <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders</code></a>, if tone never needs judgement.</p></aside></div></template>
+<template id="peek-note-note-2"><div class="peek"><aside class="note note-inferred lvl-normal" data-note="one-call-per-invoice"><p class="note-head"><span class="note-kind">Inferred</span> on <a class="ref" href="#connection-script-gets-wording" data-peek="peek-connection-script-gets-wording"><code>script-gets-wording</code></a></p><p>The planner assumed one call per invoice, not per client.</p></aside></div></template>
+<template id="peek-note-note-3"><div class="peek"><aside class="note note-provisional lvl-normal" data-note="week-is-seven-days"><p class="note-head"><span class="note-kind">Provisional</span> on <a class="ref" href="#requirement-remind.after-a-week" data-peek="peek-requirement-remind.after-a-week"><code>remind.after-a-week</code></a></p><p>A week means seven days, pending the bookkeeper&#39;s answer; see <a class="ref" href="#requirement-remind.at-most-weekly" data-peek="peek-requirement-remind.at-most-weekly"><code>remind.at-most-weekly</code></a>.</p></aside></div></template>
+<template id="peek-note-note-4"><div class="peek"><aside class="note note-unresolved lvl-normal" data-note="billing-roadmap-owner"><p class="note-head"><span class="note-kind">Unresolved</span> on <a class="ref" href="#constraint-existing-billing" data-peek="peek-constraint-existing-billing"><code>existing-billing</code></a></p><p>Nobody has said who owns the billing service&#39;s roadmap.</p></aside></div></template>
+<template id="peek-note-note-5"><div class="peek"><aside class="note note-left-out lvl-normal" data-note="no-sms"><p class="note-head"><span class="note-kind">Left out</span> on the whole plan</p><p>Reminders by SMS were mentioned once and are not planned.</p></aside></div></template>
+<template id="peek-note-note-6"><div class="peek"><aside class="note note-left-out lvl-low" data-note="one-contact-per-client"><p class="note-head"><span class="note-kind">Left out</span> on <a class="ref" href="#no-go-multiple-contacts" data-peek="peek-no-go-multiple-contacts"><code>multiple-contacts</code></a></p><p>Some clients do have two accounts contacts; they are out.</p></aside></div></template>
+<template id="peek-note-note-7"><div class="peek"><aside class="note note-provisional lvl-normal" data-note="not-breaking"><p class="note-head"><span class="note-kind">Provisional</span> on <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service</code></a></p><p>The <code>breaking</code> flag is false unless the export reads history.</p></aside></div></template>
+<template id="peek-note-note-8"><div class="peek"><aside class="note note-inferred lvl-low" data-note="small-enough"><p class="note-head"><span class="note-kind">Inferred</span> on <a class="ref" href="#reference-components"><code>components</code></a></p><p>Four of five components are small enough to need no split.</p></aside></div></template>
+<template id="peek-note-note-9"><div class="peek"><aside class="note note-unresolved lvl-normal" data-note="budget-unconfirmed"><p class="note-head"><span class="note-kind">Unresolved</span> on <a class="ref" href="#top">the whole plan</a></p><p>The budget of a day has not been confirmed with the firm.</p></aside></div></template>
+<template id="peek-note-note-10"><div class="peek"><aside class="note note-choice lvl-normal" data-note="one-remind-activity"><p class="note-head"><span class="note-kind">Choice</span> on <a class="ref" href="#requirements-remind"><code>remind</code></a></p><p>Reminder rules are grouped under one activity.</p><p class="note-alt"><strong>Closest alternative.</strong> Split by client type, if the rules diverge.</p></aside></div></template>
+<template id="peek-note-note-11"><div class="peek"><aside class="note note-inferred lvl-normal" data-note="due-rule-in-script"><p class="note-head"><span class="note-kind">Inferred</span> on <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders.owns</code></a></p><p>The due-for-reminder rule is taken to live in the script.</p></aside></div></template>
+</div>
+<script>// The review page's own script, inlined into the page by style.mjs. Plain
+// browser JavaScript, no modules or build step, so the static page stays one
+// self-contained file.
+//
+// It keeps the reader's place: the detail view lives in localStorage, and
+// which <details> are open plus the scroll position live in sessionStorage,
+// restored when the page is reloaded (by hand or by the review server's live
+// reload) or reached with back/forward. A fresh visit starts from the defaults.
+// Every in-page jump is a history entry: Back returns to where the reader was
+// when they made it, and Forward to where they went.
+(function () {
+  var toc = document.querySelector('details.toc');
+  if (toc && window.matchMedia && !window.matchMedia('(min-width: 61em)').matches) toc.removeAttribute('open');
+  // the map key: folded below 700px, always open wider (its summary is hidden there)
+  var keys = document.querySelectorAll('details.legend-key');
+  if (keys.length && window.matchMedia) {
+    var wide = window.matchMedia('(min-width: 701px)');
+    var foldKeys = function () { for (var i = 0; i < keys.length; i++) keys[i].open = wide.matches; };
+    foldKeys();
+    if (wide.addEventListener) wide.addEventListener('change', foldKeys);
+  }
+  function openTarget() {
+    var id = decodeURIComponent(location.hash.slice(1));
+    var el = id ? document.getElementById(id) : null;
+    for (var n = el; n; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true;
+    if (el && el.tagName === 'DETAILS') el.scrollIntoView();
+  }
+  var copySeq = 0;
+  function fillLazy(d) {
+    if (!d.open || d.getAttribute('data-filled')) return;
+    var card = d.getAttribute('data-card');
+    var src = document.getElementById(card ? 'component-' + card : 'requirement-' + d.getAttribute('data-req'));
+    var cls = card ? '.card-body' : '.req-body';
+    var from = src && src.querySelector(cls);
+    var to = d.querySelector(cls);
+    if (!from || !to) return;
+    to.innerHTML = from.innerHTML;
+    // ids in the copy get a suffix, and previews inside it follow them, so
+    // no id appears twice on the page
+    copySeq += 1;
+    var renamed = {};
+    [].forEach.call(to.querySelectorAll('[id]'), function (el) {
+      var next = el.id + '-copy' + copySeq;
+      renamed[el.id] = next;
+      el.id = next;
+    });
+    [].forEach.call(to.querySelectorAll('[data-peek]'), function (el) {
+      var t = el.getAttribute('data-peek');
+      if (renamed[t]) el.setAttribute('data-peek', renamed[t]);
+    });
+    d.setAttribute('data-filled', '1');
+  }
+  document.addEventListener('toggle', function (e) {
+    if (e.target.classList && e.target.classList.contains('lazy')) fillLazy(e.target);
+  }, true);
+  [].forEach.call(document.querySelectorAll('details.lazy'), fillLazy);
+
+  // The detail control: High only, Default, Everything. It only opens and
+  // closes things; nothing leaves the page.
+  var ctl = document.querySelector('.view-ctl');
+  function savedView() {
+    try { var v = localStorage.getItem('review-view'); if (v === 'high' || v === 'default' || v === 'all') return v; } catch (e) {}
+    return 'default';
+  }
+  function applyView(v) {
+    document.documentElement.setAttribute('data-view', v);
+    forgetOpened(); // the folds are now as the view says, not as a jump left them
+    [].forEach.call(document.querySelectorAll('details[data-body]'), function (d) { d.open = d.getAttribute('data-body') === 'high' || v === 'all'; });
+    [].forEach.call(document.querySelectorAll('details[data-fold="low"]'), function (d) { d.open = v === 'all'; });
+    [].forEach.call(document.querySelectorAll('details[data-fold="normal"]'), function (d) { d.open = v !== 'high'; });
+    if (ctl) [].forEach.call(ctl.querySelectorAll('button'), function (b) {
+      var on = b.getAttribute('data-view') === v;
+      b.setAttribute('aria-checked', String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+  }
+  function chooseView(v) {
+    try { localStorage.setItem('review-view', v); } catch (err) {}
+    applyView(v);
+  }
+  if (ctl) {
+    ctl.hidden = false;
+    ctl.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (b) chooseView(b.getAttribute('data-view'));
+    });
+    // a radio group: arrows move the choice, Tab leaves the group
+    ctl.addEventListener('keydown', function (e) {
+      var step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      var bs = [].slice.call(ctl.querySelectorAll('button'));
+      var i = bs.indexOf(document.activeElement);
+      if (i < 0) i = bs.findIndex(function (b) { return b.getAttribute('aria-checked') === 'true'; });
+      var next = bs[(i + step + bs.length) % bs.length];
+      chooseView(next.getAttribute('data-view'));
+      next.focus();
+    });
+    applyView(savedView());
+  }
+
+  // ---- The reader's place ---------------------------------------------------
+  // A <details> is named by what it is (its classes, what it opens, its
+  // summary) and its nearest ancestor with an id, plus a count among
+  // details with the same name, so the name survives content above it
+  // changing.
+  var PLACE = 'review-place:' + location.pathname + ':' + document.title;
+  function detailsKeys() {
+    var seen = {};
+    return [].map.call(document.querySelectorAll('details'), function (d) {
+      var holder = d.parentElement && d.parentElement.closest('[id]');
+      var s = d.querySelector(':scope > summary');
+      var name = [holder ? holder.id.replace(/-copy\d+$/, '') : '', d.className, d.getAttribute('data-card') || d.getAttribute('data-req') || d.getAttribute('data-fold') || '', s ? s.textContent.trim().slice(0, 60) : ''].join('|');
+      seen[name] = (seen[name] || 0) + 1;
+      return { d: d, key: name + '#' + seen[name] };
+    });
+  }
+  // Ids that name the same thing after a reload: not the ones generated for the
+  // server's controls or for the copy in a lazily filled body.
+  function stableId(id) { return Boolean(id) && !/^(rv|ia)-|-copy\d+$/.test(id); }
+  // closed details hide their content without taking its box away
+  function shown(el) { return el.checkVisibility ? el.checkVisibility() : el.getClientRects().length > 0; }
+  // The scroll position is kept as the element with an id nearest above the
+  // top of the window and how far past it the reader is, so it survives
+  // content above it changing height (such as controls added after load).
+  // A pinned heading is no use: it stays at the top however far the reader goes.
+  function scrollAnchor() {
+    var best = null;
+    var all = document.querySelectorAll('main [id], .top [id]');
+    for (var i = 0; i < all.length; i++) {
+      var r = all[i].getBoundingClientRect();
+      if (!r.height || r.top > 1 || (best && r.top <= best.top)) continue;
+      if (!stableId(all[i].id) || !shown(all[i]) || getComputedStyle(all[i]).position === 'sticky') continue;
+      best = { id: all[i].id, top: r.top };
+    }
+    return best ? { id: best.id, offset: -best.top } : null;
+  }
+  function here() { return { y: window.scrollY, anchor: scrollAnchor() }; }
+  function savePlace() {
+    var open = {};
+    detailsKeys().forEach(function (x) { open[x.key] = x.d.open; });
+    var at = here();
+    if (entries[cur]) entries[cur].place = at;
+    keepEntries();
+    try { sessionStorage.setItem(PLACE, JSON.stringify({ y: at.y, anchor: at.anchor, open: open, at: cur })); } catch (e) {}
+  }
+  function scrollToPlace(place) {
+    var el = place.anchor && document.getElementById(place.anchor.id);
+    if (el && shown(el)) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY + place.anchor.offset);
+    else window.scrollTo(0, place.y || 0);
+  }
+  var restoredPlace = null;
+  function restoreScroll() { if (restoredPlace) scrollToPlace(restoredPlace); }
+
+  // ---- History: one entry per jump ------------------------------------------
+  // An entry is { id, n, prev, opened, place }: its number, the entry it was
+  // reached from, the folds the jump to it opened, and where the reader was
+  // when they last left it. It goes into history.state as it is made and left.
+  // Back and Forward can't write to the entry being left, so the same records
+  // are kept in sessionStorage too, and those are the newer ones.
+  var HISTORY = 'review-history:' + location.pathname + ':' + document.title;
+  var entries = {};
+  try { entries = JSON.parse(sessionStorage.getItem(HISTORY) || '{}') || {}; } catch (e) { entries = {}; }
+  var cur = null; // the id of the entry on screen
+  var jumping = false;
+  function keepEntries() { try { sessionStorage.setItem(HISTORY, JSON.stringify(entries)); } catch (e) {} }
+  function stamp() { try { history.replaceState(Object.assign({}, history.state, { review: entries[cur] }), ''); } catch (e) {} }
+  function newEntry(opened) {
+    var from = entries[cur];
+    var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    entries[id] = { id: id, n: from ? from.n + 1 : 0, prev: from ? cur : null, opened: opened || [] };
+    cur = id;
+    stamp();
+    keepEntries();
+  }
+  // takes up the entry the browser is on; false if it isn't one of ours
+  function adopt(state) {
+    var s = state && state.review;
+    if (!s) return false;
+    if (!entries[s.id]) entries[s.id] = s;
+    cur = s.id;
+    return true;
+  }
+  function closedAround(el) {
+    var out = [];
+    for (var n = el; n; n = n.parentElement) if (n.tagName === 'DETAILS' && !n.open) out.push(n);
+    return out;
+  }
+  function keysOf(ds) {
+    return ds.length ? detailsKeys().filter(function (x) { return ds.indexOf(x.d) >= 0; }).map(function (x) { return x.key; }) : [];
+  }
+  function setFolds(keys, open) {
+    if (!keys.length) return;
+    detailsKeys().forEach(function (x) {
+      if (keys.indexOf(x.key) < 0) return;
+      x.d.open = open;
+      if (open && x.d.classList.contains('lazy')) fillLazy(x.d);
+    });
+  }
+  // going back closes what the jumps being undone had opened; going forward opens it again
+  function moveFolds(fromId, toId) {
+    var from = entries[fromId];
+    var to = entries[toId];
+    if (!from || !to) return;
+    for (var a = from; a && a.n > to.n; a = entries[a.prev]) setFolds(a.opened, false);
+    var again = [];
+    for (var b = to; b && b.n > from.n; b = entries[b.prev]) again.unshift(b);
+    again.forEach(function (x) { setFolds(x.opened, true); });
+  }
+  // A fold the reader works themselves is no longer a jump's to open or close.
+  // With no keys, none of them is. (The view is first applied before there is
+  // any history.)
+  function forgetOpened(keys) {
+    if (!entries) return;
+    Object.keys(entries).forEach(function (id) {
+      entries[id].opened = keys ? entries[id].opened.filter(function (k) { return keys.indexOf(k) < 0; }) : [];
+    });
+    keepEntries();
+  }
+  function decoded(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
+  function hashId() { return decoded(location.hash.slice(1)); }
+  // Goes to `el`, with `id` as the hash, as one history entry. The place being
+  // left is saved on its entry first. Going where the reader already is adds none.
+  // `fold` is something at `el` to open too, as part of the same jump
+  function jump(el, id, block, fold) {
+    var from = here();
+    if (entries[cur]) { entries[cur].place = from; stamp(); keepEntries(); }
+    restoredPlace = null;
+    var closed = closedAround(fold || el);
+    closed.forEach(function (d) { d.open = true; if (d.classList.contains('lazy')) fillLazy(d); });
+    var opened = keysOf(closed);
+    var pushed = Boolean(id) && id !== hashId();
+    if (pushed) {
+      jumping = true;
+      location.hash = id; // the browser's own jump, so :target follows
+      jumping = false;
+    }
+    if (block === 'center' || !pushed) el.scrollIntoView({ block: block });
+    if (block === 'start') unstick(el);
+    // the same hash again, but from somewhere else: an entry to come back to
+    if (!pushed && (opened.length || Math.abs(window.scrollY - from.y) > 2)) {
+      try { history.pushState(null, ''); pushed = true; } catch (e) {}
+    }
+    if (pushed) newEntry(opened);
+    follow();
+  }
+  // A heading pinned at the top counts as in view to the browser, however far
+  // into its part the reader is: go to where the part starts.
+  function unstick(el) {
+    if (getComputedStyle(el).position !== 'sticky') return;
+    var top = el.parentElement.getBoundingClientRect().top;
+    if (el.getBoundingClientRect().top - top > 1) window.scrollBy(0, top - (parseFloat(getComputedStyle(el).scrollMarginTop) || 0));
+  }
+  // a script's jump, to something that may have no id of its own
+  function jumpTo(el, block, fold) {
+    var n = el;
+    while (n && !stableId(n.id)) n = n.parentElement;
+    jump(el, n ? n.id : '', block || 'center', fold);
+  }
+  // after a move, the sidebar highlight goes with the reader at once
+  function follow() { locked = 0; update(); }
+  window.addEventListener('popstate', function (e) {
+    var s = e.state && e.state.review;
+    // our own jump, still being made or just made
+    var now = history.state && history.state.review;
+    if (jumping || (s ? s.id === cur : now && now.id === cur)) return;
+    // the page hasn't moved yet: this is still where the reader was
+    if (entries[cur]) entries[cur].place = here();
+    restoredPlace = null;
+    hidePop();
+    closeViewer();
+    var from = cur;
+    if (adopt(e.state)) {
+      moveFolds(from, cur);
+      var to = entries[cur];
+      var target = document.getElementById(hashId());
+      if (to.place) scrollToPlace(to.place);
+      else if (target) target.scrollIntoView();
+      else window.scrollTo(0, 0);
+      keepEntries();
+    } else {
+      // a hash the browser followed by itself, such as one typed in the address bar
+      var el = document.getElementById(hashId());
+      newEntry(el ? keysOf(closedAround(el)) : []);
+      openTarget();
+    }
+    follow();
+  });
+  // A link to something on this page. Listened for on window, so anything that
+  // takes the click for itself (a first tap that previews) has done so.
+  window.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (!a || a.getAttribute('target')) return;
+    var id = decoded(a.getAttribute('href').slice(1));
+    var el = id && document.getElementById(id);
+    if (!el) return;
+    e.preventDefault();
+    jump(el, id, 'start');
+  });
+  document.addEventListener('click', function (e) {
+    var s = e.target.closest && e.target.closest('summary');
+    if (s && !e.target.closest('a[href]')) forgetOpened(keysOf([s.parentElement]));
+  }, true);
+  function restorePlace() {
+    var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+    var again = Boolean(nav) && (nav.type === 'reload' || nav.type === 'back_forward');
+    var known = adopt(history.state);
+    if (!known) newEntry([]);
+    if (!again) return false;
+    var place;
+    try { place = JSON.parse(sessionStorage.getItem(PLACE) || 'null'); } catch (e) { place = null; }
+    if (!place || !place.open) return false;
+    // opening a lazy body adds details inside it, so go round until nothing changes
+    for (var pass = 0; pass < 4; pass++) {
+      var changed = false;
+      detailsKeys().forEach(function (x) {
+        if (!Object.prototype.hasOwnProperty.call(place.open, x.key) || x.d.open === place.open[x.key]) return;
+        x.d.open = place.open[x.key];
+        if (x.d.classList.contains('lazy')) fillLazy(x.d);
+        changed = true;
+      });
+      if (!changed) break;
+    }
+    // the folds were saved on the entry last on screen, which may not be this one
+    if (known) moveFolds(place.at, cur);
+    restoredPlace = (known && entries[cur].place) || place;
+    restoreScroll();
+    return true;
+  }
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  window.addEventListener('pagehide', savePlace);
+  var saveTimer = 0;
+  function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(savePlace, 300); }
+  document.addEventListener('toggle', saveSoon, true);
+  window.addEventListener('scroll', saveSoon, { passive: true });
+  // restoreScroll puts the reader back again after something (the review
+  // server's controls) changed the page's height above them
+  window.reviewPage = { savePlace: savePlace, restoreScroll: restoreScroll, fillLazy: fillLazy, jumpTo: jumpTo };
+  // a reload at a hash may scroll to it after this script has run
+  window.addEventListener('load', function () { setTimeout(restoreScroll, 0); });
+
+  // ---- Diagrams on a narrow screen ------------------------------------------
+  // Below 700px a diagram is scaled to fit the width (see style.mjs), and a
+  // tap on it opens it full-screen at its own size, to pan by scrolling and
+  // zoom with the buttons. Inside the viewer, boxes are links as usual.
+  var narrow = window.matchMedia ? window.matchMedia('(max-width: 700px)') : { matches: false };
+  // one viewer, made on first use and hidden when closed
+  var viewer = null;
+  var viewerOpen = false;
+  var returnTo = null;
+  var zoom = 1;
+  var baseW = 0;
+  function sizeCopy() {
+    var copy = viewer.querySelector('.viewer-pane svg');
+    if (copy) { copy.style.width = Math.round(baseW * zoom) + 'px'; copy.style.height = 'auto'; }
+  }
+  function closeViewer() {
+    if (!viewerOpen) return;
+    viewerOpen = false;
+    viewer.hidden = true;
+    viewer.querySelector('.viewer-pane').textContent = '';
+    document.documentElement.classList.remove('viewer-open');
+    if (returnTo && returnTo.focus) returnTo.focus({ preventScroll: true });
+  }
+  function openViewer(diagram) {
+    var svg = diagram.querySelector('svg');
+    if (!svg) return;
+    if (!viewer) {
+      viewer = document.createElement('div');
+      viewer.className = 'diagram-viewer';
+      viewer.setAttribute('role', 'dialog');
+      viewer.setAttribute('aria-modal', 'true');
+      viewer.innerHTML = '<div class="viewer-bar"><button type="button" data-zoom="-1" aria-label="Zoom out">−</button><button type="button" data-zoom="1" aria-label="Zoom in">+</button><button type="button" data-close>Close</button></div><div class="viewer-pane"></div>';
+      viewer.addEventListener('click', function (e) {
+        var z = e.target.closest('[data-zoom]');
+        if (z) { zoom = Math.max(0.25, Math.min(3, zoom * (z.getAttribute('data-zoom') === '1' ? 1.25 : 0.8))); sizeCopy(); return; }
+        if (e.target.closest('[data-close]')) return closeViewer();
+        if (e.target.closest('a[href^="#"]')) closeViewer(); // following a box's link leaves the viewer
+      });
+      document.body.appendChild(viewer);
+    }
+    viewer.setAttribute('aria-label', svg.getAttribute('aria-label') || 'Diagram');
+    var copy = svg.cloneNode(true);
+    copy.removeAttribute('style');
+    [].forEach.call(copy.querySelectorAll('[id]'), function (el) { el.removeAttribute('id'); });
+    var pane = viewer.querySelector('.viewer-pane');
+    pane.textContent = '';
+    pane.appendChild(copy);
+    baseW = svg.viewBox.baseVal.width;
+    zoom = 1;
+    sizeCopy();
+    returnTo = diagram;
+    viewerOpen = true;
+    viewer.hidden = false;
+    document.documentElement.classList.add('viewer-open');
+    viewer.querySelector('[data-close]').focus();
+  }
+  document.addEventListener('click', function (e) {
+    if (!narrow.matches || viewerOpen) return;
+    var d = e.target.closest && e.target.closest('.diagram');
+    if (!d) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openViewer(d);
+  }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && viewerOpen) closeViewer(); });
+
+  function hints() {
+    var ds = document.querySelectorAll('.diagram');
+    for (var i = 0; i < ds.length; i++) {
+      var h = ds[i].previousElementSibling;
+      if (h && h.classList.contains('scroll-hint')) h.hidden = ds[i].scrollWidth <= ds[i].clientWidth + 1;
+    }
+  }
+  window.addEventListener('resize', hints);
+  hints();
+  var links = [].slice.call(document.querySelectorAll('.toc a[href^="#"]'));
+  var targets = links.map(function (a) { return document.getElementById(a.getAttribute('href').slice(1)); });
+  var locked = 0;
+  function mark(i) {
+    links.forEach(function (a, j) {
+      if (j === i) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
+    });
+  }
+  function update() {
+    if (locked) return;
+    var cur = 0;
+    targets.forEach(function (t, i) { if (t && t.getBoundingClientRect().top <= 140) cur = i; });
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) cur = targets.length - 1;
+    mark(cur);
+  }
+  var ticking = false;
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(function () { ticking = false; update(); }); }
+  }, { passive: true });
+  links.forEach(function (a, i) {
+    a.addEventListener('click', function () {
+      mark(i);
+      locked = 1;
+      setTimeout(function () { locked = 0; update(); }, 900);
+    });
+  });
+  // Peek: any element with data-peek="<id>" shows a copy of the element with
+  // that id in one shared popover, on hover, focus or tap. Links to entries
+  // preview the entry; note markers preview their notes.
+  var pop = document.createElement('div');
+  pop.className = 'note-pop';
+  pop.hidden = true;
+  pop.setAttribute('role', 'region');
+  pop.setAttribute('aria-label', 'Preview');
+  document.body.appendChild(pop);
+  var popFor = null;
+  var openTimer = 0;
+  var hideTimer = 0;
+  var pointer = 'mouse';
+  var refocusing = false;
+  var openAtPress = null; // focus opens the preview mid-tap, before the click
+  var lastPoint = null;
+  function peekContent(t) {
+    var src = document.getElementById(t.getAttribute('data-peek'));
+    if (!src) return null;
+    var copy = src.tagName === 'TEMPLATE' ? src.content.cloneNode(true) : src.cloneNode(true);
+    var inner = copy.querySelectorAll ? copy.querySelectorAll('[data-peek], [id]') : [];
+    for (var i = 0; i < inner.length; i++) { inner[i].removeAttribute('data-peek'); inner[i].removeAttribute('id'); }
+    if (copy.removeAttribute) copy.removeAttribute('id');
+    return copy;
+  }
+  function place(t) {
+    var r = t.getBoundingClientRect();
+    // beside a big target (a wide box), place by the pointer rather than by the box
+    if ((r.width > 260 || r.height > 80) && lastPoint) r = { left: lastPoint.x, right: lastPoint.x + 1, top: lastPoint.y, bottom: lastPoint.y + 1, width: 1, height: 1 };
+    var vw = document.documentElement.clientWidth;
+    var vh = window.innerHeight;
+    pop.style.left = '0px';
+    pop.style.top = '0px';
+    pop.style.maxHeight = '';
+    var w = pop.offsetWidth;
+    var h = pop.offsetHeight;
+    var cy = Math.max(8, Math.min(r.top, vh - h - 8));
+    var mid = r.left + r.width / 2 - w / 2;
+    var options = [[r.right + 8, cy], [mid, r.bottom + 8], [mid, r.top - h - 8], [r.left - w - 8, cy]];
+    var pick = options[1];
+    for (var i = 0; i < options.length; i++) {
+      var o = options[i];
+      if (o[0] >= 8 && o[0] + w <= vw - 8 && o[1] >= 8 && o[1] + h <= vh - 8) { pick = o; break; }
+    }
+    var x = Math.max(8, Math.min(pick[0], vw - w - 8));
+    var y = Math.max(8, Math.min(pick[1], vh - h - 8));
+    // nowhere beside it is tall enough: take the roomier side of it and scroll inside the popover
+    var covers = y < r.bottom && y + h > r.top && x < r.right && x + w > r.left;
+    if (covers) {
+      var below = vh - r.bottom - 16;
+      var above = r.top - 16;
+      var room = Math.max(120, Math.min(Math.max(below, above), h));
+      pop.style.maxHeight = room + 'px';
+      h = pop.offsetHeight;
+      y = below >= above ? Math.min(r.bottom + 8, vh - h - 8) : Math.max(8, r.top - h - 8);
+    }
+    pop.style.left = x + window.scrollX + 'px';
+    pop.style.top = y + window.scrollY + 'px';
+  }
+  function showPop(t) {
+    var c = peekContent(t);
+    if (!c) return;
+    clearTimeout(hideTimer);
+    clearTimeout(openTimer);
+    pop.textContent = '';
+    pop.appendChild(c);
+    pop.hidden = false;
+    popFor = t;
+    place(t);
+  }
+  function hidePop() { clearTimeout(openTimer); pop.hidden = true; popFor = null; }
+  function hideSoon() { clearTimeout(openTimer); clearTimeout(hideTimer); hideTimer = setTimeout(hidePop, 250); }
+  function triggerOf(el) { return el.closest ? el.closest('[data-peek]') : null; }
+  function inPlace(t) { return t.parentElement && t.parentElement.open; }
+  document.addEventListener('pointerdown', function (e) { pointer = e.pointerType; openAtPress = popFor; }, true);
+  document.addEventListener('pointermove', function (e) { lastPoint = { x: e.clientX, y: e.clientY }; }, true);
+  document.addEventListener('pointerover', function (e) {
+    var t = triggerOf(e.target);
+    if (!t || e.pointerType !== 'mouse' || pop.contains(t)) return;
+    if (popFor === t) { clearTimeout(hideTimer); return; }
+    if (inPlace(t)) return;
+    clearTimeout(openTimer);
+    openTimer = setTimeout(function () { showPop(t); }, 300);
+  });
+  document.addEventListener('pointerout', function (e) {
+    var t = triggerOf(e.target);
+    if (!t || t.contains(e.relatedTarget)) return;
+    clearTimeout(openTimer);
+    if (popFor === t) hideSoon();
+  });
+  pop.addEventListener('pointerenter', function () { clearTimeout(hideTimer); });
+  pop.addEventListener('pointerleave', hideSoon);
+  document.addEventListener('focusin', function (e) {
+    if (refocusing) return;
+    var t = triggerOf(e.target);
+    if (t && !inPlace(t) && !pop.contains(t)) showPop(t);
+    else if (!pop.contains(e.target)) hidePop();
+  });
+  document.addEventListener('focusout', function (e) {
+    var t = triggerOf(e.target);
+    if (t && !pop.contains(e.relatedTarget)) hideSoon();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !pop.hidden) { var t = popFor; hidePop(); if (t && t.focus) { refocusing = true; t.focus({ preventScroll: true }); refocusing = false; } }
+  });
+  document.addEventListener('click', function (e) {
+    var t = triggerOf(e.target);
+    if (t && !pop.contains(t) && t.classList.contains('badge')) {
+      e.preventDefault();
+      if (popFor === t && pointer !== 'mouse') hidePop(); else showPop(t);
+    } else if (t && !pop.contains(t) && t.tagName === 'A' && pointer !== 'mouse' && openAtPress !== t && document.getElementById(t.getAttribute('data-peek'))) {
+      e.preventDefault(); // first tap previews, the second follows the link
+      showPop(t);
+    } else if (!pop.contains(e.target)) {
+      hidePop();
+    }
+  });
+  window.addEventListener('scroll', function () { if (!pop.hidden && popFor) place(popFor); }, { passive: true });
+  window.addEventListener('resize', function () { if (!pop.hidden && popFor) place(popFor); });
+
+  // ---- Back to where you were ------------------------------------------------
+  // Per device and per solution, in localStorage: the nearest element id above
+  // the top of the window, the title of its section and the time. Saved (debounced)
+  // only once the reader has scrolled in this visit, and when the page is hidden,
+  // so opening the page and leaving never overwrites the place with the top. A
+  // visit that opens with no hash, near the top, at least 20 seconds after the
+  // saved place, offers a link to it under the title. The link is an ordinary
+  // in-page link (the click handler above opens its folds and adds the history
+  // entry); nothing scrolls until it is tapped. It goes when the reader has
+  // scrolled a screen on their own, or dismisses it.
+  var nameEl = document.querySelector('header.top h1 code');
+  var RETURN = 'review-return:' + (nameEl ? nameEl.textContent.trim() : document.title);
+  var RETURN_AFTER = 20000;
+  function readReturn() {
+    try {
+      var r = JSON.parse(localStorage.getItem(RETURN) || 'null');
+      return r && typeof r.id === 'string' && typeof r.at === 'number' ? r : null;
+    } catch (e) { return null; }
+  }
+  function sectionTitle(el) {
+    var s = el.closest ? el.closest('section') : null;
+    var h = s && s.querySelector('h2');
+    if (!h) return '';
+    // the heading's own words: not the note marker or buttons that were added to it
+    var t = [].filter.call(h.childNodes, function (n) { return n.nodeType === 3 || (n.classList && n.classList.contains('num')); }).map(function (n) { return n.textContent; }).join('');
+    return t.replace(/\s+/g, ' ').trim().slice(0, 80);
+  }
+  var readerMoved = false;
+  function rememberPlace() {
+    if (!readerMoved) return;
+    var a = scrollAnchor();
+    var el = a && document.getElementById(a.id);
+    if (!el) return;
+    try { localStorage.setItem(RETURN, JSON.stringify({ id: a.id, title: sectionTitle(el), y: window.scrollY, at: Date.now() })); } catch (e) {}
+  }
+  var rememberTimer = 0;
+  var offer = null;
+  var offerFrom = 0;
+  function dropOffer(collapse) {
+    if (!offer) return;
+    // scrolled away: keep its space so nothing shifts; dismissed or followed: close up
+    if (collapse) offer.hidden = true; else offer.style.visibility = 'hidden';
+    offer = null;
+  }
+  window.addEventListener('scroll', function () {
+    readerMoved = true;
+    clearTimeout(rememberTimer);
+    rememberTimer = setTimeout(rememberPlace, 500);
+    if (offer && Math.abs(window.scrollY - offerFrom) > window.innerHeight) dropOffer(false);
+  }, { passive: true });
+  window.addEventListener('pagehide', rememberPlace);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') rememberPlace(); });
+  function offerReturn() {
+    if (location.hash || window.scrollY > window.innerHeight / 2 || !nameEl) return;
+    var r = readReturn();
+    var el = r && document.getElementById(r.id);
+    if (!el || Date.now() - r.at < RETURN_AFTER || !(r.y > window.innerHeight)) return;
+    var a = document.createElement('a');
+    a.className = 'rp-go';
+    a.href = '#' + encodeURIComponent(r.id);
+    a.textContent = 'Back to where you were' + (r.title ? ': ' + r.title : '');
+    var x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'rp-x';
+    x.setAttribute('aria-label', 'Dismiss: back to where you were');
+    x.textContent = '×';
+    var box = document.createElement('p');
+    box.className = 'return-place';
+    box.appendChild(a);
+    box.appendChild(x);
+    var h1 = nameEl.closest('h1');
+    h1.parentNode.insertBefore(box, h1.nextSibling);
+    offer = box;
+    offerFrom = window.scrollY;
+    x.addEventListener('click', function () { dropOffer(true); });
+    a.addEventListener('click', function () { dropOffer(true); });
+  }
+  window.addEventListener('load', function () { setTimeout(offerReturn, 60); });
+
+  // ---- The menu (below 61em, where the sidebar is not a sidebar) ------------------
+  // The contents nav (attention control, Changes control, contents) is one element.
+  // On a narrow screen it moves into a modal panel opened by a button pinned at the
+  // top left; on a wide one it goes back to the sidebar. So there is one set of
+  // controls: their state, saved settings and URL handling are the same in both.
+  var menuBtn = document.querySelector('.menu-btn');
+  var menuDlg = document.querySelector('dialog.menu-dialog');
+  var navEl = document.querySelector('nav.toc-nav');
+  var menuReopen = false;
+  if (menuBtn && menuDlg && navEl && navEl.parentNode && typeof menuDlg.showModal === 'function') (function () {
+    var root = document.documentElement;
+    var home = navEl.parentNode;
+    var body = menuDlg.querySelector('.menu-body');
+    var effect = menuDlg.querySelector('.menu-effect');
+    var side = window.matchMedia ? window.matchMedia('(min-width: 61em)') : { matches: true };
+    var REOPEN = 'review-menu-reopen:' + location.pathname + ':' + document.title;
+    function placeNav() {
+      if (!side.matches) {
+        if (navEl.parentNode !== body) body.appendChild(navEl);
+        var t = navEl.querySelector('details.toc');
+        if (t) t.open = true;
+      } else {
+        closeMenu();
+        if (navEl.parentNode !== home) home.insertBefore(navEl, home.firstChild);
+      }
+    }
+    // what the controls did, in a line: the attention view, and the comparison if there is one
+    function showEffect() {
+      var v = root.getAttribute('data-view') || 'default';
+      var n = document.querySelector('.first .count');
+      var out = [v === 'high' ? 'High only' + (n ? ': ' + n.textContent.trim() + ' to look at first' : '') : v === 'all' ? 'Everything shown' : 'Default detail'];
+      var c = document.querySelector('.chg-strip .chg-counts');
+      if (c && !root.classList.contains('chg-off')) out.push('Changes: ' + c.textContent.trim().replace(/^(.{70}).{3,}$/, '$1...') + (root.classList.contains('chg-only') ? ' (changed only)' : ''));
+      effect.textContent = out.join(' · ');
+    }
+    // with the on-screen keyboard up the panel shrinks to what is left, so its text boxes stay in reach
+    function sizeMenu() {
+      var vv = window.visualViewport;
+      var keyboard = vv && vv.scale <= 1.01 && window.innerHeight - vv.height > 120;
+      if (keyboard) menuDlg.style.setProperty('--menu-h', Math.round(vv.height) + 'px'); else menuDlg.style.removeProperty('--menu-h');
+    }
+    function tidy() {
+      if (!root.classList.contains('menu-open')) return;
+      root.classList.remove('menu-open');
+      menuBtn.setAttribute('aria-expanded', 'false');
+      if (menuBtn.offsetParent !== null || getComputedStyle(menuBtn).display !== 'none') menuBtn.focus({ preventScroll: true });
+    }
+    function closeMenu() { if (menuDlg.open) menuDlg.close(); tidy(); }
+    function openMenu() {
+      if (side.matches || menuDlg.open) return;
+      hidePop();
+      follow(); // the highlight is where the reader is now
+      showEffect();
+      sizeMenu();
+      root.classList.add('menu-open');
+      menuBtn.setAttribute('aria-expanded', 'true');
+      menuDlg.showModal();
+      menuDlg.querySelector('.menu-close').focus({ preventScroll: true });
+      var cur = navEl.querySelector('a[aria-current]');
+      if (cur) body.scrollTop += cur.getBoundingClientRect().top - body.getBoundingClientRect().top - (body.clientHeight - cur.offsetHeight) / 2;
+    }
+    root.classList.add('menu-on');
+    placeNav();
+    if (side.addEventListener) side.addEventListener('change', placeNav);
+    menuBtn.addEventListener('click', openMenu);
+    menuDlg.addEventListener('close', tidy); // Escape
+    menuDlg.addEventListener('click', function (e) {
+      if (e.target === menuDlg) { // the backdrop, or the panel's own padding
+        var r = menuDlg.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeMenu();
+        return;
+      }
+      if (e.target.closest('.menu-close')) return closeMenu();
+      // a contents entry: close first, so the page can scroll; the link handler above then makes the jump
+      var a = e.target.closest('a[href^="#"]');
+      if (a && !a.getAttribute('target')) closeMenu();
+    });
+    // a control used in the panel leaves it open and says what happened
+    body.addEventListener('click', function () { setTimeout(showEffect, 0); });
+    body.addEventListener('change', function () { setTimeout(showEffect, 0); });
+    window.addEventListener('popstate', closeMenu);
+    window.addEventListener('load', function () { if (menuDlg.open) showEffect(); }); // the comparison's counts are added after this script
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { if (menuDlg.open) sizeMenu(); });
+    // choosing a comparison reloads the page: the panel comes back open
+    window.reviewPage.keepMenu = function () { if (menuDlg.open) try { sessionStorage.setItem(REOPEN, String(Date.now())); } catch (e) {} };
+    try {
+      var at = Number(sessionStorage.getItem(REOPEN));
+      sessionStorage.removeItem(REOPEN);
+      menuReopen = Boolean(at) && Date.now() - at < 15000;
+    } catch (e) {}
+    window.reviewPage.openMenu = openMenu;
+    window.reviewPage.closeMenu = closeMenu;
+  })();
+
+  if (!restorePlace()) openTarget();
+  update();
+  if (menuReopen && window.reviewPage.openMenu) window.reviewPage.openMenu();
+})();
+</script>
+</body>
+</html>
