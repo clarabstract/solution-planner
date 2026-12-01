@@ -1,5 +1,7 @@
 # Solution planner skill
 
+> **Status:** the plan review page (`scripts/`, and the presentation and review-answers formats) was written by an AI coding agent and has not been reviewed by a person. See [AI-DECLARATION.md](AI-DECLARATION.md).
+
 An agent skill that describes a software solution in a rigid format, setting out ownership, responsibilities and requirements. A solution can span services, skills, libraries, scripts, UIs and workflows. See the [format reference](references/solution-spec-format.md) and the [example spec](references/example-solution-spec.yaml).
 
 It also captures the high-level requirements as high-level Gherkin acceptance tests, designed to be used as holdout tests.
