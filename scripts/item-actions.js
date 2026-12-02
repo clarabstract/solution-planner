@@ -217,6 +217,21 @@
     return box;
   }
 
+  // An outcome shown in place (not in the panel) is new until it has been on
+  // screen; the panel marks its own. Without IntersectionObserver, at once.
+  var shown = typeof IntersectionObserver === 'function' ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (x) {
+      if (!x.isIntersecting) return;
+      shown.unobserve(x.target);
+      markSeen([], x.target.iaTarget);
+    });
+  }) : null;
+  function seenWhenShown(block, id) {
+    block.iaTarget = id;
+    if (shown) shown.observe(block);
+    else markSeen([], id);
+  }
+
   // Under a note's verdict or answer (review-client's controls), the outcome
   // the planner wrote for it.
   function noteOutcomes() {
@@ -231,6 +246,8 @@
         old = outcomeBlock(a, false);
         old.iaKey = html;
         live.add(old);
+        // shown in place, so reading it here counts: seen once it has been on screen
+        seenWhenShown(old, 'note:' + aside.getAttribute('data-note'));
       }
       var controls = aside.querySelector(':scope > .rv-note');
       var want = controls ? controls.nextSibling : null;
@@ -963,7 +980,13 @@
     openPanel(target, mode || 'view', opener, false);
     return true;
   }
-  window.itemActions = { open: openThread, isNew: isNew };
+  // Every reply and outcome at once, for the progress widget's "Mark all as read".
+  function markAllSeen() {
+    var qs = ((state && state.questions) || []).filter(function (q) { return q && typeof q === 'object'; });
+    markSeen(qs, null);
+    Object.keys(answers).forEach(function (id) { markSeen([], id); });
+  }
+  window.itemActions = { open: openThread, isNew: isNew, markAllSeen: markAllSeen };
 
   rs.onState(apply);
 })();

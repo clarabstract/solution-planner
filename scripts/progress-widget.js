@@ -49,9 +49,12 @@
   var paneNotes = el('div', { cls: 'pw-pane', role: 'tabpanel', id: 'pw-pane-notes', 'aria-labelledby': 'pw-tab-notes' }, [title, list, empty]);
   // the questions
   var qTitle = el('p', { cls: 'pw-title', id: 'pw-qtitle' });
+  // read marks live in this browser only, so another device shows its own count
+  var allRead = el('button', { type: 'button', cls: 'pw-filter pw-allread', hidden: '', text: 'Mark all as read' });
+  allRead.addEventListener('click', function () { if (window.itemActions && window.itemActions.markAllSeen) window.itemActions.markAllSeen(); });
   var qList = el('ul', { cls: 'pw-list', 'aria-labelledby': 'pw-qtitle' });
   var qEmpty = el('p', { cls: 'pw-empty', text: 'No questions asked yet. Use Ask on any item.' });
-  var paneQs = el('div', { cls: 'pw-pane', role: 'tabpanel', id: 'pw-pane-qs', 'aria-labelledby': 'pw-tab-qs', hidden: '' }, [qTitle, qList, qEmpty]);
+  var paneQs = el('div', { cls: 'pw-pane', role: 'tabpanel', id: 'pw-pane-qs', 'aria-labelledby': 'pw-tab-qs', hidden: '' }, [qTitle, allRead, qList, qEmpty]);
   var filter = el('button', { type: 'button', cls: 'pw-filter', 'aria-pressed': 'false', text: 'Show only what’s open' });
   var extra = el('div', { cls: 'pw-extra' });
   panel.appendChild(el('div', { cls: 'pw-head' }, [tabs, close]));
@@ -231,11 +234,13 @@
     }
     var problems = state.problems || [];
     problems.forEach(function (p) { extra.appendChild(el('p', { cls: 'pw-problem', text: p })); });
-    var notices = stale + problems.length;
+    // the pill's flag is for problems only: entries left behind by a plan revision are normal, and the fold above lists them
+    var notices = problems.length;
     flag.hidden = !notices;
     flag.textContent = notices ? '!' : '';
     fresh.hidden = !nNew;
     fresh.textContent = nNew ? nNew + ' new' : '';
+    allRead.hidden = !nNew || !(window.itemActions && window.itemActions.markAllSeen);
     pill.setAttribute('aria-label', pillText.textContent +
       (nNew ? ', ' + plural(nNew, 'new reply', 'new replies') : '') +
       (nWait ? ', ' + plural(nWait, 'question') + ' waiting' : '') +
@@ -436,6 +441,8 @@
     '.pw-foot { padding: 8px 12px; border-top: 1px solid var(--rule); }',
     '.pw-filter { min-height: 44px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 3px; background: var(--surface); }',
     '.pw-filter[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }',
+    '.pw-allread { margin: 0 0 8px; min-height: 36px; font-size: 0.85rem; }',
+    '.pw-allread[hidden] { display: none; }',
     '.pw-extra p { margin: 6px 0 0; }',
     '.pw-waiting { color: var(--muted); }',
     '.pw-stale { margin-top: 6px; }',
