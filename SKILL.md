@@ -37,7 +37,7 @@ If there's no request yet, ask for the problem before reading anything, because 
 
 2. **Understand the problem.** Cover anything the request doesn't: who has the problem, how much human attention it's worth (`budget`), what happens if it goes wrong (`stakes`), what's out (no-gos), existing systems, and anything already decided about the solution.
 
-3. **Sort the request.** Every part becomes a constraint, a requirement or a no-go, gets asked about, or is left out because it isn't about the solution.
+3. **Sort the request.** Every part becomes a constraint, a requirement or a no-go, gets asked about, or is left out because it isn't about the solution. Write each requirement as a contract or as a problem statement (see [Two kinds of statement](references/solution-spec-format.md#two-kinds-of-statement)). When a review, a security panel or a finding hands you a mechanism or a list of attacks, don't paste it into a statement: work out the harm behind it and who causes it, put that in the statement, and keep the specifics as cases. Ask who is trusted before writing anything protective, because that decides how much is worth building.
 
 4. **Draft a breakdown** using the criteria.
 

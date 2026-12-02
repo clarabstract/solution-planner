@@ -86,6 +86,27 @@ A requirement statement is one thing the solution must do or guarantee, written 
 | The script calls `listOverdue` every Monday | Not solution-neutral |
 | Invoice 1042, due 1 March, gets a reminder on 9 March | A test case, not a statement |
 
+### Two kinds of statement
+
+Every statement is one of two kinds. Decide which before writing it, because they are held to opposite standards.
+
+- **A contract** is something a caller or another system codes against: a status code, a wire form, a header name, a schedule someone relies on. It is exact, because anyone depending on it needs the exact value, and changing it breaks them.
+- **A problem statement** names a harm to prevent or an outcome to reach, and who it happens to. It leaves out how: no limits, timings, mechanisms or lists of ways it could go wrong. Those are choices, and a statement that fixes them gets defended as the goal. Later work then guards the wording instead of the harm, and adds mechanism that prevents nothing.
+
+A protective requirement (security, isolation, limits, abuse) is almost always a problem statement. Say who the threat is and what they must not be able to do, and say who is trusted, so nobody builds a defence against them. The numbers that make it testable go in the cases, as examples of the statement holding: a case can use a 1 MiB limit without the statement promising one.
+
+| Statement | Verdict |
+| --- | --- |
+| A caller without a valid token can't make the service use meaningful memory or time | Good: a problem statement |
+| An unknown invoice answers 404 on REST and `not_found` on Connect | Good: a contract |
+| A request without a valid token is refused before any of its body is read, within a second, after at most 1 MiB | A mechanism. What harm does reading the body cause, and to whom? |
+| Every table is checked for forced row security, a restrictive policy, and the tenant in each key | A list of mechanisms. State what a misconfigured table must not be able to do |
+| The service is secure against malicious input | Not observable: no threat, no harm |
+
+To test a statement, ask what would be lost if a different mechanism met it. If nothing would be, it's fine. If the other mechanism would fail the statement and still prevent the harm, the statement is a mechanism: rewrite it as the harm.
+
+When a later stage finds that meeting a statement's wording costs more than the harm warrants, that is a finding against the statement, not a reason to build more.
+
 ## Requirement files
 
 Each requirement is one [Gherkin](https://cucumber.io/docs/gherkin/reference/) file in a `requirements/` folder beside the spec, found from its key: `remind.at-most-weekly` is `spec/requirements/remind/at-most-weekly.feature`. The key is the Feature's title, the statement is its description, and the test cases follow. A revision outside version control drafts a new or changed requirement beside its file, as `spec/requirements/remind/at-most-weekly.draft.feature`; later stages and the statement scripts ignore it until it's renamed:
@@ -248,6 +269,7 @@ An approved spec passes all of these:
 - **References:** every [reference](#references) resolves, and to the right kind of thing: an entry in `requirements` to a requirement file, and `from`, `to` and `contract-owner` to a component.
 - **Requirement files:** every reference in a `requirements` list has a file at its path, every file in a group folder other than a `.draft.feature` has a key, and each file is valid Gherkin with its key as the Feature title, a statement and at least one case.
 - **Fields:** each entry has the fields its section and action require, and no others.
+- **Statement kind:** each statement is a contract or a problem statement. A protective one names the threat and the harm, and states no limit, timing or mechanism that a caller doesn't code against.
 - **Grouping:** no two requirements on the same component would be reviewed together. If they would, merge them.
 - **Ownership:** every requirement file is listed on at least one component, and every `build` or `modify` component lists at least one requirement.
 - **Shared requirements:** if a requirement is on more than one component, each one's part shows in its `owns`.
