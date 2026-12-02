@@ -118,7 +118,7 @@ export function levelGroups(items, { render, noun, wrap = (h) => h, foldLabel })
     // fold, a quiet one whose summary only shows in the High only view, so
     // that view can hide them like any other.
     out += high.length || low.length
-      ? `<details class="fold" data-fold="normal" open><summary>${normal.length}${high.length ? ' more' : ''} ${esc(word(normal.length))}</summary><div class="fold-body">${rows(normal)}</div></details>`
+      ? `<details class="fold" data-fold="normal" open><summary>${normal.length}${high.length ? ' more' : ''} ${esc(word(normal.length))}${high.length ? ' at normal attention' : ''}</summary><div class="fold-body">${rows(normal)}</div></details>`
       : `<details class="fold fold-quiet" data-fold="normal" open><summary>${normal.length} ${esc(word(normal.length))}</summary><div class="quiet-body">${rows(normal)}</div></details>`;
   }
   if (low.length) out += `<details class="fold" data-fold="low"><summary>${esc(foldLabel ? foldLabel(low.length) : `${low.length} routine ${word(low.length)}`)}</summary><div class="fold-body">${rows(low)}</div></details>`;

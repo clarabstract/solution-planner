@@ -580,9 +580,9 @@ test('high: a mark that is not only a colour, the reason, and shown open', () =>
 test('normal: one line, the rest a click away; low: folded into a count that opens in place', () => {
   const s4 = between(html, 'id="section-4"', 'id="section-5"');
   assert.match(s4, /<details class="fold" data-fold="low"><summary>1 routine component<\/summary>/);
-  assert.match(s4, /<details class="fold" data-fold="normal" open><summary>3 more components<\/summary>/);
+  assert.match(s4, /<details class="fold" data-fold="normal" open><summary>3 more components at normal attention<\/summary>/);
   const s5 = between(html, 'id="section-5"', 'id="section-6"');
-  assert.match(s5, /<details class="fold" data-fold="normal" open><summary>3 more requirements<\/summary>/);
+  assert.match(s5, /<details class="fold" data-fold="normal" open><summary>3 more requirements at normal attention<\/summary>/);
   assert.match(s5, /<details class="fold" data-fold="low"><summary>1 routine requirement<\/summary>/);
   // the high one comes first, outside any fold
   assert.ok(s5.indexOf('remind.at-most-weekly') < s5.indexOf('data-fold="normal"'));
@@ -607,7 +607,7 @@ test('notes block: high first, then the rest, the minor ones folded into a count
   const placed = between(html, 'id="s4-b2-notes"', 'id="s4-b3"');
   const high = placed.indexOf('note-choice lvl-high');
   assert.ok(high > -1 && high < placed.indexOf('data-fold="normal"'));
-  assert.match(placed, /<summary>3 more notes<\/summary>/);
+  assert.match(placed, /<summary>3 more notes at normal attention<\/summary>/);
 });
 
 test('the detail control: High only, Default, Everything; remembered; opens and closes only', () => {

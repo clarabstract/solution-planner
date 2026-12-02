@@ -81,7 +81,7 @@ test('line flag: it keeps a low component out of the folds, so High only still s
   const html = renderPage(m);
   const part = between(html, 'id="reference-components"', 'id="reference-requirements"');
   const at = part.indexOf('id="component-client-directory"');
-  const fold = part.search(/<summary>\d+ (more|routine) components?<\/summary>/);
+  const fold = part.search(/<summary>\d+ (more|routine) components?( at normal attention)?<\/summary>/);
   assert.ok(at > -1 && fold > -1 && at < fold, 'before any fold of components');
   assert.ok(foldedCounts(buildModel(fixtureLoaded())).some(([k]) => k === 'component'));
   assert.ok(!foldedCounts(m).some(([k]) => k === 'component'), 'it is no longer counted as folded');

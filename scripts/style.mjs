@@ -83,15 +83,20 @@ ul, ol { margin: 0.3rem 0; padding-left: 1.3rem; }
 /* an open card marks the lines in its lists; a copy not yet filled has none */
 .card-more[open][data-filled] + .card-flags, .card-more[open]:not(.lazy) + .card-flags { display: none; }
 .fold { grid-column: 1 / -1; margin: 0.5rem 0; }
-.fold > summary { display: inline-block; cursor: pointer; border: 1px solid var(--rule); border-radius: 1rem; padding: 0.1rem 0.7rem; font-size: 0.85rem; color: var(--muted); }
-.fold[open] > summary { color: var(--accent); border-color: var(--accent); }
+/* a fold's summary is a disclosure row, not a heading: a triangle that turns, over the items it hides or shows */
+.fold > summary { display: block; list-style: none; cursor: pointer; padding: 0.35rem 0 0.35rem 1.3rem; border-top: 1px dashed var(--rule); font-size: 0.85rem; color: var(--muted); position: relative; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: ""; position: absolute; left: 0.25rem; top: 0.72rem; border: 0.32rem solid transparent; border-left: 0.42rem solid currentColor; transform-origin: 0.14rem 0.32rem; transition: transform 0.15s; }
+.fold[open] > summary::before { transform: rotate(90deg); }
+.fold[open] > summary { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .fold > summary::before { transition: none; } }
 .fold-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr)); gap: 0.75rem; align-items: start; margin-top: 0.5rem; }
 .fold-body > ul, .fold-body > .cards { grid-column: 1 / -1; }
 .fold-quiet { display: contents; }
 .fold-quiet > summary { display: none; }
 .quiet-body { display: contents; }
 html[data-view="high"] .fold-quiet { display: block; margin: 0.5rem 0; }
-html[data-view="high"] .fold-quiet > summary { display: inline-block; }
+html[data-view="high"] .fold-quiet > summary { display: block; }
 .card-more > summary, .req-more > summary { cursor: pointer; }
 .card-more > summary.brief { list-style: none; display: block; padding: 0.1rem 0; }
 .card-more > summary.brief::-webkit-details-marker { display: none; }
@@ -157,6 +162,14 @@ main section.reference > h2 { position: static; height: auto; line-height: 1.25;
 }
 .story .card > header, .reference .card > header, .story article.req > h4 { margin: -0.9rem -1rem 0.5rem; padding: 0 1rem; }
 .reference .group > h4 { background: var(--bg); }
+/* in the reference, a requirement's key stays pinned under its group while its cases scroll */
+.reference .group article.req > h4 {
+  position: sticky; top: calc(var(--bar1) + var(--bar2)); z-index: 2;
+  min-height: var(--bar2); line-height: var(--bar2); margin: 0 0 0.3rem; padding: 0;
+  background: var(--bg); border-bottom: 1px solid var(--rule);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.reference .group article.req [id] { scroll-margin-top: calc(var(--bar1) + 2 * var(--bar2) + 0.5rem); }
 .card > header { display: flex; align-items: center; gap: 0.2rem; }
 .card > header h4 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.02rem; line-height: inherit; }
 .card > header .tag { flex: none; }

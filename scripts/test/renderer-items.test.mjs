@@ -31,7 +31,7 @@ test('1. every normal item sits in a fold, so High only can hide it', () => {
   assert.match(html, /<details class="fold fold-quiet" data-fold="normal" open><summary>/, 'a group with no high or low items gets a quiet fold');
   const css = readFileSync(new URL('../style.mjs', import.meta.url), 'utf8');
   assert.match(css, /\.fold-quiet > summary \{ display: none; \}/);
-  assert.match(css, /html\[data-view="high"\] \.fold-quiet > summary \{ display: inline-block; \}/);
+  assert.match(css, /html\[data-view="high"\] \.fold-quiet > summary \{ display: block; \}/);
 });
 
 test('3. a group arrow drawn as one, over members whose labels differ, is reported', () => {
