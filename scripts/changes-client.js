@@ -50,8 +50,8 @@
     '.chg-ctl .chg-note { flex-basis: 100%; color: var(--muted); margin: 0; }',
     '.chg-strip { margin: 1rem 0 0.4rem; padding: 0.6rem 0.9rem; border: 2px solid var(--fg); background: var(--surface); }',
     '.chg-strip h2 { position: static; height: auto; line-height: 1.25; border: 0; font-size: 1.05rem; margin: 0 0 0.2rem; white-space: normal; }',
-    '.chg-strip .chg-counts { margin: 0.2rem 0 0.4rem; font-weight: 600; }',
-    '.chg-strip .chg-src { color: var(--muted); font-size: 0.85rem; margin: 0; }',
+    // what was compared and the tallies: a small footnote under the list, not a headline
+    '.chg-strip .chg-meta { color: var(--muted); font-size: 0.78rem; line-height: 1.35; margin: 0.6rem 0 0; }',
     '.chg-strip h3 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0.7rem 0 0.2rem; }',
     '.chg-strip ul { list-style: none; margin: 0; padding: 0; }',
     '.chg-strip li { margin: 0.25rem 0; overflow-wrap: anywhere; }',
@@ -605,11 +605,14 @@
       return s;
     }
     var src = cmp.source || {};
-    var label = src.label || cfg.source;
+    var label = String(src.label || cfg.source || '');
     var pair = src.oldLabel ? src.oldLabel + ' → ' + src.newLabel : '';
-    // a typed ref is labelled by the pair already: say it once
-    s.appendChild(el('p', { cls: 'chg-src', text: label + (pair && pair.toLowerCase() !== String(label).toLowerCase() ? ' · ' + pair : '') }));
-    s.appendChild(el('p', { cls: 'chg-counts', text: cmp.counts }));
+    // say what was compared once: "Uncommitted changes (HEAD → working tree)" and
+    // "517e538 → Working tree" become "Uncommitted changes · 517e538 → Working tree";
+    // a label without a range in brackets ("Drafts against approved files") is enough alone,
+    // and a typed ref is labelled by the pair already
+    var bracketed = /\s*\([^()]*→[^()]*\)\s*$/.test(label);
+    var srcText = bracketed && pair ? label.replace(/\s*\([^()]*\)\s*$/, '') + ' · ' + pair : label;
     if (cmp.notice) s.appendChild(el('p', { cls: 'chg-problem', text: cmp.notice }));
     (cmp.problems || []).forEach(function (p) { s.appendChild(el('p', { cls: 'chg-problem', text: p })); });
     var groups = cmp.groups || {};
@@ -629,6 +632,11 @@
         el('ul', {}, settled.map(function (r) { return el('li', {}, [r.old.kind + ': ' + r.old.text]); })),
       ]));
     }
+    // the added and removed items are what matter; the source and tallies trail them
+    var meta = [];
+    if (srcText) meta.push(el('span', { cls: 'chg-src', text: srcText }));
+    if (cmp.counts) meta.push(el('span', { cls: 'chg-counts', text: cmp.counts }));
+    if (meta.length) s.appendChild(el('p', { cls: 'chg-meta' }, meta.length === 2 ? [meta[0], ' · ', meta[1]] : meta));
     return s;
   }
   function rowHtml(r) {
