@@ -298,6 +298,7 @@ svg .shape-reuse { stroke-width: 1; }
 svg .shape-external { stroke-dasharray: 6 4; }
 svg .shape-head { fill: var(--accent-tint); }
 svg .shape-plain { stroke-dasharray: 3 3; }
+svg .shape-plain.shape-state { stroke-dasharray: none; }
 svg .box { cursor: pointer; }
 svg .box:hover .shape, svg .box:focus .shape { stroke: var(--accent); }
 svg .box-key { font: 600 13px var(--mono); fill: var(--accent); }

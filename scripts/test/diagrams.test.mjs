@@ -407,3 +407,16 @@ test('flow: lifelines follow first mention and self steps loop', () => {
   assert.match(svg, /href="#component-write-reminder" class="box" data-peek="peek-component-write-reminder"/);
   assert.match(svg, /<text class="plain-name"[^>]*>bookkeeper</);
 });
+
+test('grid: two arrows in opposite directions between boxes in one row are drawn apart', () => {
+  const l = layoutGrid([[comp('a'), comp('b')]], [{ key: '1', from: 'a', to: 'b' }, { key: '2', from: 'b', to: 'a' }]);
+  assert.equal(l.routes.length, 2);
+  const [y1, y2] = l.routes.map((r) => r.points[0].y);
+  assert.ok(Math.abs(y1 - y2) >= 10, 'not on top of each other');
+});
+
+test('map: an arrow marked both has a head at each end, one not marked has one', async () => {
+  const l = layoutGrid([[comp('a'), comp('b')]], [{ key: '1', from: 'a', to: 'b', both: true }, { key: '2', from: 'b', to: 'a' }]);
+  assert.equal(l.routes.find((r) => r.key === '1').both, true);
+  assert.ok(!l.routes.find((r) => r.key === '2').both);
+});

@@ -23,9 +23,9 @@ function arrowHead(tip, from) {
   return `<polygon class="head" points="${pts.map((p) => `${fmt(p.x)},${fmt(p.y)}`).join(' ')}"/>`;
 }
 
-function boxShape(b, action) {
+function boxShape(b, action, states) {
   const r = (x, y, w, h, rx, cls) => `<rect class="${cls}" x="${fmt(x)}" y="${fmt(y)}" width="${fmt(w)}" height="${fmt(h)}" rx="${rx}"/>`;
-  if (b.outside) return r(b.x, b.y, b.w, b.h, Math.min(20, b.h / 2), 'shape shape-plain');
+  if (b.outside) return r(b.x, b.y, b.w, b.h, Math.min(20, b.h / 2), states ? 'shape shape-plain shape-state' : 'shape shape-plain');
   if (action === 'build') return r(b.x, b.y, b.w, b.h, 12, 'shape shape-build');
   if (action === 'modify') return r(b.x, b.y, b.w, b.h, 3, 'shape shape-modify') + r(b.x + 4, b.y + 4, b.w - 8, b.h - 8, 1, 'shape-inner');
   if (action === 'external') return r(b.x, b.y, b.w, b.h, 3, 'shape shape-external');
@@ -51,7 +51,7 @@ export function renderMap(layout, ctx) {
     const ends = [...members(r.from), ...members(r.to)];
     const cls = `edge${dimmed(...ends) ? ' dim' : ''}`;
     parts.push(
-      `<g class="${cls}"><title>${esc(r.keys.join(', '))}: ${esc(title(r.from))} to ${esc(title(r.to))}</title><path d="${r.d}" fill="none"/>${arrowHead(r.points[n - 1], r.points[n - 2])}</g>`,
+      `<g class="${cls}"><title>${esc(r.keys.join(', '))}: ${esc(title(r.from))} to ${esc(title(r.to))}</title><path d="${r.d}" fill="none"/>${arrowHead(r.points[n - 1], r.points[n - 2])}${r.both ? arrowHead(r.points[0], r.points[1]) : ''}</g>`,
     );
     if (r.label) {
       const s = r.labelAt;
@@ -68,7 +68,7 @@ export function renderMap(layout, ctx) {
     const nameText = (cls, y) => `<text class="${cls}" x="${cxm}" y="${fmt(y)}" text-anchor="middle">${names.map((l, i) => (i ? `<tspan x="${cxm}" dy="${NAME_LINE}">${esc(l)}</tspan>` : esc(l))).join('')}</text>`;
     const sub = b.lines.map((l, i) => `<text class="box-sub" x="${cxm}" y="${fmt(b.y + 39 + extra + i * 14)}" text-anchor="middle">${esc(l)}</text>`).join('');
     if (b.outside) {
-      parts.push(`<g class="outside${dimmed(b.id) ? ' dim' : ''}">${boxShape(b)}${nameText('plain-name', b.y + 24)}${sub}</g>`);
+      parts.push(`<g class="outside${dimmed(b.id) ? ' dim' : ''}">${boxShape(b, undefined, ctx.states)}${nameText('plain-name', b.y + 24)}${sub}</g>`);
       continue;
     }
     const c = ctx.componentsByKey.get(b.key) ?? {};
@@ -229,6 +229,6 @@ export function renderFlow(steps, ctx) {
 
 export function layoutMap(model, block) {
   const conns = model.drawable.map((c) => ({ key: c.key, from: c.fromKey, to: c.toKey, label: block.labels[c.key] ?? '' }));
-  for (const a of block.arrows ?? []) conns.push({ key: a.key, from: a.from, to: a.to, label: a.label });
+  for (const a of block.arrows ?? []) conns.push({ key: a.key, from: a.from, to: a.to, label: a.label, both: a.both });
   return layoutGrid(block.layers, conns, { groups: block.groups ?? [], subtitles: block.subtitles ?? new Map() });
 }

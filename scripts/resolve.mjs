@@ -396,6 +396,8 @@ function resolvePresentation(model, pres, tryRef) {
               return { ...t, span };
             }),
           );
+          if (block.kind !== undefined && text(block.kind) !== 'states') other(`${where}: kind "${text(block.kind)}" is not known; the only one is states`);
+          rb.states = text(block.kind) === 'states';
           rb.highlight = keys(block.highlight, 'highlight', 'component');
           rb.subtitles = new Map();
           for (const [ref, sub] of Object.entries(obj(block.subtitles))) {
@@ -404,7 +406,7 @@ function resolvePresentation(model, pres, tryRef) {
           }
           rb.arrows = toList(block.arrows).map((a, i) => {
             const aa = obj(a);
-            for (const k of Object.keys(aa)) if (!['from', 'to', 'label'].includes(k)) other(`${where}: arrows[${i}] has an unknown field "${k}" (a comma inside a flow mapping splits it)`);
+            for (const k of Object.keys(aa)) if (!['from', 'to', 'label', 'both'].includes(k)) other(`${where}: arrows[${i}] has an unknown field "${k}" (a comma inside a flow mapping splits it)`);
             const from = thing(aa.from, `arrows[${i}].from`);
             const to = thing(aa.to, `arrows[${i}].to`);
             if (from && !seenIds.has(from.id)) other(`${where}: arrows[${i}] starts at something that is not on the map`);
@@ -414,7 +416,7 @@ function resolvePresentation(model, pres, tryRef) {
               other(`${where}: arrows[${i}] joins two components (${from.key} to ${to.key}); connections between components come from the spec, so it is not drawn`);
               return null;
             }
-            return from && to ? { key: `arrow-${i + 1}`, from: from.id, to: to.id, label: text(aa.label) } : null;
+            return from && to ? { key: `arrow-${i + 1}`, from: from.id, to: to.id, label: text(aa.label), ...(aa.both === true ? { both: true } : {}) } : null;
           }).filter(Boolean);
           rb.groups = toList(block.groups).map((g, i) => {
             const gg = obj(g);

@@ -273,11 +273,11 @@ export function layoutGrid(rowsIn, connsIn, { groups: groupsIn = [], subtitles =
         if (per.some((c) => !c)) continue;
         if (g.members.every((m) => overlapX(boxes.get(m), boxes.get(x)) >= 24)) continue; // each can drop straight in
         per.forEach((c) => used.add(c));
-        edges.push({ keys: per.map((c) => c.key), key: per[0].key, from: dir === 'out' ? g.id : x, to: dir === 'out' ? x : g.id, label: per.map((c) => c.label).find(Boolean) ?? '' });
+        edges.push({ keys: per.map((c) => c.key), key: per[0].key, from: dir === 'out' ? g.id : x, to: dir === 'out' ? x : g.id, label: per.map((c) => c.label).find(Boolean) ?? '', both: per.every((c) => c.both) });
       }
     }
   }
-  for (const c of live) if (!used.has(c)) edges.push({ keys: [c.key], key: c.key, from: c.from, to: c.to, label: c.label ?? '' });
+  for (const c of live) if (!used.has(c)) edges.push({ keys: [c.key], key: c.key, from: c.from, to: c.to, label: c.label ?? '', both: Boolean(c.both) });
 
   // ---- Where the column gaps are, and which boxes a vertical run would hit
   const gapXs = [GUTTER_IN];
@@ -495,16 +495,12 @@ export function layoutGrid(rowsIn, connsIn, { groups: groupsIn = [], subtitles =
 
   // arrows on a horizontal run share one y; spread them when they coincide
   const horizontals = edges.filter((e) => e.kind === 'horizontal');
-  const hClusters = new Map();
-  for (const e of horizontals) {
-    const item = { e, pos: cy(rowBox(e.a)) };
-    for (const k of [`${e.from}|${e.ends[0].side}`, `${e.to}|${e.ends[1].side}`]) hClusters.set(k, [...(hClusters.get(k) ?? []), item]);
-  }
-  for (const list of hClusters.values()) if (list.length > 1) spreadFixed(list);
-  for (const e of horizontals) {
-    const own = [...hClusters.values()].flat().find((m) => m.e === e);
-    e.ends[0].pos = e.ends[1].pos = own.pos;
-  }
+  const hItems = horizontals.map((e) => {
+    const [a, b] = [rowBox(e.a), rowBox(e.b)];
+    return { e, pos: cy(a), lo: Math.max(a.y, b.y) + 10, hi: Math.min(a.y + a.h, b.y + b.h) - 10 };
+  });
+  spreadVerticals(hItems, (m) => [`${m.e.from}|${m.e.ends[0].side}`, `${m.e.to}|${m.e.ends[1].side}`]);
+  for (const m of hItems) m.e.ends[0].pos = m.e.ends[1].pos = m.pos;
 
   const shape = (e) => {
     const { a, b, dir } = e;
@@ -556,7 +552,7 @@ export function layoutGrid(rowsIn, connsIn, { groups: groupsIn = [], subtitles =
 
   const routes = edges.map((e) => {
     const p = toPath(shape(e));
-    return { key: e.key, keys: e.keys, from: e.from, to: e.to, label: e.label, kind: e.kind, d: p.d, points: p.points };
+    return { key: e.key, keys: e.keys, from: e.from, to: e.to, label: e.label, both: e.both, kind: e.kind, d: p.d, points: p.points };
   });
 
   // ---- Labels sit beside their arrow on a small opaque background, never

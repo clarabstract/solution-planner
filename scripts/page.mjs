@@ -17,15 +17,18 @@ function legend(use) {
     `<svg width="34" height="18" viewBox="0 0 34 18" aria-hidden="true"${wrap}><rect class="shape ${cls}" x="2" y="2" width="30" height="14" rx="${cls === 'shape-build' ? 6 : 2}"/>${extra}</svg>`;
   const dot = (cls, body = '') => `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" class="${cls}"><circle cx="9" cy="9" r="${body ? 8 : 6}"/>${body}</svg>`;
   const arrow = '<svg width="34" height="18" viewBox="0 0 34 18" aria-hidden="true" class="legend-arrow"><path d="M2 9 L26 9"/><path class="head" d="M32 9 L25 5 L25 13 Z"/></svg>';
+  const bothArrow = '<svg width="34" height="18" viewBox="0 0 34 18" aria-hidden="true" class="legend-arrow"><path d="M8 9 L26 9"/><path class="head" d="M32 9 L25 5 L25 13 Z"/><path class="head" d="M2 9 L9 5 L9 13 Z"/></svg>';
   const frame = '<svg width="34" height="18" viewBox="0 0 34 18" aria-hidden="true" class="legend-frame"><rect x="1.5" y="1.5" width="31" height="15" rx="4"/></svg>';
   const items = [
-    use.arrows && [arrow, 'calls: from the caller to what it calls'],
+    use.arrows && [arrow, use.states ? 'can change to' : 'calls: from the caller to what it calls'],
+    use.both && [bothArrow, 'can change either way'],
     use.frames && [frame, 'group: an arrow to or from the frame goes to or from every box in it'],
     use.build && [sample('shape-build'), 'build'],
     use.modify && [sample('shape-modify', '<rect class="shape-inner" x="5" y="5" width="24" height="8"/>'), 'modify'],
     use.reuse && [sample('shape-reuse'), 'reuse'],
     use.external && [sample('shape-external'), 'external'],
     use.outside && [sample('shape-plain').replace('rx="2"', 'rx="7"'), 'outside the plan'],
+    use.states && [sample('shape-plain shape-state').replace('rx="2"', 'rx="7"'), 'a state'],
     use.high && [dot('legend-flag', '<text x="9" y="13" text-anchor="middle">!</text>'), 'high attention'],
     use.low && [sample('shape-build', '', ' class="legend-low"'), 'low attention'],
     use.notes && [dot('legend-note'), 'has notes'],
@@ -43,6 +46,7 @@ function mapBlock(m, b, id) {
   const layout = b.layout ?? layoutMap(m, b);
   const svg = renderMap(layout, {
     id,
+    states: b.states,
     componentsByKey: m.componentsByKey,
     highlight: b.highlight,
     label: plain(b.caption) || 'Component map',
@@ -62,7 +66,9 @@ function mapBlock(m, b, id) {
     : '';
   const comps = [...onMap].map((k) => m.componentsByKey.get(k)).filter(Boolean);
   const use = {
-    outside: b.layers.flat().some((c) => c.outside),
+    outside: !b.states && b.layers.flat().some((c) => c.outside),
+    states: Boolean(b.states),
+    both: layout.routes.some((r) => r.both),
     high: comps.some((c) => c.lvl === 'high'),
     low: comps.some((c) => c.lvl === 'low'),
     notes: groups.length > 0,
