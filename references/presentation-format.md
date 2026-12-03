@@ -115,7 +115,7 @@ For an entity with a status or lifecycle that the requirements constrain, which 
 
 A note is something the reviewer has to weigh that the spec doesn't hold, because the spec records the result and not how it was reached. Notes are the only free text in the file that carries substance, so keep each to a few sentences.
 
-Approval settles some notes. Once a plan is approved, its `inferred` and `provisional` notes are removed, since the person has now confirmed them, and an `unresolved` note stays only if the person chose to approve with it open. `choice` and `left-out` notes stay, so a later reader can see why a boundary sits where it does and what was dropped on purpose.
+Approval settles some notes. Once a plan is approved, its `inferred` and `provisional` notes are removed, since the person has now confirmed them. So is an accepted `choice`, since the spec holds the result and not how it was reached, and so is an `unresolved` note the person answered: if the answer binds later work it goes in the spec, and if it is only something to do later it goes in the summary. An `unresolved` note stays only if the person chose to approve with it still open and unanswered. `left-out` notes stay, so a later reader can see what was dropped on purpose, since the spec can't show it. A `choice` the person overruled is a change to the plan, not a note.
 
 | Field | Required | Holds |
 | --- | --- | --- |

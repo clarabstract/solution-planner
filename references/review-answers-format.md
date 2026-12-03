@@ -2,9 +2,9 @@
 
 While a person reviews a plan in the review server, what they say is kept in two YAML files in the `review/` folder of the [solution folder](solution-spec-format.md#the-solution-folder): `answers.yaml`, their verdicts and comments, and `questions.yaml`, what they asked and the planner's replies. The server writes both; nobody edits them by hand while it runs.
 
-Both are working files, like a finding. The planner reads `answers.yaml`, applies it to the spec and the [presentation](presentation-format.md), and deletes it, and deletes `questions.yaml` once nothing in it is still open. Neither is ever checked in.
+Both are working files, like a finding. The planner reads `answers.yaml`, applies it to the spec and the [presentation](presentation-format.md), and removes from it the entries it has applied, and deletes `questions.yaml` once nothing in it is still open. Neither is ever checked in.
 
-Applying `answers.yaml` means writing an [outcome](#outcomes) for every comment and every overruled choice, saying what changed or why nothing did. The planner deletes the file only once the person has seen the outcomes.
+Applying `answers.yaml` means writing an [outcome](#outcomes) for every comment and every overruled choice, saying what changed or why nothing did. The planner removes an entry only once the person has seen its outcome, and never one for something still on the page: the page keeps the person's verdicts on a note that stays and the cases tick on a requirement here, so deleting the whole file shows them as undecided again. The file is deleted when nothing in it is left.
 
 ## The review server
 
