@@ -36,7 +36,7 @@ Each block has a `block` field naming its type. References are written from `spe
 | Block | Fields | Shows |
 | --- | --- | --- |
 | `facts` | `fields`: any of `problem`, `budget`, `stakes` | Those top-level fields of the spec |
-| `map` | `layers`, optional `subtitles`, `labels`, `arrows`, `groups`, `highlight`, `caption` | A diagram of components and their connections |
+| `map` | `layers`, optional `kind` (`states`), `subtitles`, `labels`, `arrows`, `groups`, `highlight`, `caption` | A diagram of components and their connections |
 | `flow` | `steps`, optional `caption` | A sequence diagram of one path through the components |
 | `components` | `items` | A card per component: purpose, owns, does-not, why-separate, its requirements and its connections |
 | `requirements` | `items` | Each requirement's statement, with its owners and cases a click away |
@@ -68,7 +68,7 @@ Other fields:
 
 - `subtitles`: a map from a component reference or outside name to a few words shown under its name in the box, saying what it does in this picture. The spec's `purpose` is a sentence, which is too long for a box.
 - `labels`: a map from a connection reference to a few words for its arrow, such as the call made or the route taken. Label the arrows the picture is about.
-- `arrows`: extra arrows, each with `from`, `to` and an optional `label`, for anything that involves an outside name. Connections between components always come from the spec, so an extra arrow between two components is reported and not drawn.
+- `arrows`: extra arrows, each with `from`, `to` and an optional `label`, and `both: true` for a head at each end, for anything that involves an outside name. Connections between components always come from the spec, so an extra arrow between two components is reported and not drawn.
 - `groups`: a list of groups, each with a `title` and `items`, components that sit side by side in one row. The map draws a frame around them. Where every member has a connection to the same component, or from it, and the arrows wouldn't be straight, the map draws one arrow to or from the frame in place of one per member.
 - `highlight`: component references to emphasize; the rest are dimmed.
 - `caption`: one sentence stating what the picture shows.
@@ -102,6 +102,10 @@ Other fields:
        label: lists overdue invoices}
   caption: One weekly round.
 ```
+
+### State diagrams
+
+For an entity with a status or lifecycle that the requirements constrain, which means which changes of state are allowed and which are not, show it as a `map` with `kind: states`, whose boxes are the states, written as plain names, with an extra arrow for each allowed transition. `kind: states` draws the states as solid boxes and gives the legend "can change to" in place of "calls", with no "outside the plan". Order the rows so the arrows run downwards: the starting state at the top and the final one at the bottom. Where two states can change either way, draw one arrow with `both: true`, which has a head at each end. Say in the caption who or what can cause a change and what never happens. Build it from the statements, not from the cases, and leave out a state or move only a draft case mentions. A transition the statements allow but no case covers goes in an `inferred` note.
 
 ### `order`
 
