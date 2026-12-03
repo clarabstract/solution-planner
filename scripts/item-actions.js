@@ -529,7 +529,7 @@
     drawThread();
     rs.api('POST', '/api/proposal', { question: qid, action: action, fp: fp }).then(function (r) {
       delete propStatus[qid];
-      if (r && r.entry) answers[tid(r.entry)] = r.entry;
+      if (r && r.entry) { answers[tid(r.entry)] = r.entry; if (action === 'use') rs.adopt(r.entry); }
       if (r && r.question) putQuestion(r.question);
       if (panel.open) drawThread();
       refresh();

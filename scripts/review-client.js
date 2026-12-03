@@ -231,6 +231,19 @@
 
   window.reviewServer = {
     api: api,
+    // The server recorded an entry the reviewer chose but did not type (a proposed answer
+    // used): show it in the boxes now, over any text typed or kept there, which it replaces.
+    adopt: function (entry) {
+      if (!entry || typeof entry !== 'object') return;
+      var id = tid(entry);
+      answers[id] = entry;
+      wrapsFor(id).forEach(function (w) {
+        [].forEach.call(w.querySelectorAll('[data-rv-answer], [data-rv-comment]'), function (b) { b.rvDirty = false; });
+      });
+      draft.clear(id + '|answer');
+      draft.clear(id + '|comment');
+      refresh();
+    },
     onState: function (f) { listeners.push(f); },
     error: !!cfg.error,
     connection: function () { return conn; },
