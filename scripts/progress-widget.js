@@ -371,27 +371,41 @@
     if (node) show(node); else pill.focus({ preventScroll: true });
   });
 
-  // ---- Out of the way while typing ----
-  // While a text box has focus, or the on-screen keyboard is up, the widget
-  // steps aside so it never covers what's being typed in.
+  // ---- Out of the way of the on-screen keyboard ----
+  // While someone types in a box in the page with the on-screen keyboard up, the
+  // widget steps aside: the browser tends to scroll that box to the bottom edge,
+  // under the pill. A box in a movable panel needs no room (the panels draw above
+  // the widget), and with no on-screen keyboard (a desktop) nothing is covered.
+  // There is no media query for the keyboard, and the VirtualKeyboard API only
+  // reports it when the page opts into overlaying content, so the keyboard is
+  // read from the visual viewport: shorter by more than 120px than the tallest it
+  // has been at this width. Both conditions are needed. The viewport alone also
+  // shrank when a phone's address bar slid in on scroll, and the pill flickered.
   function typing() {
     var a = document.activeElement;
-    if (!a) return false;
+    if (!a || (a.closest && a.closest('.ia-panel, .pw'))) return false;
     if (a.tagName === 'TEXTAREA' || a.isContentEditable) return true;
     return a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|color|file|image)$/i.test(a.type);
   }
+  var tallest = { width: 0, height: 0 };
   function keyboardUp() {
     var vv = window.visualViewport;
-    return Boolean(vv && window.innerHeight - vv.height * vv.scale > 120);
+    if (!vv) return false;
+    var w = window.innerWidth, h = vv.height * vv.scale;
+    if (w !== tallest.width) tallest = { width: w, height: 0 }; // turned or resized: measure again
+    if (h > tallest.height) tallest.height = h;
+    return tallest.height - h > 120;
   }
   function placeAway() {
-    var away = typing() || keyboardUp();
+    var up = keyboardUp(); // always, so the tallest height stays current
+    var away = up && typing();
     root.classList.toggle('pw-away', away);
     if (away) closePanel(false);
   }
   document.addEventListener('focusin', placeAway);
   document.addEventListener('focusout', function () { setTimeout(placeAway, 0); });
   if (window.visualViewport) window.visualViewport.addEventListener('resize', placeAway);
+  placeAway();
 
   var style = el('style');
   style.textContent = [
