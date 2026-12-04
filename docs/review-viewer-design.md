@@ -225,3 +225,15 @@ Asked for as "step 3" on 2026-12-04; it is steps 4 and 5 above, cut to what spec
 - **Open question 7 (upward arrows):** generated diagrams draw an upward arrow when a cycle isn't a reverse pair, silently. A state not reachable from `starts` goes in the top row.
 - **Caption:** who causes each change is the operations whose `@spec(performs:)` names the transition, with their `@allow` roles, linked to the operation's card; an `after` transition says it happens on its own.
 - **Not done:** attention (step 6), spec-reviewer findings (step 7), breaking-change tags (open question 6), SKILL.md wording telling spec-component to start the server at step 6, and a port of the remaining server tests to the package.
+
+## 7. As built: step 6 (attention), first cut
+
+Built 2026-12-04 in review-viewer v0.4.0 (unreviewed, not browser-checked). Not wired into the planner or spec-component yet.
+
+- **Open question 9 settled as proposed, through the adapter:** `adapter.attention = { file?, targetOf?(ref), rater?() }`. `rater()` resolves to `{ rate, log }`, the attention-rater's `rule.mjs` `rate` and its `calibration-log.mjs` module, or null. The viewer has no copy of the rule and imports nothing from a fixed path; `loadRater(dirs)` in `src/attention.mjs` imports both from the first folder that has them (skills pass `[ATTENTION_RATER_DIR, <sibling>/attention-rater]`).
+- **The ratings file is the rater's** (`review/attention.json` by default, as in `ratings-format.md`), not presentation.yaml. Target ids come from `targetOf(ref)`, `'on:' + ref` by default.
+- **Pill and popup are a client script of their own** (`attention.js`), found by `data-target`/`data-target-head` only. The data goes in the server's state (`attention.items`), not embedded JSON, so a correction or a new ratings file shows without a reload. Review / Maybe / Skip set `data-attention` to high / normal / low.
+- **Corrections:** `POST /api/factors { target, factor, value }`, saved as the net `factors` answer, re-rated at once with `specialist` and `specialistCantDecide` from the item. A page save of the same target keeps `factors`. Without a rater, the popup is read-only and the server refuses corrections.
+- **`calibrate <folder> --reviewers-root --reviewer`** instead of `--log <file>`: the path is the log module's `logPath`, so the layout has one owner. The reviewer falls back to the ratings file's. `level.to` is the level with all of the item's corrections, the same on each of its lines.
+- **ReviewDoc** items get their level from the ratings (`docAdapter` reads them with each `load`); `item.level` stays the fallback.
+- **Not done:** the "already decided → find the quote" wake and `told` proposal flow, reviewer settings, a page for a skill whose rated items aren't `on:` targets without its own `targetOf`, and the planner and spec-component wiring.
