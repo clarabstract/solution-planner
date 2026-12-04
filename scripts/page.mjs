@@ -5,6 +5,7 @@ import { anchorHref, entryLink, peekAttr, peekId, rich, richParagraphs } from '.
 import { layoutMap, renderFlow, renderMap } from './diagrams.mjs';
 import { countsOf } from './resolve.mjs';
 import { CSS, SCRIPT } from './style.mjs';
+import { itemMarkers, targetsOf, walkMarkers } from './review-targets.mjs';
 import { esc, paragraphs, plain, plural, toList } from './util.mjs';
 
 const cards = (html) => `<div class="cards">${html}</div>`;
@@ -94,7 +95,7 @@ function orderBlock(m, b) {
 function statementRows(m, kind, pool, { entry = false } = {}) {
   return levelGroups(pool, {
     noun: kind === 'constraint' ? 'constraints' : 'no-gos',
-    render: (e) => `<li class="lvl-${esc(e.lvl)} ent"${entry ? ` id="${kind}-${esc(e.key)}"` : ''}><div class="ent-head"><span class="ent-key">${entry ? `<code>${esc(e.key)}</code>` : entryLink(kind, e.key)}</span>${levelPill(e)}</div><p class="statement">${esc(e.statement)}</p>${whyLine(m, e)}${marker(m, { type: kind, key: e.key })}</li>`,
+    render: (e) => `<li class="lvl-${esc(e.lvl)} ent"${entry ? ` id="${kind}-${esc(e.key)}"` : ''}${itemMarkers(kind, e.key, e.lvl)}><div class="ent-head" data-target-head="flex"><span class="ent-key">${entry ? `<code>${esc(e.key)}</code>` : entryLink(kind, e.key)}</span>${levelPill(e)}</div><p class="statement">${esc(e.statement)}</p>${whyLine(m, e)}${marker(m, { type: kind, key: e.key })}</li>`,
     wrap: (html) => `<ul class="plain">${html}</ul>`,
   });
 }
@@ -126,6 +127,12 @@ function placedNotes(m, b, id) {
   return `<div class="block-notes placed-notes" id="${esc(pid)}">${notesBlock(m, b.placed, pid)}</div>`;
 }
 
+// The walkthrough's address of each part of the page, by its id ('summary' for the summary).
+const walkAt = (m) => new Map(targetsOf(m).walkthrough.map((w) => [w.dom ?? 'summary', w.at]));
+
+// Diagrams and build orders take a comment of their own; other blocks are commented on with their section.
+const COMMENTED_BLOCKS = ['map', 'flow', 'order'];
+
 function block(m, b, id) {
   let body;
   switch (b.type) {
@@ -141,7 +148,8 @@ function block(m, b, id) {
     default: body = '';
   }
   const cap = b.caption ? `<p class="caption">${rich(m, b.caption)}</p>` : '';
-  return `<div class="block block-${esc(b.type)}" id="${esc(id)}">${body}${cap}</div>${placedNotes(m, b, id)}`;
+  const marks = COMMENTED_BLOCKS.includes(b.type) && m.walkAt.has(id) ? `${walkMarkers(m.walkAt.get(id))} data-target-head="row"` : '';
+  return `<div class="block block-${esc(b.type)}" id="${esc(id)}"${marks}>${body}${cap}</div>${placedNotes(m, b, id)}`;
 }
 
 // ---- Reference -----------------------------------------------------------
@@ -167,7 +175,7 @@ function reference(m) {
   out += `<ul class="plain">${m.connections
     .map((c) => {
       const end = (k, raw) => (k ? compLink(m, k) : `<code>${esc(raw)}</code>`);
-      return `<li id="connection-${esc(c.key)}" class="ent"><div class="ent-head"><span class="ent-key"><code>${esc(c.key)}</code></span></div><p class="statement">${end(c.fromKey, c.from)} to ${end(c.toKey, c.to)}<br>uses ${toList(c.uses).map(esc).join('; ') || 'nothing listed'}${c.ownerKey ? `; contract owned by ${compLink(m, c.ownerKey)}` : ''}</p>${marker(m, { type: 'connection', key: c.key })}</li>`;
+      return `<li id="connection-${esc(c.key)}" class="ent"${itemMarkers('connection', c.key)}><div class="ent-head" data-target-head="flex"><span class="ent-key"><code>${esc(c.key)}</code></span></div><p class="statement">${end(c.fromKey, c.from)} to ${end(c.toKey, c.to)}<br>uses ${toList(c.uses).map(esc).join('; ') || 'nothing listed'}${c.ownerKey ? `; contract owned by ${compLink(m, c.ownerKey)}` : ''}</p>${marker(m, { type: 'connection', key: c.key })}</li>`;
     })
     .join('')}</ul></section>`;
 
@@ -299,11 +307,12 @@ export function renderPage(model, { bodyEnd = '' } = {}) {
   // per-render counters live on a throwaway layer over the model
   const m = Object.create(model);
   m.markerSeq = 0;
+  m.walkAt = walkAt(model);
 
   const sections = m.sections
     .map((s, i) => {
       const n = i + 1;
-      return `<section class="story" id="section-${n}"><h2><span class="num">${n}.</span> ${esc(s.title)}</h2>${s.text ? `<div class="text prose">${richParagraphs(m, s.text)}</div>` : ''}${s.blocks.map((b, bi) => block(m, b, `s${n}-b${bi + 1}`)).join('')}</section>`;
+      return `<section class="story" id="section-${n}"${walkMarkers(m.walkAt.get(`section-${n}`))}><h2 data-target-head><span class="num">${n}.</span> ${esc(s.title)}</h2>${s.text ? `<div class="text prose">${richParagraphs(m, s.text)}</div>` : ''}${s.blocks.map((b, bi) => block(m, b, `s${n}-b${bi + 1}`)).join('')}</section>`;
     })
     .join('\n');
 
@@ -328,9 +337,9 @@ ${MENU_BUTTON}
 <header class="top">
 <h1><code>${esc(m.name)}</code> ${status}</h1>
 ${m.presentationDraft ? '<p class="counts presentation-draft"><strong>Presentation draft</strong> (presentation.draft.yaml)</p>' : ''}
-<div class="summary">${richParagraphs(m, m.summary)}</div>
+<div class="summary"${walkMarkers('summary')} data-target-head>${richParagraphs(m, m.summary)}</div>
 ${strip(m)}
-<p class="counts">${esc(countLine(m))}${foldedTotal(m) ? ` · <a href="#folded">${plural(foldedTotal(m), 'routine item')} folded</a>` : ''}</p>
+<p class="counts" data-progress-after>${esc(countLine(m))}${foldedTotal(m) ? ` · <a href="#folded">${plural(foldedTotal(m), 'routine item')} folded</a>` : ''}</p>
 ${marker(m, { type: 'spec' }, { about: 'on the whole plan' })}
 </header>
 <div class="layout">

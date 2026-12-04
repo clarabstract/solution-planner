@@ -5,12 +5,14 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadSolution } from '../load.mjs';
-import { foldedCounts, highItems, renderPage } from '../page.mjs';
+import { foldedCounts, highItems, renderPage as renderMarked } from '../page.mjs';
+import { withoutMarkers } from './helpers.mjs';
+const renderPage = (...a) => withoutMarkers(renderMarked(...a));
 import { render } from '../render-review.mjs';
 import { buildModel } from '../resolve.mjs';
 import { FIXTURE, allIds, balanceErrors, fixtureLoaded } from './helpers.mjs';
 
-const { html } = render(FIXTURE);
+const html = withoutMarkers(render(FIXTURE).html);
 const page = (edit) => {
   const l = fixtureLoaded();
   edit(l);

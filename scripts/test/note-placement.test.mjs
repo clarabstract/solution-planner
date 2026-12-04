@@ -2,7 +2,9 @@
 // full; notes blocks collect the rest.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { highItems, renderPage } from '../page.mjs';
+import { highItems, renderPage as renderMarked } from '../page.mjs';
+import { withoutMarkers } from './helpers.mjs';
+const renderPage = (...a) => withoutMarkers(renderMarked(...a));
 import { buildModel, problemLines } from '../resolve.mjs';
 import { allIds, balanceErrors, fixtureLoaded } from './helpers.mjs';
 

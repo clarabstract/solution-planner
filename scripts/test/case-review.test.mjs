@@ -4,7 +4,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { renderPage } from '../page.mjs';
+import { renderPage as renderMarked } from '../page.mjs';
+import { withoutMarkers } from './helpers.mjs';
+const renderPage = (...a) => withoutMarkers(renderMarked(...a));
 import { buildModel } from '../resolve.mjs';
 import { fixtureLoaded } from './helpers.mjs';
 
@@ -32,7 +34,7 @@ test('a requirement rated high through its group is high too: no mark', () => {
 
 test('"cases reviewed" and the missing-case box are made only for a high requirement; saved ones still show elsewhere', () => {
   const client = read('review-client.js');
-  assert.match(client, /requirementControls\(it\.on, node\.classList\.contains\('lvl-high'\)\)/);
+  assert.match(client, /requirementControls\(it\.on, node\.getAttribute\('data-attention'\) === 'high'\)/);
   const routine = client.slice(client.indexOf('if (!high) {'), client.indexOf('var cb = el('));
   assert.match(routine, /data-rv-reviewed/);
   assert.match(routine, /data-rv-missing/);
@@ -41,9 +43,9 @@ test('"cases reviewed" and the missing-case box are made only for a high require
 
 test('the widget counts and lists high requirements whose cases are not reviewed, and opens them', () => {
   const widget = read('progress-widget.js');
-  assert.match(widget, /if \(!node \|\| !node\.classList\.contains\('lvl-high'\)\) return null;/);
+  assert.match(widget, /if \(!node \|\| node\.getAttribute\('data-attention'\) !== 'high' \|\| !node\.hasAttribute\('data-cases'\)\) return null;/);
   assert.match(widget, /return a\.cases !== 'reviewed' \|\| c\.again; \}\);/);
   assert.match(widget, /var total = notes\.length \+ cases\.length;/);
   assert.match(widget, /'Read the ' \+ plural\(n\.n, 'case'\) \+ ' of ' \+ n\.key/);
-  assert.match(widget, /show\(req, 'start', req\.querySelector\(':scope > details\.req-more'\)\)/);
+  assert.match(widget, /show\(req, 'start', req\.querySelector\(':scope > \[data-cases-fold\]'\)\)/);
 });

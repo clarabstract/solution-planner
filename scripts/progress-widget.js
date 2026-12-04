@@ -128,14 +128,13 @@
     (again || close).focus({ preventScroll: true });
   }
 
-  // The high requirements that have cases, in page order. The page says which
-  // they are and how many cases each has.
+  // The high items that have cases, in page order. The page says which they
+  // are (data-attention) and how many cases each has (data-cases).
   function caseItems() {
     return (state.items || []).map(function (it) {
-      var node = it.type === 'requirement' && document.getElementById(it.dom);
-      if (!node || !node.classList.contains('lvl-high')) return null;
-      var more = node.querySelector(':scope > details.req-more');
-      var n = more ? parseInt(more.querySelector(':scope > summary').textContent, 10) : 0;
+      var node = document.getElementById(it.dom);
+      if (!node || node.getAttribute('data-attention') !== 'high' || !node.hasAttribute('data-cases')) return null;
+      var n = parseInt(node.getAttribute('data-cases'), 10) || 0;
       return n > 0 ? { on: it.on, dom: it.dom, key: it.dom.replace(/^requirement-/, ''), n: n } : null;
     }).filter(Boolean);
   }
@@ -325,11 +324,11 @@
     node.classList.add('pw-flash');
   }
   function cardFor(key) {
-    var all = document.querySelectorAll('aside.note[data-note="' + CSS.escape(key) + '"]');
+    var all = document.querySelectorAll('[data-accepts][data-target="' + CSS.escape('note:' + key) + '"]');
     var filtering = html.classList.contains('rv-open-only');
     for (var i = 0; i < all.length; i++) {
       var a = all[i];
-      if (a.closest('template, .note-pop, .diagram-viewer, [hidden]')) continue;
+      if (a.closest('template, [data-preview], [data-copy], [hidden]')) continue;
       if (filtering && a.closest('[data-rv-done]')) continue; // the filter hides it
       return a;
     }
@@ -353,7 +352,7 @@
       var req = document.getElementById(dom);
       closePanel(false);
       // the requirement at the top, with its cases open
-      if (req) show(req, 'start', req.querySelector(':scope > details.req-more'));
+      if (req) show(req, 'start', req.querySelector(':scope > [data-cases-fold]'));
       else pill.focus({ preventScroll: true });
       return;
     }

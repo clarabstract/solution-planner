@@ -4,6 +4,7 @@
 import { countCases } from './load.mjs';
 import { anchorHref, compId, compLink, entryLink, peekAttr, peekId, reqId, reqLink, rich, richParagraphs } from './links.mjs';
 import { anchorKey } from './resolve.mjs';
+import { itemMarkers, noteMarkers } from './review-targets.mjs';
 import { esc, paragraphs, plain, plural, shortRef, text, toList } from './util.mjs';
 
 export const KIND_LABEL = { choice: 'Choice', inferred: 'Inferred', provisional: 'Provisional', unresolved: 'Unresolved', 'left-out': 'Left out' };
@@ -21,7 +22,7 @@ export function noteCard(m, n, { anchor = false } = {}) {
   const alt = n.alternative
     ? `<p class="note-alt"><strong>Closest alternative.</strong> ${rich(m, n.alternative)}</p>`
     : '';
-  return `<aside class="note note-${esc(n.kind)} lvl-${esc(n.lvl ?? 'normal')}"${anchor ? ` id="${esc(n.id)}"` : ''}${n.key ? ` data-note="${esc(n.key)}"` : ''}><p class="note-head"><span class="note-kind">${esc(KIND_LABEL[n.kind] ?? n.kind)}</span>${levelPill(n)} ${on}</p><p>${rich(m, n.text)}</p>${alt}</aside>`;
+  return `<aside class="note note-${esc(n.kind)} lvl-${esc(n.lvl ?? 'normal')}"${anchor ? ` id="${esc(n.id)}"` : ''}${n.key ? ` data-note="${esc(n.key)}"` : ''}${noteMarkers(n)}><p class="note-head"${n.key ? ' data-target-head' : ''}><span class="note-kind">${esc(KIND_LABEL[n.kind] ?? n.kind)}</span>${levelPill(n)} ${on}</p><p>${rich(m, n.text)}</p>${alt}</aside>`;
 }
 
 // `about` says what the notes are on, where the place alone doesn't
@@ -128,13 +129,14 @@ export function levelGroups(items, { render, noun, wrap = (h) => h, foldLabel })
 // The cases are written out once, in the reference entry. Everywhere else the
 // control copies them from there on first open (see style.mjs); without
 // script it is a link to the entry.
-function moreControl(m, req, { entry }) {
+// `tracked`: the page's script keeps its "unreviewed" up to date (data-case-state).
+function moreControl(m, req, { entry, tracked = false }) {
   const owners = (m.reqOwners.get(req.key) ?? []).length;
   // only a high requirement's cases are reviewed up front; the rest say, quietly, that they weren't
-  const unreviewed = req.lvl !== 'high' && !req.error && countCases(req.items) ? '<span class="case-state"> · unreviewed</span>' : '';
+  const unreviewed = req.lvl !== 'high' && !req.error && countCases(req.items) ? `<span class="case-state"${tracked ? ' data-case-state' : ''}> · unreviewed</span>` : '';
   const summary = esc(`${casesSummary(req)}, ${plural(owners, 'owner')}`) + unreviewed;
   // Cases are long: always folded on first render, whatever the attention level or view (no data-body, so the view control leaves it alone)
-  const attrs = `class="req-more${entry ? '' : ' lazy'}"${entry ? '' : ` data-req="${esc(req.key)}"`}`;
+  const attrs = `class="req-more${entry ? '' : ' lazy'}"${entry ? '' : ` data-req="${esc(req.key)}"`} data-cases-fold`;
   if (entry) {
     const names = (m.reqOwners.get(req.key) ?? []).map((k) => compLink(m, k)).join(', ');
     return `<details ${attrs}><summary>${summary}</summary><div class="req-body"><p class="owners">Owners: ${names || '<span class="empty">none</span>'}</p>${casesHtml(req)}</div></details>`;
@@ -146,11 +148,11 @@ function moreControl(m, req, { entry }) {
 // `entry` makes it the reference entry (it gets an id).
 export function requirementEntry(m, req, { entry = false } = {}) {
   const name = entry ? `<code>${esc(req.key)}</code>` : reqLink(m, req.key);
-  return `<article class="req lvl-${esc(req.lvl)}"${entry ? ` id="${esc(reqId(req.key))}"` : ''}>
-<h4 class="req-key">${name}${levelPill(req)}${req.draft ? ' <span class="tag">draft file</span>' : ''}</h4>
+  return `<article class="req lvl-${esc(req.lvl)}"${entry ? ` id="${esc(reqId(req.key))}"` : ''}${itemMarkers('requirement', req.key, req.lvl)} data-cases="${req.error ? 0 : countCases(req.items)}">
+<h4 class="req-key" data-target-head>${name}${levelPill(req)}${req.draft ? ' <span class="tag">draft file</span>' : ''}</h4>
 <p class="statement">${esc(req.statement)}</p>
 ${whyLine(m, req)}${marker(m, { type: 'requirement', key: req.key })}
-${moreControl(m, req, { entry })}
+${moreControl(m, req, { entry, tracked: true })}
 </article>`;
 }
 
@@ -198,7 +200,7 @@ function linksOf(m, c) {
 }
 
 function reqLine(m, r) {
-  return `<li class="lvl-${esc(r.lvl)} ent"><div class="ent-head"><span class="ent-key">${reqLink(m, r.key)}</span>${levelPill(r)}</div><p class="statement">${esc(r.statement)}</p>${whyLine(m, r)}${moreControl(m, r, { entry: false })}${marker(m, { type: 'requirement', key: r.key })}</li>`;
+  return `<li class="lvl-${esc(r.lvl)} ent"${itemMarkers('requirement', r.key, r.lvl)}><div class="ent-head" data-target-head="flex"><span class="ent-key">${reqLink(m, r.key)}</span>${levelPill(r)}</div><p class="statement">${esc(r.statement)}</p>${whyLine(m, r)}${moreControl(m, r, { entry: false })}${marker(m, { type: 'requirement', key: r.key })}</li>`;
 }
 
 // What the compact card says: how much there is behind it.
@@ -240,8 +242,8 @@ export function componentCard(m, c, { entry = false } = {}) {
   // the full card is written once, in the reference; elsewhere it is copied from there when opened
   const lazy = entry ? '' : ` lazy" data-card="${esc(c.key)}`;
   const inner = entry ? body : `<p><a href="#${esc(compId(c.key))}">Open in reference</a></p>`;
-  return `<article class="card lvl-${esc(c.lvl)} action-${esc(action)}"${entry ? ` id="${esc(compId(c.key))}"` : ''}>
-<header><h4>${name}</h4><span class="tag">${esc(c.kind)}</span><span class="tag tag-action">${esc(action)}</span>${levelPill(c)}</header>
+  return `<article class="card lvl-${esc(c.lvl)} action-${esc(action)}"${entry ? ` id="${esc(compId(c.key))}"` : ''}${itemMarkers('component', c.key, c.lvl)}>
+<header data-target-head="flex"><h4>${name}</h4><span class="tag">${esc(c.kind)}</span><span class="tag tag-action">${esc(action)}</span>${levelPill(c)}</header>
 ${whyLine(m, c)}${marker(m, { type: 'component', key: c.key })}
 <details class="card-more${lazy}" data-body="${high ? 'high' : 'normal'}"${high ? ' open' : ''}><summary class="brief"><span class="purpose">${esc(c.purpose)}</span> <span class="counts">${esc(counts(c))}</span>${c.flaggedLines.length ? ` <span class="to-check">${plural(c.flaggedLines.length, 'line')} to check</span>` : ''}</summary><div class="card-body">${inner}</div></details>${flaggedBeneath(m, c)}
 </article>`;
@@ -254,25 +256,25 @@ ${whyLine(m, c)}${marker(m, { type: 'component', key: c.key })}
 const compactList = (label, v, body = ul(v)) => (toList(v).length ? `<div class="field"><h5>${esc(label)}</h5>${body}</div>` : '');
 
 export function peekTemplates(m) {
-  const tpl = (type, key, body) => `<template id="${esc(peekId(type, key))}"><div class="peek">${body}</div></template>`;
+  const tpl = (type, key, body) => `<template id="${esc(peekId(type, key))}"><div class="peek"${type === 'note' ? '' : itemMarkers(type, key)}>${body}</div></template>`;
   const out = [];
   for (const c of m.components) {
     const action = text(c.action);
     const cols = action === 'external'
       ? compactList('Relied on for', c['relied-on-for'])
       : `<div class="cols">${compactList('Owns', c.owns, lineList(m, c, 'owns'))}${compactList('Does not', c['does-not'], lineList(m, c, 'does-not'))}</div>`;
-    out.push(tpl('component', c.key, `<p class="peek-head">${entryLink('component', c.key)}<span class="tag">${esc(c.kind)}</span><span class="tag tag-action">${esc(action)}</span></p><p class="purpose">${esc(c.purpose)}</p>${cols}`));
+    out.push(tpl('component', c.key, `<p class="peek-head" data-target-head>${entryLink('component', c.key)}<span class="tag">${esc(c.kind)}</span><span class="tag tag-action">${esc(action)}</span></p><p class="purpose">${esc(c.purpose)}</p>${cols}`));
   }
   for (const r of m.requirements) {
     const owners = (m.reqOwners.get(r.key) ?? []).map((k) => compLink(m, k)).join(', ') || 'none';
-    out.push(tpl('requirement', r.key, `<p class="peek-head">${entryLink('requirement', r.key)}${r.draft ? '<span class="tag">draft file</span>' : ''}</p><p class="statement">${esc(r.statement)}</p><p class="owners">Owners: ${owners}</p><p class="owners">${esc(casesSummary(r))}</p>`));
+    out.push(tpl('requirement', r.key, `<p class="peek-head" data-target-head>${entryLink('requirement', r.key)}${r.draft ? '<span class="tag">draft file</span>' : ''}</p><p class="statement">${esc(r.statement)}</p><p class="owners">Owners: ${owners}</p><p class="owners">${esc(casesSummary(r))}</p>`));
   }
   const end = (k, raw) => (k ? compLink(m, k) : `<code>${esc(raw)}</code>`);
   for (const c of m.connections) {
-    out.push(tpl('connection', c.key, `<p class="peek-head">${entryLink('connection', c.key)}</p><p>${end(c.fromKey, c.from)} calls ${end(c.toKey, c.to)}</p><p class="owners">Uses ${toList(c.uses).map(esc).join('; ') || 'nothing listed'}</p>`));
+    out.push(tpl('connection', c.key, `<p class="peek-head" data-target-head>${entryLink('connection', c.key)}</p><p>${end(c.fromKey, c.from)} calls ${end(c.toKey, c.to)}</p><p class="owners">Uses ${toList(c.uses).map(esc).join('; ') || 'nothing listed'}</p>`));
   }
-  for (const c of m.constraints) out.push(tpl('constraint', c.key, `<p class="peek-head">${entryLink('constraint', c.key)}<span class="tag">constraint</span></p><p class="statement">${esc(c.statement)}</p>`));
-  for (const c of m.noGos) out.push(tpl('no-go', c.key, `<p class="peek-head">${entryLink('no-go', c.key)}<span class="tag">no-go</span></p><p class="statement">${esc(c.statement)}</p>`));
+  for (const c of m.constraints) out.push(tpl('constraint', c.key, `<p class="peek-head" data-target-head>${entryLink('constraint', c.key)}<span class="tag">constraint</span></p><p class="statement">${esc(c.statement)}</p>`));
+  for (const c of m.noGos) out.push(tpl('no-go', c.key, `<p class="peek-head" data-target-head>${entryLink('no-go', c.key)}<span class="tag">no-go</span></p><p class="statement">${esc(c.statement)}</p>`));
   for (const n of m.notes) out.push(tpl('note', n.id, noteCard(m, n)));
   return out.join('\n');
 }

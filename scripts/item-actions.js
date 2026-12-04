@@ -21,11 +21,12 @@
   var rs = window.reviewServer;
   if (!rs || rs.error) return;
 
-  var pop = document.querySelector('.note-pop');
+  var pop = document.querySelector('[data-preview]');
   var state = null;
   var answers = {}; // target id -> entry
   var byTarget = {}; // target id -> questions
-  var itemByDom = {}; // element id of an item's entry -> target id
+  var itemOn = {}; // target id of each item -> true
+  var walkAt = {}; // target id of each part of the walkthrough -> true
   var noteKeys = {}; // note key -> true
   var names = {}; // target id -> { kind, name }
   var live = new WeakSet(); // the .ia-acts this script made (copies are replaced)
@@ -73,63 +74,30 @@
 
   // ---- Where the actions go ----
 
-  function skip(node) { return node.closest('template, .diagram-viewer, .ia-panel'); }
-  function domTarget(href) {
-    if (!href || href.charAt(0) !== '#') return null;
-    var id = decodeURIComponent(href.slice(1));
-    return itemByDom[id] || null;
-  }
-  // the item an element is the entry of: by its own id, else by the link that names it
-  function itemTarget(node, linkSel) {
-    if (node.id && itemByDom[node.id]) return itemByDom[node.id];
-    var a = node.querySelector(linkSel);
-    return a ? domTarget(a.getAttribute('href')) : null;
+  // copies of the page (data-copy) and the panel's own context get no actions;
+  // the preview (data-preview) gets its own, when it is what is decorated
+  function skip(node) { return node.closest('template, [data-copy], .ia-panel'); }
+  // whether the plan, as the state has it, has this target
+  function known(target, root) {
+    var i = target.indexOf(':');
+    var kind = target.slice(0, i);
+    if (kind === 'note') return Boolean(noteKeys[target.slice(i + 1)]);
+    if (kind === 'on') return Boolean(itemOn[target]);
+    return kind === 'at' && root === document && Boolean(state) && Boolean(walkAt[target]);
   }
 
-  // [host, heading, target, how] for everything under `root`
+  // [host, heading, target, how] for everything under `root`: each element the
+  // page marks with data-target, its actions in its data-target-head (itself
+  // or a child), sitting as that says ("flex", "row", else in the heading).
   function hostsIn(root, inPop) {
     var out = [];
-    var add = function (host, head, target, how) { if (host && head && target) out.push([host, head, target, how || 'head']); };
-    var each = function (sel, fn) {
-      [].forEach.call(root.querySelectorAll(sel), function (n) { if (!skip(n) && (inPop || !n.closest('.note-pop'))) fn(n); });
-    };
-    each('aside.note[data-note]', function (n) {
-      var key = n.getAttribute('data-note');
-      if (noteKeys[key]) add(n, n.querySelector(':scope > .note-head'), 'note:' + key);
+    [].forEach.call(root.querySelectorAll('[data-accepts]'), function (n) {
+      if (skip(n) || (!inPop && n.closest('[data-preview]'))) return;
+      var target = n.getAttribute('data-target');
+      if (!known(target, root)) return;
+      var head = n.hasAttribute('data-target-head') ? n : n.querySelector(':scope > [data-target-head]');
+      if (head) out.push([n, head, target, head.getAttribute('data-target-head') || 'head']);
     });
-    if (inPop) {
-      each('.peek', function (n) {
-        var head = n.querySelector(':scope > .peek-head');
-        var a = head && head.querySelector('a[href]');
-        add(n, head, a ? domTarget(a.getAttribute('href')) : null);
-      });
-      return out;
-    }
-    each('article.card', function (n) { add(n, n.querySelector(':scope > header'), itemTarget(n, ':scope > header h4 a.ref[href]'), 'flex'); });
-    each('article.req', function (n) { add(n, n.querySelector(':scope > h4'), itemTarget(n, ':scope > h4 a.ref[href]')); });
-    each('ul.req-list > li', function (n) {
-      var h = n.querySelector(':scope > .ent-head');
-      if (h) return add(n, h, itemTarget(h, ':scope > .ent-key > a.ref[href]'), 'flex');
-      var p = n.querySelector(':scope > p.statement');
-      add(n, p, p && itemTarget(p, ':scope > a.ref[href]'));
-    });
-    each('ul.plain > li', function (n) {
-      var first = [].find.call(n.children, function (c) { return !c.classList.contains('ia-acts'); });
-      var t = n.id && itemByDom[n.id] ? itemByDom[n.id] : first && first.matches('a.ref[href]') ? domTarget(first.getAttribute('href')) : null;
-      var eh = n.querySelector(':scope > .ent-head');
-      if (eh) return add(n, eh, t || itemTarget(eh, ':scope > .ent-key > a.ref[href]'), 'flex');
-      add(n, n, t);
-    });
-    if (root === document && state) {
-      (state.walkthrough || []).forEach(function (w) {
-        var node = w.dom ? document.getElementById(w.dom) : w.sel ? document.querySelector(w.sel) : null;
-        if (!node) return;
-        if (w.block) {
-          if (['map', 'flow', 'order'].indexOf(w.block) >= 0) add(node, node, 'at:' + w.at, 'row');
-        } else if (w.dom) add(node, node.querySelector(':scope > h2'), 'at:' + w.at);
-        else add(node, node, 'at:' + w.at); // the summary
-      });
-    }
     return out;
   }
 
@@ -235,9 +203,9 @@
   // Under a note's verdict or answer (review-client's controls), the outcome
   // the planner wrote for it.
   function noteOutcomes() {
-    [].forEach.call(document.querySelectorAll('aside.note[data-note]'), function (aside) {
-      if (aside.closest('template, .note-pop, .diagram-viewer, .ia-panel')) return;
-      var a = answers['note:' + aside.getAttribute('data-note')];
+    [].forEach.call(document.querySelectorAll('[data-accepts][data-target^="note:"]'), function (aside) {
+      if (aside.closest('template, [data-preview], [data-copy], .ia-panel')) return;
+      var a = answers[aside.getAttribute('data-target')];
       var old = aside.querySelector(':scope > .ia-outcome');
       var html = a && a.outcomeHtml ? a.outcomeHtml + '|' + (a.resolved || '') : '';
       if (old && (!live.has(old) || old.iaKey !== html)) { old.remove(); old = null; }
@@ -247,7 +215,7 @@
         old.iaKey = html;
         live.add(old);
         // shown in place, so reading it here counts: seen once it has been on screen
-        seenWhenShown(old, 'note:' + aside.getAttribute('data-note'));
+        seenWhenShown(old, aside.getAttribute('data-target'));
       }
       var controls = aside.querySelector(':scope > .rv-note');
       var want = controls ? controls.nextSibling : null;
@@ -268,16 +236,18 @@
     (s.answers || []).forEach(function (e) { if (e && typeof e === 'object') answers[tid(e)] = e; });
     byTarget = {};
     (s.questions || []).forEach(function (q) { if (q && typeof q === 'object') (byTarget[tid(q)] = byTarget[tid(q)] || []).push(q); });
-    itemByDom = {};
+    itemOn = {};
+    walkAt = {};
     names = {};
     (s.items || []).forEach(function (it) {
-      itemByDom[it.dom] = 'on:' + it.on;
+      itemOn['on:' + it.on] = true;
       var key = it.dom.indexOf(it.type + '-') === 0 ? it.dom.slice(it.type.length + 1) : it.on;
       names['on:' + it.on] = { kind: it.type, name: key };
     });
     noteKeys = {};
     (s.notes || []).forEach(function (n) { noteKeys[n.note] = true; names['note:' + n.note] = { kind: 'note', name: n.name || n.note }; });
     (s.walkthrough || []).forEach(function (w) {
+      walkAt['at:' + w.at] = true;
       names['at:' + w.at] = { kind: w.block ? (w.block === 'order' ? 'build order' : w.block === 'flow' ? 'flow' : 'map') : w.at === 'summary' ? 'the' : 'section', name: w.at === 'summary' ? 'summary' : w.name };
     });
     var added = attach(document);
@@ -327,7 +297,7 @@
   // card's actions, not the section's too.
   function itemOf(n) {
     var i = n && n.closest ? n.closest('.ia-item') : null;
-    return i && !i.closest('.note-pop') ? i : null;
+    return i && !i.closest('[data-preview]') ? i : null;
   }
   var lit = {};
   function lightUp(cls, item) {
@@ -547,8 +517,8 @@
     var f = p.fields || {};
     if (f.answer) {
       // an unresolved note's answer: its own box under the note, filled in and left unsaved
-      var box = [].find.call(document.querySelectorAll('aside.note[data-note] > .rv-note [data-rv-answer]'), function (b) {
-        return b.closest('aside.note').getAttribute('data-note') === p.target.note && !b.closest('template, .note-pop, .diagram-viewer, .ia-panel');
+      var box = [].find.call(document.querySelectorAll('[data-accepts][data-target^="note:"] > .rv-note [data-rv-answer]'), function (b) {
+        return b.closest('[data-accepts]').getAttribute('data-target') === 'note:' + p.target.note && !b.closest('template, [data-preview], [data-copy], .ia-panel');
       });
       if (!box) { propStatus[qid] = { text: "That note's answer box isn't on this page." }; return drawThread(); }
       closePanel(false);
@@ -753,7 +723,7 @@
     } else {
       var r = opener.getBoundingClientRect();
       anchorRect = pageRect(r);
-      var host = opener.closest && opener.closest('aside.note, article.req, li.ent, .card');
+      var host = opener.closest && opener.closest('[data-accepts][data-target^="note:"], [data-accepts][data-target^="on:"]');
       besideHost = host || null;
     }
     ctx.hidden = !ctx.firstChild;
@@ -774,7 +744,7 @@
     panel.root.style.position = '';
     panel.root.classList.remove('ia-dragging');
     if (!refocus) return;
-    var back = panel.opener && panel.opener.isConnected && panel.opener.offsetParent !== null && !panel.opener.closest('.note-pop') ? panel.opener : panel.trigger;
+    var back = panel.opener && panel.opener.isConnected && panel.opener.offsetParent !== null && !panel.opener.closest('[data-preview]') ? panel.opener : panel.trigger;
     if (back && back.isConnected && back.focus) back.focus({ preventScroll: true });
   }
 
@@ -903,14 +873,14 @@
     '@media (hover: hover) {',
     '  .ia-more { display: none; }',
     '  .ia-act { opacity: 0; transition: opacity 0.12s; }',
-    '  .ia-acts.ia-show .ia-act, .ia-acts.ia-showf .ia-act, .ia-acts:focus-within .ia-act, .note-pop .ia-act { opacity: 1; }',
+    '  .ia-acts.ia-show .ia-act, .ia-acts.ia-showf .ia-act, .ia-acts:focus-within .ia-act, [data-preview] .ia-act { opacity: 1; }',
     '}',
     // touch: one "more" button on each item opens the panel with the two actions; in a preview they show at once
     '@media (hover: none) {',
     '  :root { --bar1: 44px; --bar2: 44px; }',
     '  .ia-act { display: none; }',
-    '  .note-pop .ia-act { display: inline-flex; }',
-    '  .note-pop .ia-more { display: none; }',
+    '  [data-preview] .ia-act { display: inline-flex; }',
+    '  [data-preview] .ia-more { display: none; }',
     '  .ia-acts button { min-height: 44px; min-width: 44px; box-sizing: border-box; align-items: center; justify-content: center; }',
     '  .ia-more { display: inline-flex; font-size: 1.1rem; line-height: 1; }',
     '  .ia-acts.ia-row { min-height: 44px; }',
@@ -965,7 +935,7 @@
   function openThread(target, mode, opener) {
     if (!state) return false;
     var acts = [].find.call(document.querySelectorAll('.ia-acts[data-target]'), function (a) {
-      return a.getAttribute('data-target') === target && live.has(a) && !a.closest('template, .note-pop, .diagram-viewer, .ia-panel, [hidden]');
+      return a.getAttribute('data-target') === target && live.has(a) && !a.closest('template, [data-preview], [data-copy], .ia-panel, [hidden]');
     });
     if (!acts && opener && !names[target] && (byTarget[target] || []).length) {
       openPanel(target, 'view', opener, false);

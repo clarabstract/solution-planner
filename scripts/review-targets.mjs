@@ -6,7 +6,7 @@
 import { anchorHref } from './links.mjs';
 import { contentHash } from './review-files.mjs';
 import { resolveRef } from './resolve.mjs';
-import { plain } from './util.mjs';
+import { esc, plain } from './util.mjs';
 
 // The spec items an entry can name with `on`, and their canonical reference.
 const ITEM_TYPES = {
@@ -16,6 +16,24 @@ const ITEM_TYPES = {
   'no-go': (k) => `solution-spec.no-gos.${k}`,
   requirement: (k) => `requirements.${k}`,
 };
+
+// What an answer on each can hold, in the order messages name them.
+const noteAccepts = (kind) => (kind === 'unresolved' ? ['answer', 'comment'] : ['verdict', 'comment']);
+const itemAccepts = (type) => (type === 'requirement' ? ['cases', 'missing', 'comment'] : ['comment']);
+
+// ---- The page's markers ------------------------------------------------------
+// The review page's scripts find what a reviewer can act on by these alone,
+// never by the page's classes (docs/review-viewer-design.md, open question 4):
+//   data-target       the address: note:<key>, on:<reference> or at:<address>
+//   data-accepts      what an answer on it can hold, space-separated
+//   data-attention    its level (high, normal or low), when it has one
+//   data-target-head  on the element the actions go in: itself, or a child;
+//                     "flex" or "row" says how they sit there
+const markers = (target, accepts, attention) =>
+  ` data-target="${esc(target)}" data-accepts="${esc(accepts.join(' '))}"${attention ? ` data-attention="${esc(attention)}"` : ''}`;
+export const noteMarkers = (n) => (n.key ? markers(`note:${n.key}`, noteAccepts(n.kind), n.lvl ?? 'normal') : '');
+export const itemMarkers = (type, key, lvl = null) => markers(`on:${ITEM_TYPES[type](key)}`, itemAccepts(type), lvl);
+export const walkMarkers = (at) => markers(`at:${at}`, ['comment'], null);
 
 const slug = (s) =>
   String(s ?? '')
@@ -38,7 +56,7 @@ export function targetsOf(m) {
     .filter((n) => n.key)
     .map((n) => ({
       note: n.key, kind: n.kind, level: n.lvl, on: n.onRef ?? null, name: short(n.text), dom: n.id,
-      accepts: n.kind === 'unresolved' ? ['answer', 'comment'] : ['verdict', 'comment'],
+      accepts: noteAccepts(n.kind),
       what: `a ${n.kind} note`,
       info: { kind: n.kind, ...(n.onRef ? { about: n.onRef } : {}) },
       // what a proposal on it was made against: rewording it makes the proposal stale
@@ -75,7 +93,7 @@ export function targetsOf(m) {
 function item(type, key) {
   return {
     on: ITEM_TYPES[type](key), type, key, name: key, dom: anchorHref({ type, key }).slice(1),
-    accepts: type === 'requirement' ? ['cases', 'missing', 'comment'] : ['comment'],
+    accepts: itemAccepts(type),
     what: `a ${type}`,
     label: `${type} ${key}`,
   };

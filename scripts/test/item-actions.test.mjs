@@ -71,14 +71,14 @@ test('an outcome shown under a note counts as seen once on screen, not only when
   const ia = src('item-actions.js');
   // the badge on the note's mark comes from outcomeNew, cleared only by markSeen
   assert.match(ia, /fresh: qs\.filter\(isNew\)\.length \+ \(outcomeNew\(id\) \? 1 : 0\)/);
-  assert.match(ia, /seenWhenShown\(old, 'note:' \+ aside\.getAttribute\('data-note'\)\);/);
+  assert.match(ia, /seenWhenShown\(old, aside\.getAttribute\('data-target'\)\);/);
   assert.match(ia, /if \(!x\.isIntersecting\) return;\s*shown\.unobserve\(x\.target\);\s*markSeen\(\[\], x\.target\.iaTarget\);/);
   assert.match(ia, /if \(shown\) shown\.observe\(block\);\s*else markSeen\(\[\], id\);/);
 });
 
 test('the thread panel opens beside its item when there is room, and never under the top banner', () => {
   const ia = src('item-actions.js');
-  assert.match(ia, /opener\.closest\('aside\.note, article\.req, li\.ent, \.card'\)/);
+  assert.match(ia, /opener\.closest\('\[data-accepts\]\[data-target\^="note:"\], \[data-accepts\]\[data-target\^="on:"\]'\)/);
   assert.match(ia, /if \(vw - hr - 20 >= w\) \{ left = hr \+ 12;/);
   assert.match(ia, /getPropertyValue\('--conn-h'\)/);
 });

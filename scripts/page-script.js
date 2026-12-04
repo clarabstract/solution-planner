@@ -369,6 +369,7 @@
     if (!viewer) {
       viewer = document.createElement('div');
       viewer.className = 'diagram-viewer';
+      viewer.setAttribute('data-copy', ''); // the review scripts' marker: a copy of the page, with no controls of its own
       viewer.setAttribute('role', 'dialog');
       viewer.setAttribute('aria-modal', 'true');
       viewer.innerHTML = '<div class="viewer-bar"><button type="button" data-zoom="-1" aria-label="Zoom out">−</button><button type="button" data-zoom="1" aria-label="Zoom in">+</button><button type="button" data-close>Close</button></div><div class="viewer-pane"></div>';
@@ -446,6 +447,7 @@
   // preview the entry; note markers preview their notes.
   var pop = document.createElement('div');
   pop.className = 'note-pop';
+  pop.setAttribute('data-preview', ''); // the review scripts' marker: a preview of a target, which gets its own actions
   pop.hidden = true;
   pop.setAttribute('role', 'region');
   pop.setAttribute('aria-label', 'Preview');

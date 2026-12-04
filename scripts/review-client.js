@@ -439,10 +439,14 @@
     return wrap;
   }
 
-  function noteControls(key, kind) {
+  // what a target's element says an answer on it can hold (data-accepts)
+  function accepts(node, field) { return (' ' + (node.getAttribute('data-accepts') || '') + ' ').indexOf(' ' + field + ' ') >= 0; }
+
+  // A note takes an answer (when it asks a question) or a verdict.
+  function noteControls(key, answerable) {
     var id = 'note:' + key;
     var wrap = el('div', { cls: 'rv rv-note', 'data-rv': id });
-    if (kind === 'unresolved') {
+    if (answerable) {
       var answer = textBox('Your answer', 'Save answer', function (v, s) { return save(id, { answer: v }, s); }, { key: id + '|answer' });
       answer.box.setAttribute('data-rv-answer', '');
       wrap.appendChild(answer.root);
@@ -462,7 +466,7 @@
         // an overrule says what instead: with no comment yet, its comment box opens, by the note
         if (v !== 'overrule' || same || (answers[id] || {}).comment) return;
         saving.then(function (ok) {
-          var note = ok && (answers[id] || {}).verdict === 'overrule' && wrap.closest('aside.note');
+          var note = ok && (answers[id] || {}).verdict === 'overrule' && wrap.closest('[data-accepts]');
           var acts = note && [].find.call(note.querySelectorAll('.ia-acts'), function (a) { return a.getAttribute('data-target') === id; });
           var open = acts && [].find.call(acts.querySelectorAll('[data-ia="comment"], [data-ia="view"].ia-more'), function (x) { return x.offsetParent !== null; });
           if (!open) return;
@@ -512,15 +516,17 @@
 
   // ---- Putting them on the page ----
 
-  function skip(node) { return node.closest('.note-pop, template, .diagram-viewer'); }
+  // previews and copies of the page (marked by the page: data-preview, data-copy) get no controls
+  function skip(node) { return node.closest('[data-preview], template, [data-copy]'); }
 
   // returns how many notes got controls
   function attachNotes(root) {
     var count = 0;
-    [].forEach.call(root.querySelectorAll('aside.note[data-note]'), function (aside) {
+    [].forEach.call(root.querySelectorAll('[data-accepts][data-target^="note:"]'), function (aside) {
       if (skip(aside) || aside.querySelector(':scope > .rv')) return;
-      var n = (state.notes || []).find(function (x) { return x.note === aside.getAttribute('data-note'); });
-      if (n) { aside.appendChild(noteControls(n.note, n.kind)); count++; }
+      var key = aside.getAttribute('data-target').slice(5);
+      var n = (state.notes || []).find(function (x) { return x.note === key; });
+      if (n) { aside.appendChild(noteControls(n.note, accepts(aside, 'answer'))); count++; }
     });
     return count;
   }
@@ -530,19 +536,18 @@
     (state.items || []).forEach(function (it) {
       var node = document.getElementById(it.dom);
       if (!node || node.querySelector(':scope > .rv')) return;
-      node.appendChild(it.type === 'requirement' ? requirementControls(it.on, node.classList.contains('lvl-high')) : commentAndAsk('on:' + it.on));
+      node.appendChild(accepts(node, 'cases') ? requirementControls(it.on, node.getAttribute('data-attention') === 'high') : commentAndAsk('on:' + it.on));
     });
-    (state.walkthrough || []).forEach(function (w) {
-      var node = w.dom ? document.getElementById(w.dom) : document.querySelector(w.sel);
-      if (!node) return;
-      if (w.block && ['map', 'flow', 'order'].indexOf(w.block) < 0) return; // diagrams and build orders only
-      if (node.querySelector(':scope > .rv')) return;
-      var c = commentAndAsk('at:' + w.at);
-      if (!w.block && w.dom) {
-        // a section: right under its heading
-        var h = node.querySelector(':scope > h2');
-        if (h) return h.insertAdjacentElement('afterend', c);
-      }
+    // the parts of the walkthrough the page marks as taking a comment
+    var walk = {};
+    (state.walkthrough || []).forEach(function (w) { walk[w.at] = true; });
+    [].forEach.call(document.querySelectorAll('[data-accepts][data-target^="at:"]'), function (node) {
+      var at = node.getAttribute('data-target').slice(3);
+      if (!walk[at] || skip(node) || node.querySelector(':scope > .rv')) return;
+      var c = commentAndAsk('at:' + at);
+      // right under its heading, when it has one of its own (a section)
+      var h = node.hasAttribute('data-target-head') ? null : node.querySelector(':scope > [data-target-head]');
+      if (h) return h.insertAdjacentElement('afterend', c);
       node.appendChild(c);
     });
   }
@@ -617,12 +622,11 @@
   }
   // "unreviewed" goes from a cases control, wherever it is, once they are marked reviewed
   function markCases() {
-    [].forEach.call(document.querySelectorAll('article.req .case-state'), function (mark) {
-      var article = mark.closest('article.req');
-      var link = article.querySelector(':scope > h4 a.ref[href]');
-      var dom = article.id || (link ? link.getAttribute('href').slice(1) : '');
-      var item = (state.items || []).find(function (x) { return x.dom === dom; });
-      var a = item ? answers['on:' + item.on] || {} : {};
+    [].forEach.call(document.querySelectorAll('[data-case-state]'), function (mark) {
+      var host = mark.closest('[data-accepts][data-target^="on:"]');
+      var target = host ? host.getAttribute('data-target') : '';
+      var known = (state.items || []).some(function (x) { return 'on:' + x.on === target; });
+      var a = known ? answers[target] || {} : {};
       mark.hidden = reviewedNow(a);
       mark.textContent = a.casesChanged ? ' · changed since reviewed' : ' · unreviewed';
     });
@@ -642,10 +646,10 @@
   function progress() {
     if (!line) {
       line = el('div', { cls: 'rv rv-progress' });
-      var counts = document.querySelectorAll('.top .counts');
-      var anchor = counts[counts.length - 1];
+      // where the page says it goes (data-progress-after), else at the top
+      var anchor = document.querySelector('[data-progress-after]');
       if (anchor) anchor.insertAdjacentElement('afterend', line);
-      else document.querySelector('.top').appendChild(line);
+      else document.body.insertBefore(line, document.body.firstChild);
     }
     var notes = state.notes || [];
     var decided = function (n) { var a = answers['note:' + n.note] || {}; return Boolean(a.verdict || a.answer); };
