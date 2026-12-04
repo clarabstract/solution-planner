@@ -1,0 +1,197 @@
+# Review viewer: design (draft for discussion)
+
+Status: draft, not agreed. Nothing has moved yet. Updated 2026-12-04 for the agreed attention-rater design (factors, popup, corrections; no worth-it/waste taps). Written against solution-planner as it is on Clara's PC on 2026-12-04 (including the 3 unpushed commits) and spec-service draft PR #1 (spec-component).
+
+## The short version
+
+Pull the planner's review page out into its own package, `review-viewer`. The package owns the server, the reviewer's state (answers, questions, verdicts, calibration), the page shell and its client scripts, diagrams, and the "what changed" machinery. Each skill plugs in with one **adapter** module that says which files make up the thing under review, how to read them, and what to show.
+
+It happens in two halves, and the first half changes nothing a reviewer can see:
+
+1. **Seam, then move** (as-is): cut the seam inside the planner, then move the generic half into the package. The planner still renders its own HTML. All existing tests pass at every step.
+2. **Generic document**: add a renderer-neutral `ReviewDoc` so spec-component and spec-reviewer feed data, not HTML. The planner can stay on its own renderer until the React sketch, which comes after and separately.
+
+The first thing to do is step 1 below: add the adapter seam inside the planner repo, with no files moved.
+
+## 1. What each skill hands the viewer
+
+### The adapter (every skill)
+
+One ES module per feeding skill, e.g. `solution-planner/scripts/review-adapter.mjs`:
+
+```js
+export default {
+  name: 'solution-planner',            // shown in the page title and in calibration lines
+  reviewDir: 'review',                 // where answers/questions/server files go, relative to the folder; configurable
+  files(dir),                          // → { watch: [globs], snapshot: [relative paths] }
+                                       //   watch: a change offers a reload. snapshot: what `revising` copies.
+  load(reader),                        // → { model, problems }  the skill's own model; reader is the viewer's
+                                       //   fs/snapshot/git reader, so revisions and diffs work unchanged
+  targets(model),                      // → [Target]  everything a reviewer can address (see below)
+  render(model, opts),                 // step 1: → HTML string. Step 2: → ReviewDoc (optional once ReviewDoc exists)
+  compare(oldModel, newModel, ctx),    // optional → Comparison; omitted = the generic differ (step 2)
+  answerer: {                          // what a woken answerer is told and may read
+    readFirst(dir),                    //   the "read these first" line, today hard-coded to spec + presentation
+    readable(dir),                     //   paths it may Read/Glob/Grep. Never wider than the folder.
+  },
+};
+```
+
+The viewer never reads a skill's files except through `load(reader)` and `files(dir)`. That keeps holdout rules where they belong: the planner's adapter can show cases; spec-component's can't, because a package folder has none and its adapter never looks outside the package.
+
+### Target (what a reviewer can act on)
+
+This is today's `review-targets.mjs` shape, made explicit, plus what the item accepts. Today `review-files.mjs` hard-codes the accepted fields from planner types ("a requirement takes `cases`"); in the package, the target says so instead.
+
+```js
+{
+  address: { note: 'no-monorepo' } | { on: 'solution-spec.components.billing' } | { at: 'story.shape.map-1' },
+  name: 'billing-service',             // short label for lists and the progress pill
+  dom: 'component-billing',            // element id on the page
+  accepts: ['verdict', 'comment'],     // any of: verdict, answer, cases, missing, comment, factors
+  toDecide: true,                      // counts in the pill's "to decide" until settled
+  attention: Attention | null,         // null when no rating exists for this item
+}
+
+Attention = {
+  level: 'review' | 'maybe' | 'skip',  // drawn exactly as today's high / normal / low
+  route: 'reviewer' | 'specialist:security',
+  factors: {
+    decided:     { value: 'yes' | 'partly' | 'no', why, origin: 'told' | 'built-on' | 'own' | 'from-solution', quote },
+    uncertainty: { value: 'high' | 'medium' | 'low', why },   // shown, never editable
+    impact:      { value: 'high' | 'medium' | 'low', why },
+    leverage:    { value: 'high' | 'medium' | 'low', why },   // "reviewer leverage" on the page, in full
+  },
+}
+```
+
+The ratings come from the attention-rater skill (see `attention-rater/docs/design.md`), not from the viewer. The adapter reads them, together with the skill's provenance record, and puts them on the targets. The level for a corrected factor comes from the rater's rule, which the viewer doesn't own (open question 9).
+
+### ReviewDoc (step 2; what spec-component and spec-reviewer return)
+
+A neutral document the package renders, so new feeders never write HTML or CSS:
+
+```js
+{
+  title, summary,                      // summary is optional
+  sections: [{ key, title, text, blocks: [Block] }],
+  reference: [ItemRef],                // optional "everything, in full" list at the end; the planner's reference
+}
+// Block is one of:
+{ block: 'items',    items: [Item] }          // cards: components, operations, exports, CLI args…
+{ block: 'diagram',  diagram: Diagram }       // map | states | flow
+{ block: 'findings', findings: [Finding] }
+{ block: 'prose',    text }                   // same prose rules as presentation: `code` and {references}
+{ block: 'code',     language, text, lines }  // e.g. a schema excerpt, with per-line targets
+
+Item     = { id, kind, title, body, fields: [{ label, value }], lines: [{ text, attention }],
+             links: [{ label, href }], attention, target }   // target: an address from targets()
+Finding  = { id, severity, kind: 'code' | 'spec' | 'plan', text, cite: 'path:line', breaks: ref, target }
+Diagram  = { kind: 'map' | 'states', layers, conns, groups, subtitles, caption }   // map-layout's input, as today
+         | { kind: 'flow', steps, caption }
+```
+
+Text in `body`, `text` and `caption` is the same restricted prose the presentation allows today (backticks and braced references). The package escapes it; adapters never hand it HTML. That keeps the one escaping path the planner has now.
+
+### Reviewer state (owned by the package, same files as today)
+
+- `answers.yaml` and `questions.yaml` in the adapter's `reviewDir`, exactly as [review-answers-format.md](../references/review-answers-format.md) describes. Fields stay as they are.
+- **Any "reviewed" mark records what was reviewed.** A `cases: reviewed` tick already stores a server-written `reviewed-hash` of the requirement's text and cases, and the page sends the plan version it was looking at; a stale tick is refused, and a changed hash counts as unreviewed. The package keeps this rule for every kind of "reviewed" mark it gains later.
+- **Level pill and factor popup.** Every rated item shows a pill with its level. Clicking it opens a popup with the four factors, each with its value and the rater's one-line reason, plus origin and quote for "already decided". No agent round trip is needed to open it.
+- **Factor corrections.** Clicking a factor changes it (high / medium / low; yes / partly / no for already decided). The change is saved as a new answer field, `factors`, holding only the changed values, e.g. `factors: { impact: medium }`, and the item re-rates on the page at once. Agent uncertainty can't be changed. There are **no** verdict taps and no "skipped" signals: silence means the rating was right.
+- **"Already decided" corrected to yes** when the rater found no decision. The server wakes the feeding skill's answerer through the existing wake queue, with the item and "find where the person decided this". The answerer searches its own transcript (the planner's `--fork` answerer already reads it). It replies with the quote as a **proposal**, using the existing proposal mechanism; the reviewer's click on "use" makes the adapter write a `told` entry in the skill's provenance record. If it finds nothing, its reply asks the reviewer where they said it, and the reviewer can just decide it there, which is recorded as `told` with their typed words as the quote. This keeps the answerer read-only, as it is today (open question 10).
+- **"Already decided" corrected to no.** Saved like any other correction; the popup already showed the origin and quote the rater relied on.
+- **Calibration log.** The package ships `review-viewer calibrate <folder> --log <file>`, which turns applied `factors` corrections into lines in `<reviewers-root>/<reviewer>/calibration.jsonl`. The skill runs it while applying answers, before it removes the entries. It logs the net change per factor, so clicking a factor back and forth before applying logs nothing. Item references only, never case text. The line format is the attention-rater's:
+
+```json
+{"date":"2026-12-05","scope":"room-booking","skill":"solution-planner","item":"requirements.bookings.recurring-clash","kind":"correction","factor":"impact","from":"high","to":"medium","why":"recurring bookings are rare at this stakes level","level":{"from":"review","to":"maybe"}}
+```
+
+  Misses are unchanged. Whichever thread traces a miss writes it, through the same command, so every line has one format.
+
+### Configuration
+
+Nothing defaults to a path on anyone's PC. Each setting is a flag with an environment variable fallback; the orchestrator's setting names are used where they overlap.
+
+| Setting | Flag / env | Default |
+| --- | --- | --- |
+| Reviewers root | `--reviewers-root` / `REVIEWERS_ROOT` | none: the pill and popup still show when ratings exist; corrections still save to answers; `calibrate` refuses |
+| Reviewer | `--reviewer` / `REVIEWER` | none (same effect) |
+| Review folder | adapter `reviewDir`, `--review-dir` | `review` inside the folder under review |
+| Port, allowed hosts, token, wake command | as today | as today |
+
+### Per skill
+
+| | solution-planner | spec-component | spec-reviewer |
+| --- | --- | --- | --- |
+| Folder | solution folder | package folder | package folder |
+| Renders | own HTML (step 1), unchanged page | ReviewDoc | ReviewDoc |
+| Walkthrough | yes, from `presentation.yaml` (illustrative only; the spec YAML is the authority) | **no** | no |
+| Items | components, requirements, connections, constraints, no-gos, notes | per kind: service operations and entities; library exports; script arguments, exit codes; skill arguments, outputs, promises | none of its own; findings point at contract items |
+| Diagrams | hand-written `map`/`flow`/`kind: states` | services: one `kind: states` map per entity lifecycle, generated | none |
+| Cases | high requirements' cases | never | never |
+| Verdicts | notes: accept/overrule; requirements: cases reviewed | contract items: comment | each finding: accept (send it back) / overrule (not a problem) |
+| Attention | attention-rater ratings + factor corrections | attention-rater ratings + factor corrections (`from-solution` origins) | none in v0 |
+| Diffs | own `compareModels` (rich: cases, notes, story) | draft vs approved, git; generic differ plus a "breaking" tag from its kind reference | none in v0 |
+| Findings file | n/a | n/a | **needs one** (open question 3) |
+
+**Generated state diagrams.** spec-component's adapter turns `lifecycles.<name>` in `entities/<entity>.yaml` into the same `kind: states` map the planner draws by hand, using `map-layout.mjs` unchanged:
+
+- Boxes are the `states`, as plain names. Rows by longest path from `starts`, so arrows run down; every `final` state goes in the bottom row.
+- One arrow per `from` → `to` of each transition, labelled with the transition's key. A transition whose `from` is a list gives one arrow per source. Two transitions that are each other's reverse become one arrow with `both: true`. A transition with `after` gets "(on its own)" after its label.
+- The caption is generated from the lifecycle (who can cause each change comes from the operation that performs it, via `@effect`).
+- The booking example comes out as held → confirmed → cancelled with arrows held→confirmed (`confirm`), held→cancelled and confirmed→cancelled (`cancel`).
+
+## 2. What moves out, what stays
+
+"Moves" means it goes to the package in step 2 unchanged apart from imports. "Seam" means it moves after a planner-specific call is replaced by an adapter call in step 1.
+
+| Moves to `review-viewer` | How |
+| --- | --- |
+| `review-server.mjs` | seam: `render`, `targetsOf`, `buildComparison`, `listSources` become adapter calls. The CLI (`serve`, `watch`, `reply`, `outcome`, `revising`, `revised`) stays identical |
+| `review-files.mjs` | seam: allowed fields come from `target.accepts`, not planner types |
+| `review-revision.mjs` | seam: `planFiles` becomes `adapter.files(dir).snapshot` |
+| `diff-sources.mjs` | seam: git and draft plumbing moves; "which files make a state" comes from the adapter |
+| `wake-claude-code.mjs`, `warm-claude-code.mjs` | seam: `readFirst` and the readable paths come from `adapter.answerer` |
+| `review-wake.mjs`, `review-watch.mjs`, `build-id.mjs` | moves |
+| client: `review-client.js`, `connection-state.js`, `thread-view.js`, `item-actions.js`, `progress-widget.js`, `changes-client.js`, `page-script.js` | moves, after step 1 switches them to neutral `data-` markers |
+| `map-layout.mjs`, `renderMap`/`renderFlow`/`layoutFlow` from `diagrams.mjs` | moves; `layoutMap` (reads `model.drawable`) stays as planner glue |
+| `markdown.mjs`, `diff-text.mjs`, `util.mjs` | moves; the planner keeps a copy of `shortRef` (planner-only) |
+| `style.mjs` | split: page shell, pill, panels, threads, diagrams move; card styles stay |
+| The server half of `review-answers-format.md` (server, watching, waking, revisions, refusals) | moves to the package's own reference; the planner's file keeps the planner's fields and links to it |
+
+| Stays in solution-planner |
+| --- |
+| `load.mjs`, `resolve.mjs`, `cards.mjs`, `page.mjs`, `links.mjs`, `review-targets.mjs` (now the adapter's `targets`) |
+| `diff-model.mjs`, `diff-explain.mjs`, `diff-page.mjs` (the planner's `compare`) |
+| `render-review.mjs` (static export; calls the adapter, so `--diff` keeps working) |
+| Schemas, presentation format, solution-spec format, slice and statement scripts |
+| A thin `scripts/review-server.mjs` that starts the package's server with the planner adapter, so every command in SKILL.md and the format reference still works |
+
+**Tests.** Today's 31 test files split roughly: pure viewer tests (`connection-state`, `thread-view`, `stable-token`, `review-wake`, `warm`, `layering`, `send-shortcut`) move with the code. Tests that start the server on the planner fixture (`review-server`, `item-actions`, `progress-widget`, `proposals`, `review-revision`, `review-outcome`, `diff-server`, `menu`) **stay in the planner** as integration tests of planner + package, because they need a real adapter. The package gets its own copies later, against a stub adapter (step 3). Everything else is planner-only and stays.
+
+## 3. Extraction steps
+
+Each step ends with the full planner suite passing (`npm test` in `scripts/`) and is its own commit. No behaviour change until step 4.
+
+1. **Seam in place.** Add `review-adapter.mjs` to the planner, wrapping `load`/`resolve`/`render`/`targetsOf`/`compareModels`/`planFiles`/`readFirst`. Change `review-server`, `review-files`, `review-revision`, `diff-sources` and the wake scripts to call only the adapter. Add `accepts` to targets. Switch the client scripts from planner classes to neutral `data-` markers (open question 4) and have the planner's renderer emit them. No files move; the page looks the same.
+2. **Move.** Create the `review-viewer` repo; move the files in the first table; the planner depends on it in `scripts/package.json` at a tag (open question 1). Keep the thin `review-server.mjs` shim. Tests pass, page looks identical (compare `render-review.mjs` output for the fixture byte for byte before and after).
+3. **Package tests.** A stub adapter with a tiny fixture; port the server tests that don't need planner content. Now the package can change without the planner suite as its only safety net.
+4. **ReviewDoc and its renderer.** Generic items, findings, diagrams, generic differ. Design it against real spec-component output: run spec-component on one real package first (it exists in draft PR #1 but hasn't been tested), so ReviewDoc fits actual contract files, not the example alone.
+5. **spec-component adapter:** contract items per kind, generated state diagrams. This is the reason for the move, so it comes before attention.
+6. **Attention.** Three levels (Review / Maybe / Skip on today's rendering, Skip the default), the level pill and factor popup, the `factors` answer field, the "already decided" wake and `told` proposal, reviewer settings, `calibrate` writing correction lines, the `route` badge. It needs the attention-rater skill to exist, since without ratings there's nothing to show.
+7. **spec-reviewer adapter** (findings), once open question 3 is settled.
+8. **Later, separately:** the React sketch. Not mixed with any step above.
+
+## 4. Open questions
+
+1. **How skills get the package.** A git dependency at a tag (`"review-viewer": "github:clarabstract/review-viewer#v0.1.0"`) works with the `npm install` the planner already asks for. Publishing to npm is friendlier to other people. Either way the package must be **public**, or the public planner stops installing. Recommend: git tag now, npm when someone else uses it. Also check whether `dist/solution-planner.zip` should bundle it.
+2. **Name.** `review-viewer` is a placeholder. It also serves (answers questions, wakes agents), so `review-server` or `review-page` might be truer.
+3. **Where spec-reviewer's findings live.** Its skill says one line per finding in its reply, and only plan findings go to `findings/`. The viewer needs a file. Proposal: `<package>/review/findings.yaml` for all three kinds, written by spec-reviewer, gitignored like answers. The orchestrator then relays plan findings from there instead of from a reply.
+4. **DOM contract: decided in step 1, not later.** The client scripts query planner markup directly (`article.req`, `aside.note[data-note]`, `.case-state`, `data-rv-cases`). spec-component is the reason for the move, so the scripts must find items by neutral markers before they move: `data-target` (the address), `data-accepts`, `data-attention`. The planner's renderer emits those alongside its existing classes, so its page looks the same. Planner class names may remain for styling only, never for behaviour.
+5. **Where the ratings file lives.** Settled in principle: attention-rater rates contract items too. Still open (also open in its design): the rater's output file, which the adapter reads. It needs every factor's value and reason, so it can't stay as `level` in presentation.yaml.
+6. **Breaking-change tags.** Is "breaking" worked out by spec-component's adapter from its kind reference (removed operation, narrowed argument…), or by a separate checker the adapter calls? The second is reusable by spec-reviewer's later "breaking-change flags".
+7. **Upward arrows in generated state diagrams.** A lifecycle with a cycle that isn't a simple reverse pair (A→B→C→A) can't be drawn with every arrow pointing down; today's check reports an upward arrow as a probable mistake. For generated maps, allow it silently or keep reporting it?
+8. **One server per folder, or one for many.** Today each folder gets its own server and token. Reviewing a solution and its five packages means six tabs. Fine for v0, but the orchestrator may want one server serving several folders later. Not designed here.
+9. **Who owns the re-rate rule.** A corrected factor re-rates the item on the page at once, so the rule has to run in the server or the browser. Proposal: attention-rater ships the rule as a small pure function module, and the adapter passes it to the viewer (`adapter.attention.rate(factors)`). The viewer never hard-codes the rule, so changing it is one place.
+10. **Who writes the `told` entry.** The rater design says the skill "writes a told entry" after searching its transcript. Here the answerer stays read-only and *proposes* the quote; the reviewer's click makes the adapter write it. That's one extra click, but a woken agent never writes to the plan. Does that conflict with what was agreed?
