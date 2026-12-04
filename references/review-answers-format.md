@@ -8,7 +8,7 @@ Applying `answers.yaml` means writing an [outcome](#outcomes) for every comment 
 
 ## The review server
 
-`scripts/review-server.mjs` in the skill serves the review page from the files, rendered fresh on each request with the same renderer as `render-review.mjs`, which stays the static export. It is the review viewer's server (the `review-viewer` package, installed with the skill's other dependencies) with the planner's adapter, `scripts/review-adapter.mjs`. How the server behaves (its output, the token, watching, waking and what it refuses) is described once, in the package's [server reference](https://github.com/clarabstract/review-viewer/blob/v0.1.0/docs/server.md), also at `scripts/node_modules/review-viewer/docs/server.md` once installed. What follows is what the planner needs to run it.
+`scripts/review-server.mjs` in the skill serves the review page from the files, rendered fresh on each request with the same renderer as `render-review.mjs`, which stays the static export. It is the review viewer's server (the `review-viewer` package, installed with the skill's other dependencies) with the planner's adapter, `scripts/review-adapter.mjs`. How the server behaves (its output, the token, watching, waking and what it refuses) is described once, in the package's [server reference](https://github.com/clarabstract/review-viewer/blob/v0.1.1/docs/server.md), also at `scripts/node_modules/review-viewer/docs/server.md` once installed. What follows is what the planner needs to run it.
 
 ```
 node scripts/review-server.mjs <solution folder> [--port n] [--allow-host <hostname>]... [--wake-command "<command line>"] [--wake-timeout <seconds>] [--session-id <id>] [--session-title <title>] [--token <value> | --new-token]
@@ -229,4 +229,4 @@ A section without a `key` is addressed by its title, so retitling it orphans its
 
 ## What the server refuses
 
-It writes only the files above and `review/server.json`, and refuses any request without the token, from another host or origin, over 64 KB, or naming a target that doesn't resolve. The [server reference](https://github.com/clarabstract/review-viewer/blob/v0.1.0/docs/server.md#what-the-server-refuses) has the full list.
+It writes only the files above and `review/server.json`, and refuses any request without the token, from another host or origin, over 64 KB, or naming a target that doesn't resolve. The [server reference](https://github.com/clarabstract/review-viewer/blob/v0.1.1/docs/server.md#what-the-server-refuses) has the full list.

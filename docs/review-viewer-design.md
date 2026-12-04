@@ -1,6 +1,6 @@
 # Review viewer: design (draft for discussion)
 
-Status: steps 1 and 2 done (2026-12-03): the seam is in place and the shared half is the public [review-viewer](https://github.com/clarabstract/review-viewer) package at v0.1.0, which the planner depends on. Where the build differs from this design, see [As built](#5-as-built-steps-1-and-2). Earlier status: draft, not agreed. Updated 2026-12-04 for the agreed attention-rater design (factors, popup, corrections; no worth-it/waste taps). Written against solution-planner as it is on Clara's PC on 2026-12-04 (including the 3 unpushed commits) and spec-service draft PR #1 (spec-component).
+Status: steps 1 to 3 done (2026-12-03): the seam is in place and the shared half is the public [review-viewer](https://github.com/clarabstract/review-viewer) package (now v0.1.1), which the planner depends on, and the package has a first set of tests of its own (step 3). Where the build differs from this design, see [As built](#5-as-built-steps-1-to-3). Earlier status: draft, not agreed. Updated 2026-12-04 for the agreed attention-rater design (factors, popup, corrections; no worth-it/waste taps). Written against solution-planner as it is on Clara's PC on 2026-12-04 (including the 3 unpushed commits) and spec-service draft PR #1 (spec-component).
 
 ## The short version
 
@@ -196,7 +196,7 @@ Each step ends with the full planner suite passing (`npm test` in `scripts/`) an
 9. **Who owns the re-rate rule.** A corrected factor re-rates the item on the page at once, so the rule has to run in the server or the browser. Proposal: attention-rater ships the rule as a small pure function module, and the adapter passes it to the viewer (`adapter.attention.rate(factors)`). The viewer never hard-codes the rule, so changing it is one place.
 10. **Who writes the `told` entry.** The rater design says the skill "writes a told entry" after searching its transcript. Here the answerer stays read-only and *proposes* the quote; the reviewer's click makes the adapter write it. That's one extra click, but a woken agent never writes to the plan. Does that conflict with what was agreed?
 
-## 5. As built (steps 1 and 2)
+## 5. As built (steps 1 to 3)
 
 Small choices made while building, where the result differs from the text above:
 
@@ -205,7 +205,7 @@ Small choices made while building, where the result differs from the text above:
 - **`page-script.js` and `changes-client.js` stay in the planner.** They belong to the planner's renderer and its "what changed" view, not to the viewer; the adapter hands them over (`codeFiles`, `clientFiles`) so they still count toward the build id.
 - **`style.mjs` isn't split yet.** Nothing outside the planner renders a page until step 4, so the split waits for the ReviewDoc renderer, which will show what the shell needs.
 - **`diagrams.mjs` moved, less `layoutMap`;** `diff-text.mjs` and `map-layout.mjs` moved whole. `util.mjs` moved without the prose helpers (`plain`, `noteRefKey`, `PROSE_TOKENS`) and `shortRef`, which stay in the planner's `util.mjs`, which re-exports the rest.
-- **All tests stay in the planner for now,** importing from the package. Even the "pure viewer" ones start the server on the planner fixture, so they move in step 3, against a stub adapter.
+- **Tests:** the planner's stay, importing from the package; even the "pure viewer" ones start the server on the planner fixture. Step 3 gave the package its own tests against a stub adapter (a folder of notes), and `send-shortcut` moved there. Porting the rest is still to do.
 - **Two planner shims:** `scripts/review-server.mjs` (the package's `runCli` with the planner adapter, plus `stamp-ticks`) and `scripts/wake-claude-code.mjs` (the package's wake, with the planner adapter when the server names none). The server names its adapter to every wake in `REVIEW_ADAPTER`.
 - **The review folder stays `review`;** no `reviewDir` setting yet.
 - **Planner wording is still in the package** where the page shows it: "Ask the planner", "The plan has changed.", the revision banner, the answers file header, and the reference-shortening in two client scripts. Moving it into the adapter is part of step 4.
