@@ -175,7 +175,7 @@ test('presentation: notes by key, attention levels, story sections and blocks, r
     note.text = `${note.text} Changed.`;
     b.presentation.notes.push({ key: 'brand-new-note', kind: 'inferred', text: 'Something new.' });
     b.presentation.notes.splice(1, 1);
-    b.presentation.attention = [...(b.presentation.attention ?? []), { on: `requirements.${[...b.requirements.keys()][0]}`, level: 'low' }];
+    b.ratings = { items: { [`requirements.${[...b.requirements.keys()][0]}`]: { level: 'skip' } } };
     const s = b.presentation.story;
     [s[1], s[2]] = [s[2], s[1]];
     s[0].text = `${s[0].text ?? ''} More words.`;

@@ -10,6 +10,13 @@ const base = loadSolution(FIXTURE);
 // A fresh copy of the loaded fixture that a test can edit freely.
 export const fixtureLoaded = () => structuredClone(base);
 
+// Sets the loaded fixture's attention ratings (what review/attention.json holds):
+// rate(l, { 'solution-spec.components.billing-service': 'review' }) replaces them all.
+export function rate(l, levels) {
+  l.ratings = { reviewer: 'test', skill: 'solution-planner', scope: 'test', items: Object.fromEntries(Object.entries(levels).map(([ref, level]) => [ref, { level }])) };
+  return l;
+}
+
 const VOID = new Set(['meta', 'br', 'hr', 'img', 'input', 'link']);
 
 // Returns a list of tag-balance errors (empty when the markup is well formed).

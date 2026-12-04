@@ -276,7 +276,7 @@ test('security: nothing is served or written from a path in the request', async 
     }
     assert.equal((await s.api('POST', '/api/answer', { at: '../answers', comment: 'x' })).status, 400);
     assert.equal((await s.api('POST', '/api/answer', { note: '../../x', verdict: 'accept' })).status, 400);
-    assert.deepEqual(readdirSync(path.join(s.dir, 'review')).sort(), ['answers.yaml', 'presentation.yaml']);
+    assert.deepEqual(readdirSync(path.join(s.dir, 'review')).sort(), ['answers.yaml', 'attention.json', 'presentation.yaml', 'server-token', 'server.json']);
   } finally {
     await s.close();
   }
@@ -352,8 +352,8 @@ test('answers: what each target can hold', async () => {
     await bad({ on: 'requirements.remind', comment: 'x' }, /is not a component, requirement/);
     await bad({ on: 'solution-spec.components.gone', comment: 'x' }, /there is no component "gone"/);
     await bad({ at: 'story.nowhere', comment: 'x' }, /no part of the walkthrough/);
-    await bad({ note: 'no-sms', on: 'solution-spec', comment: 'x' }, /exactly one of note, on and at/);
-    await bad({ comment: 'x' }, /exactly one of note, on and at/);
+    await bad({ note: 'no-sms', on: 'solution-spec', comment: 'x' }, /exactly one of note, on, at and finding/);
+    await bad({ comment: 'x' }, /exactly one of note, on, at and finding/);
     await bad(['x'], /must be a mapping/);
     assert.ok(!existsSync(answersFile(s)));
   } finally {

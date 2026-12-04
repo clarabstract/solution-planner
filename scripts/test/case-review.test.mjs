@@ -9,7 +9,7 @@ import { renderPage as renderMarked } from '../page.mjs';
 import { withoutMarkers } from './helpers.mjs';
 const renderPage = (...a) => withoutMarkers(renderMarked(...a));
 import { buildModel } from '../resolve.mjs';
-import { fixtureLoaded } from './helpers.mjs';
+import { fixtureLoaded, rate } from './helpers.mjs';
 
 const read = (name) => readFileSync(scriptUrl(name), 'utf8').replace(/\r\n/g, '\n');
 const html = renderPage(buildModel(fixtureLoaded()));
@@ -26,7 +26,7 @@ test('the cases control says "unreviewed" on every requirement that is not high,
 
 test('a requirement rated high through its group is high too: no mark', () => {
   const loaded = fixtureLoaded();
-  loaded.presentation.attention = [{ on: 'requirements.remind', level: 'high', why: 'The weekly rule.' }];
+  rate(loaded, Object.fromEntries([...loaded.requirements.keys()].filter((k) => k.startsWith('remind.')).map((k) => [`requirements.${k}`, 'review'])));
   const out = renderPage(buildModel(loaded));
   const grouped = [...out.matchAll(/<article class="req lvl-high" id="requirement-remind\.[^"]+">[\s\S]*?<\/article>/g)];
   assert.ok(grouped.length > 1);
@@ -46,7 +46,7 @@ test('the widget counts and lists high requirements whose cases are not reviewed
   const widget = read('progress-widget.js');
   assert.match(widget, /if \(!node \|\| node\.getAttribute\('data-attention'\) !== 'high' \|\| !node\.hasAttribute\('data-cases'\)\) return null;/);
   assert.match(widget, /return a\.cases !== 'reviewed' \|\| c\.again; \}\);/);
-  assert.match(widget, /var total = notes\.length \+ cases\.length;/);
+  assert.match(widget, /var total = notes\.length \+ cases\.length \+ lists\.length;/);
   assert.match(widget, /'Read the ' \+ plural\(n\.n, 'case'\) \+ ' of ' \+ n\.key/);
   assert.match(widget, /show\(req, 'start', req\.querySelector\(':scope > \[data-cases-fold\]'\)\)/);
 });

@@ -204,11 +204,11 @@ export function highItems(m) {
     ...m.noGos.filter((x) => x.lvl === 'high').map((x) => ({ x, tag: 'no-go', link: entryLink('no-go', x.key) })),
   ];
   const perEntry = new Map();
-  for (const it of items) perEntry.set(it.x.via, [...(perEntry.get(it.x.via) ?? []), it]);
+  for (const it of items) if (it.x.via) perEntry.set(it.x.via, [...(perEntry.get(it.x.via) ?? []), it]);
   const done = new Set();
   for (const it of items) {
-    const group = perEntry.get(it.x.via);
-    if (group.length < 2) {
+    const group = it.x.via ? perEntry.get(it.x.via) : null;
+    if (!group || group.length < 2) {
       rows.push({ tag: it.tag, link: it.link, why: it.x.why, item: it.x });
       continue;
     }

@@ -105,7 +105,7 @@ test('every kind of edit at once: nothing is tagged without a stated change', ()
     req.statement = `${req.statement} Always.`;
     req.tags = ['@new'];
     b.presentation.summary = 'Another summary.';
-    b.presentation.attention.push({ on: `solution-spec.components.${key}`, level: 'high', why: 'Look.' });
+    b.ratings = { items: { ...b.ratings?.items, [`solution-spec.components.${key}`]: { level: 'review' } } };
     note(b, 'wording-is-a-skill').text = 'Reworded.';
     without(b, 'no-sms');
     [s[1], s[2]] = [s[2], s[1]];
@@ -168,7 +168,7 @@ test('taking one block out does not make the next of its type look changed', () 
   assert.deepEqual(c.rows.find((r) => r.type === 'story').fields.find((f) => f.field === 'blocks').added, ['map-1 removed']);
 });
 
-test('line flags and attention reasons are reported', () => {
+test('line flags are reported', () => {
   const key = 'send-reminders';
   const lines = (l) => l.spec.components[key].owns;
   const flag = (l, i, level, why) => l.presentation.attention.push({ on: `solution-spec.components.${key}.owns`, item: lines(l)[i], level, ...(why ? { why } : {}) });
@@ -178,8 +178,6 @@ test('line flags and attention reasons are reported', () => {
     flag(a, 1, 'low');
     flag(b, 0, 'high', 'New reason.');
     flag(b, 2, 'low');
-    const why = (l, text) => { l.presentation.attention.find((e) => e.on === 'solution-spec.components.billing-service').why = text; };
-    why(b, 'A different reason.');
   });
   const r = row(c, 'component', key);
   assert.equal(r.summary, 'line flags +1 −1 ~1');
@@ -187,7 +185,6 @@ test('line flags and attention reasons are reported', () => {
   assert.match(said, /added on owns “third line”: routine/);
   assert.match(said, /removed from owns “second line”: was routine/);
   assert.match(said, /reason on owns “first line”: Old reason\. → New reason\./);
-  assert.equal(row(c, 'component', 'billing-service').summary, 'attention reason changed');
 });
 
 test('a flow step is paired with at most one new wording: the one most like it', () => {

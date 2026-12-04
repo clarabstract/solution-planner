@@ -27,16 +27,6 @@ test('check: a reference in an order step\'s text', () => {
   assert.ok(buildModel(l).problems.unresolved.some((u) => u.ref === C('nope') && /steps\[0\]\.text/.test(u.where)));
 });
 
-test('check: an attention entry that rates nothing', () => {
-  const l = fixtureLoaded();
-  l.presentation.attention.push({ on: `${C('billing-service')}.owns`, level: 'high', why: 'x' });
-  l.presentation.attention.push({ on: 'solution-spec.connections', level: 'low' });
-  const lines = problemLines(buildModel(l)).join('\n');
-  assert.match(lines, /\(solution-spec\.components\.billing-service\.owns\) covers no component/);
-  assert.match(lines, /\(solution-spec\.connections\) covers no component/);
-  assert.doesNotMatch(problemLines(buildModel(fixtureLoaded())).join('\n'), /covers no component/);
-});
-
 test('map: an extra arrow between two components is reported and not drawn', () => {
   const l = fixtureLoaded();
   const map = { block: 'map', layers: [[C('billing-service'), C('client-directory')]], arrows: [{ from: C('client-directory'), to: C('billing-service'), label: 'made up' }] };

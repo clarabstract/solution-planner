@@ -6,6 +6,7 @@ import { parse } from 'yaml';
 import { AstBuilder, GherkinClassicTokenMatcher, Parser } from '@cucumber/gherkin';
 import { IdGenerator } from '@cucumber/messages';
 import { folderReader } from 'review-viewer/readers.mjs';
+import { readRatings } from 'review-viewer/attention.mjs';
 import { isObject } from './util.mjs';
 
 export class LoadError extends Error {}
@@ -182,5 +183,11 @@ export function loadSolution(dir, reader = fsReader(dir)) {
   const { presentation, presentationDraft } = readPresentation(reader);
   const loadProblems = [];
   const requirements = readRequirements(reader, loadProblems);
-  return { dir, specFile, isDraft, spec, presentation, presentationDraft, requirements, loadProblems };
+  let ratings = null;
+  try {
+    ratings = readRatings(dir, reader);
+  } catch (e) {
+    loadProblems.push(e.message);
+  }
+  return { dir, specFile, isDraft, spec, presentation, presentationDraft, requirements, ratings, loadProblems };
 }

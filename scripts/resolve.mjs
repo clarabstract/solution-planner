@@ -1,6 +1,7 @@
 // Turns the loaded files into one model: resolves every reference, resolves
 // the presentation into a view the page can draw, and runs the checks.
 
+import { PAGE_LEVEL } from 'review-viewer/attention.mjs';
 import { countCases } from './load.mjs';
 import { layoutMap } from './diagrams.mjs';
 import { PROSE_TOKENS, isObject, noteRefKey, text, toList } from './util.mjs';
@@ -172,7 +173,7 @@ export function buildModel(loaded) {
   model.connectionsByKey = new Map(connections.map((c) => [c.key, c]));
   model.componentsByKey = new Map(components.map((c) => [c.key, c]));
   model.drawable = keepConnection;
-  resolvePresentation(model, loaded.presentation, tryRef);
+  resolvePresentation(model, loaded.presentation, tryRef, loaded.ratings);
   // Each map is laid out once, here, so its checks are known before the page
   // is drawn and the page can be drawn any number of times from it.
   model.sections.forEach((s) => s.blocks.forEach((b) => {
@@ -199,7 +200,7 @@ function checkMergedLabels(model, b) {
 
 // ---- The presentation ----------------------------------------------------
 
-function resolvePresentation(model, pres, tryRef) {
+function resolvePresentation(model, pres, tryRef, ratings = null) {
   const { problems } = model;
   const shown = { component: new Set(), requirement: new Set(), constraint: new Set(), 'no-gos': new Set() };
   const other = (msg) => problems.other.push(msg);
@@ -253,10 +254,9 @@ function resolvePresentation(model, pres, tryRef) {
     }
   });
 
-  // Attention: the most specific entry that covers an item decides its level.
+  // Attention: item levels come from the ratings file (review/attention.json).
   // An entry with `item` rates one line of a component's owns or does-not
   // instead, and nothing else: high flags it, low marks it routine.
-  model.attention = [];
   for (const c of model.components) {
     c.flaggedLines = [];
     c.lowLines = [];
@@ -291,36 +291,18 @@ function resolvePresentation(model, pres, tryRef) {
     const where = `attention[${i}]`;
     if (!isObject(a)) return other(`${where} is not a mapping`);
     if (a.item !== undefined) return flagLine(a, where);
-    const level = text(a.level);
-    if (!LEVELS.includes(level)) other(`${where}: level must be high, normal or low`);
-    if (level === 'high' && !text(a.why)) problems.attention.push(`${where} (${a.on}): a high entry needs a why`);
-    prose(a.why, `${where}.why`);
-    const res = tryRef(a.on, `${where}.on`);
-    if (res && LEVELS.includes(level)) model.attention.push({ path: res.path, level, why: text(a.why), ref: String(a.on), index: i, anchor: res.anchor });
+    problems.attention.push(`${where} (${a.on}): item levels come from review/attention.json, not the presentation; remove this entry`);
   });
+  // Item levels come from the ratings file; an unrated item is normal.
   const levelOf = (type, key) => {
-    const path = itemPath(type, key);
-    const hit = model.attention.filter((e) => pathStartsWith(path, e.path)).sort((x, y) => x.path.length - y.path.length || x.index - y.index).pop();
-    return hit ? { lvl: hit.level, why: hit.why, via: hit } : { lvl: 'normal', why: '' };
+    const rated = ratings?.items?.[itemPath(type, key).join('.')];
+    const lvl = PAGE_LEVEL[rated?.level];
+    return lvl ? { lvl, why: '' } : { lvl: 'normal', why: '' };
   };
   for (const c of model.components) Object.assign(c, levelOf('component', c.key));
   for (const r of model.requirements) Object.assign(r, levelOf('requirement', r.key));
   for (const c of model.constraints) Object.assign(c, levelOf('constraint', c.key));
   for (const c of model.noGos) Object.assign(c, levelOf('no-go', c.key));
-  // an entry on a connection, a field or the spec's own fields rates nothing
-  {
-    const paths = [
-      ...model.components.map((c) => itemPath('component', c.key)),
-      ...model.requirements.map((r) => itemPath('requirement', r.key)),
-      ...model.constraints.map((c) => itemPath('constraint', c.key)),
-      ...model.noGos.map((c) => itemPath('no-go', c.key)),
-    ];
-    for (const e of model.attention) {
-      if (!paths.some((p) => pathStartsWith(p, e.path))) {
-        problems.attention.push(`attention[${e.index}] (${e.ref}) covers no component, requirement, constraint or no-go, so it changes nothing on the page`);
-      }
-    }
-  }
   for (const n of model.notes) {
     n.lvl = NOTE_LEVELS.includes(n.level) ? n.level : 'normal';
     if (n.level !== undefined && !NOTE_LEVELS.includes(n.level)) other(`notes: ${n.id} has level "${n.level}" (high or low)`);

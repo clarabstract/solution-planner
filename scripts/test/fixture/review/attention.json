@@ -1,0 +1,25 @@
+{
+  "reviewer": "test",
+  "skill": "solution-planner",
+  "scope": "fixture",
+  "items": {
+    "solution-spec.components.billing-service": {
+      "level": "review"
+    },
+    "solution-spec.components.client-directory": {
+      "level": "skip"
+    },
+    "requirements.remind.at-most-weekly": {
+      "level": "review"
+    },
+    "requirements.remind.gentler-for-long-standing": {
+      "level": "skip"
+    },
+    "solution-spec.no-gos.taking-payment": {
+      "level": "review"
+    },
+    "solution-spec.no-gos.multiple-contacts": {
+      "level": "skip"
+    }
+  }
+}

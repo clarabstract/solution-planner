@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildModel, makeIndex, pathStartsWith, problemLines, resolveRef } from '../resolve.mjs';
-import { fixtureLoaded } from './helpers.mjs';
+import { fixtureLoaded, rate } from './helpers.mjs';
 
 const L = fixtureLoaded();
 const index = makeIndex(L.spec, L.requirements);
@@ -209,39 +209,38 @@ test('problems about notes themselves', () => {
 
 // ---- attention ------------------------------------------------------------------
 
-test('attention: the most specific entry decides, and normal takes an item back out', () => {
+test('attention: item levels come from the ratings file, and an unrated item is normal', () => {
   const m = buildModel(fixtureLoaded());
-  const lvl = (list, key) => {
-    const x = list.find((e) => e.key === key);
-    return `${x.lvl}${x.why ? ': ' + x.why : ''}`;
-  };
-  assert.equal(lvl(m.components, 'billing-service'), 'high: It changes a service other things already depend on.');
+  const lvl = (list, key) => list.find((e) => e.key === key).lvl;
+  assert.equal(lvl(m.components, 'billing-service'), 'high');
   assert.equal(lvl(m.components, 'client-directory'), 'low');
   assert.equal(lvl(m.components, 'send-reminders'), 'normal');
-  // requirements.remind is low; one entry under it is high, another takes itself back to normal
+  assert.equal(lvl(m.requirements, 'remind.at-most-weekly'), 'high');
   assert.equal(lvl(m.requirements, 'remind.gentler-for-long-standing'), 'low');
-  assert.match(lvl(m.requirements, 'remind.at-most-weekly'), /^high: Defines the weekly limit/);
   assert.equal(lvl(m.requirements, 'remind.after-a-week'), 'normal');
-  assert.equal(lvl(m.requirements, 'report.what-went-out'), 'normal');
   assert.equal(lvl(m.noGos, 'multiple-contacts'), 'low');
-  assert.match(lvl(m.noGos, 'taking-payment'), /^high: Moving money/);
+  assert.equal(lvl(m.noGos, 'taking-payment'), 'high');
   assert.equal(lvl(m.constraints, 'existing-billing'), 'normal');
+  // maybe is normal; changing a rating changes the level; no file means everything is normal
+  const l = rate(fixtureLoaded(), { 'solution-spec.components.billing-service': 'maybe', 'solution-spec.constraints.existing-billing': 'review' });
+  const m2 = buildModel(l);
+  assert.equal(lvl(m2.components, 'billing-service'), 'normal');
+  assert.equal(lvl(m2.constraints, 'existing-billing'), 'high');
+  assert.equal(lvl(m2.components, 'client-directory'), 'normal');
+  const none = fixtureLoaded();
+  none.ratings = null;
+  const m3 = buildModel(none);
+  assert.ok([...m3.components, ...m3.requirements, ...m3.constraints, ...m3.noGos].every((x) => x.lvl === 'normal'));
 });
 
-test('attention: the order of entries does not matter, only how specific they are', () => {
+test('attention: a rating on a whole group does not reach the items under it', () => {
+  const m = buildModel(rate(fixtureLoaded(), { 'requirements.remind': 'review' }));
+  assert.ok(m.requirements.every((r) => r.lvl === 'normal'));
+});
+
+test('attention: the fixture folder review/attention.json is what the loader reads', () => {
   const l = fixtureLoaded();
-  l.presentation.attention.reverse();
-  const m = buildModel(l);
-  assert.equal(m.requirements.find((r) => r.key === 'remind.at-most-weekly').lvl, 'high');
-  assert.equal(m.requirements.find((r) => r.key === 'remind.after-a-week').lvl, 'normal');
-  assert.equal(m.requirements.find((r) => r.key === 'remind.gentler-for-long-standing').lvl, 'low');
-  const wide = fixtureLoaded();
-  wide.presentation.attention = [{ on: 'solution-spec', level: 'low' }, { on: 'solution-spec.components', level: 'high', why: 'x' }, { on: 'solution-spec.components.send-reminders', level: 'normal' }];
-  const w = buildModel(wide);
-  assert.equal(w.components.find((c) => c.key === 'billing-service').lvl, 'high');
-  assert.equal(w.components.find((c) => c.key === 'send-reminders').lvl, 'normal');
-  assert.equal(w.constraints[0].lvl, 'low', 'the whole spec');
-  assert.equal(w.requirements[0].lvl, 'normal', 'requirements are not under solution-spec');
+  assert.equal(l.ratings.items['solution-spec.components.billing-service'].level, 'review');
 });
 
 test('attention: a note carries its own level', () => {
@@ -255,17 +254,12 @@ test('attention: a note carries its own level', () => {
   assert.match(buildModel(l).problems.other.join('\n'), /note-2 has level "urgent"/);
 });
 
-test('check: a high entry without a why, and more than one item in five rated high', () => {
+test('check: an item-level attention entry is reported, and more than one item in five rated high', () => {
   assert.deepEqual(buildModel(fixtureLoaded()).problems.attention, []);
   const l = fixtureLoaded();
-  l.presentation.attention.push({ on: 'solution-spec.components.send-reminders', level: 'high' });
-  assert.match(buildModel(l).problems.attention.join('\n'), /attention\[7\] \(solution-spec\.components\.send-reminders\): a high entry needs a why/);
-  const many = fixtureLoaded();
-  many.presentation.attention.push({ on: 'solution-spec.components', level: 'high', why: 'all of it' });
-  assert.match(problemLines(buildModel(many)).join('\n'), /Attention: \d+ of 24 items are rated high, more than one in five; aim for about one in seven/);
-  const bad = fixtureLoaded();
-  bad.presentation.attention.push({ on: 'solution-spec.components.ghost', level: 'sideways' });
-  const b = buildModel(bad);
-  assert.ok(b.problems.unresolved.some((u) => u.ref.endsWith('ghost')));
-  assert.match(b.problems.other.join('\n'), /level must be high, normal or low/);
+  l.presentation.attention.push({ on: 'solution-spec.components.send-reminders', level: 'high', why: 'x' });
+  assert.match(buildModel(l).problems.attention.join(''), /attention\[0\] \(solution-spec\.components\.send-reminders\): item levels come from review\/attention\.json/);
+  assert.equal(buildModel(l).components.find((c) => c.key === 'send-reminders').lvl, 'normal', 'the entry changes nothing');
+  const many = rate(fixtureLoaded(), Object.fromEntries(['billing-service', 'send-reminders', 'write-reminder', 'client-directory'].map((k) => [`solution-spec.components.${k}`, 'review'])));
+  assert.match(problemLines(buildModel(many)).join(' '), /Attention: \d+ of 24 items are rated high, more than one in five; aim for about one in seven/);
 });

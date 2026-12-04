@@ -545,9 +545,9 @@ test('strip: every high item, spec items and notes, under the summary, with its 
   const strip = between(html, '<section class="first"', '</section>');
   assert.match(strip, /Look at these first <span class="count">4<\/span>/);
   assert.equal((strip.match(/<li>/g) ?? []).length, 4);
-  assert.match(strip, /<span class="tag">component<\/span> <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service<\/code><\/a> <span class="first-why">It changes a service other things already depend on\.<\/span>/);
-  assert.match(strip, /<span class="tag">requirement<\/span> <a class="ref" href="#requirement-remind.at-most-weekly"[^>]*>.*Defines the weekly limit/);
-  assert.match(strip, /<span class="tag">no-go<\/span>.*Moving money is the one thing/);
+  assert.match(strip, /<span class="tag">component<\/span> <a class="ref" href="#component-billing-service" data-peek="peek-component-billing-service"><code>billing-service<\/code><\/a>/);
+  assert.match(strip, /<span class="tag">requirement<\/span> <a class="ref" href="#requirement-remind.at-most-weekly"/);
+  assert.match(strip, /<span class="tag">no-go<\/span>.*taking-payment/);
   // a note: its first sentence, linked to where the notes are listed, previewing the note
   assert.match(strip, /<span class="tag tag-note">choice<\/span> <a class="ref" href="#note-1" data-peek="peek-note-note-1">The wording is a skill rather than a template in the script, so tone can be judged per client\.<\/a>/);
   assert.ok(html.includes('id="note-1"'), 'the link has somewhere to land');
@@ -557,7 +557,7 @@ test('strip: every high item, spec items and notes, under the summary, with its 
   assert.match(html, /<p class="counts">5 components · 5 requirements, 7 cases · 11 notes · 4 high · <a href="#folded">\d+ routine items folded<\/a><\/p>/);
   assert.match(html, /<p class="folded-line" id="folded">Folded as routine: /);
   // nothing high, no strip
-  const none = page((l) => { l.presentation.attention = []; l.presentation.notes.forEach((n) => delete n.level); });
+  const none = page((l) => { l.ratings = null; l.presentation.notes.forEach((n) => delete n.level); });
   assert.doesNotMatch(none, /class="first"/);
 });
 
@@ -566,14 +566,12 @@ test('high: a mark that is not only a colour, the reason, and shown open', () =>
   const from = ref.slice(ref.indexOf('id="component-billing-service"'));
   const card = from.slice(0, from.indexOf('</article>'));
   assert.match(card, /<span class="lvl-mark">High<\/span>/);
-  assert.match(card, /<p class="why">It changes a service other things already depend on\.<\/p>/);
   assert.match(card, /<details class="card-more" data-body="high" open>/);
   assert.match(css, /\.lvl-mark \{[^}]*text-transform: uppercase/);
   assert.match(css, /\.why \{[^}]*border-left: 3px solid/);
   // a high requirement shows its statement and why, but its cases stay folded
   const s5 = between(html, 'id="section-5"', 'id="section-6"');
   assert.match(s5, /<details class="req-more lazy" data-req="remind.at-most-weekly">/);
-  assert.match(s5, /<p class="why">Defines the weekly limit, which is easy to get subtly wrong\.<\/p>/);
   // and a high component is drawn with the flag on the map
   assert.match(html, /<g class="high-flag"><title>High attention<\/title>/);
   assert.match(html, /<a href="#component-billing-service" class="box lvl-high"/);
@@ -667,7 +665,7 @@ test('legend: names each encoding the map uses, and only those', () => {
     delete l.presentation.story[1].blocks[0].groups;
     delete l.presentation.story[1].blocks[0].arrows;
     delete l.presentation.story[1].blocks[0].subtitles;
-    l.presentation.attention = [];
+    l.ratings = null;
   });
   assert.deepEqual(legendOf(only, 's2-b1'), ['calls: from the caller to what it calls', 'build', 'has notes']);
   // not in focus is drawn differently from low attention, not just fainter
@@ -707,27 +705,6 @@ test('return link: remembered per solution in localStorage, offered only by a pl
   assert.ok(html.slice(read - 40, read).includes('try {'));
   assert.match(css, /\.return-place \.rp-go \{[^}]*min-height: 44px/);
   assert.ok(css.includes('.return-place .rp-x { min-width: 44px; min-height: 44px;'));
-});
-
-test('strip: one row for an attention entry that covers several items, linked to the group', () => {
-  const grouped = page((l) => {
-    l.presentation.attention = [{ on: 'requirements.remind', level: 'high', why: 'These define the weekly rule.' }, { on: 'solution-spec.components.billing-service', level: 'high', why: 'Changes a shared service.' }];
-    l.presentation.notes.forEach((n) => delete n.level);
-  });
-  const strip = between(grouped, '<section class="first"', '</section>');
-  assert.match(strip, /Look at these first <span class="count">2<\/span>/);
-  assert.equal((strip.match(/<li>/g) ?? []).length, 2);
-  assert.match(strip, /<span class="tag">requirement<\/span> <a class="ref" href="#requirements-remind"><code>remind<\/code><\/a> <span class="first-count">3 requirements<\/span> <span class="first-why">These define the weekly rule\.<\/span>/);
-  assert.doesNotMatch(strip, /at-most-weekly|after-a-week|gentler/, 'the covered items are not listed one by one');
-  assert.match(strip, /billing-service/, 'a single item keeps its own row');
-  // individually rated items and notes stay one row each
-  assert.equal((between(html, '<section class="first"', '</section>').match(/<li>/g) ?? []).length, 4);
-  // an entry on a section: one row linked to the section, mixed types say "items"
-  const mixed = page((l) => {
-    l.presentation.attention = [{ on: 'solution-spec', level: 'high', why: 'The lot.' }];
-    l.presentation.notes.forEach((n) => delete n.level);
-  });
-  assert.match(between(mixed, '<section class="first"', '</section>'), /<span class="tag">items<\/span> <a class="ref" href="#top"><code>solution-spec<\/code><\/a> <span class="first-count">\d+ items<\/span>/);
 });
 
 test('the served page has no folded notes list under a map: markers preview from templates and jump to the real card', () => {

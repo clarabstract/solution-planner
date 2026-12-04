@@ -99,7 +99,7 @@ test('hold: the page and its state stay at the version from before the revision,
     assert.doesNotMatch(html, /Half-edited order/);
     // the copy holds the page's files and nothing private
     const copied = readdirSync(path.join(s.dir, 'review', SNAPSHOT, 'review'));
-    assert.deepEqual(copied.sort(), ['presentation.yaml']);
+    assert.deepEqual(copied.sort(), ['attention.json', 'presentation.yaml']);
     assert.equal(existsSync(path.join(s.dir, 'review', SNAPSHOT, 'review', 'server-token')), false);
   } finally {
     await s.close();

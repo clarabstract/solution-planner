@@ -7,6 +7,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadRater } from 'review-viewer/attention.mjs';
 import { LoadError, loadSolution, plannerReader } from './load.mjs';
 import { buildComparison, changesTags } from './diff-page.mjs';
 import { rich } from './links.mjs';
@@ -17,6 +18,7 @@ import { targetsOf } from './review-targets.mjs';
 
 const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FORMAT_REF = path.join(SKILL_DIR, 'references', 'review-answers-format.md');
+const SKILLS_DIR = path.resolve(SKILL_DIR, '..');
 const fwd = (p) => p.replace(/\\/g, '/');
 
 export default {
@@ -30,6 +32,9 @@ export default {
 
   // Why `dir` can't be reviewed at all, or null.
   check: (dir) => (existsSync(path.join(dir, 'spec')) ? null : `${dir} has no spec/ folder`),
+
+  // Item levels come from review/attention.json; the target ids are the default on:<ref>.
+  attention: { rater: () => loadRater([process.env.ATTENTION_RATER_DIR, path.join(SKILLS_DIR, 'attention-rater')]) },
 
   // Which files make the plan (globs and rules relative to the folder).
   files: PLAN_FILES,

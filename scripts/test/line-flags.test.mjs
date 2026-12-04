@@ -95,7 +95,7 @@ test('line flag: the export has it too', () => {
 
 test('line flag check: a line that is no longer there is named', () => {
   const out = attention({ ...FLAG, item: 'write the words' });
-  assert.match(out, /attention\[7\] \(solution-spec\.components\.send-reminders\.does-not\): no line of does-not reads "write the words"; the line was probably reworded/);
+  assert.match(out, /attention\[0\] \(solution-spec\.components\.send-reminders\.does-not\): no line of does-not reads "write the words"; the line was probably reworded/);
   assert.deepEqual(componentOf(build({ ...FLAG, item: 'write the words' }), 'send-reminders').flaggedLines, []);
   // the other list's line does not count
   assert.match(attention({ ...FLAG, on: C('send-reminders', 'owns') }), /no line of owns reads "write the wording"/);
@@ -189,7 +189,7 @@ test('low line: a why is only the title, as plain escaped text, and its referenc
   assert.match(referenceCard(html, 'send-reminders'), /title="Routine: Zebra write-reminder &quot;q&quot; &lt;b&gt;"/);
   // once on the reference entry and nowhere else in its text
   assert.equal(referenceCard(html, 'send-reminders').split('Zebra').length, 2);
-  assert.match(problemLines(build({ ...LOW, why: '{solution-spec.components.nope}' })).join('\n'), /Unresolved reference in attention\[7\]\.why/);
+  assert.match(problemLines(build({ ...LOW, why: '{solution-spec.components.nope}' })).join('\n'), /Unresolved reference in attention\[0\]\.why/);
 });
 
 test('low line: beside a high line in a low component, only the high one is what lifts it out of the fold', () => {

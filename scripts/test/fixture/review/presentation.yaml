@@ -4,24 +4,7 @@ summary: >
   through an email provider. The bookkeeper stops writing reminders
   by hand and only reads what went out.
 
-attention:
-  - on: solution-spec.components.billing-service
-    level: high
-    why: It changes a service other things already depend on.
-  - on: solution-spec.components.client-directory
-    level: low
-  - on: requirements.remind
-    level: low
-  - on: requirements.remind.at-most-weekly
-    level: high
-    why: Defines the weekly limit, which is easy to get subtly wrong.
-  - on: requirements.remind.after-a-week
-    level: normal
-  - on: solution-spec.no-gos
-    level: low
-  - on: solution-spec.no-gos.taking-payment
-    level: high
-    why: Moving money is the one thing a reminder must never do.
+attention: []
 
 story:
   - title: The problem

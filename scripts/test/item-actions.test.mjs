@@ -79,7 +79,7 @@ test('an outcome shown under a note counts as seen once on screen, not only when
 
 test('the thread panel opens beside its item when there is room, and never under the top banner', () => {
   const ia = src('item-actions.js');
-  assert.match(ia, /opener\.closest\('\[data-accepts\]\[data-target\^="note:"\], \[data-accepts\]\[data-target\^="on:"\]'\)/);
+  assert.match(ia, /opener\.closest\('\[data-accepts\]\[data-target\^="note:"\], \[data-accepts\]\[data-target\^="finding:"\], \[data-accepts\]\[data-target\^="on:"\]'\)/);
   assert.match(ia, /if \(vw - hr - 20 >= w\) \{ left = hr \+ 12;/);
   assert.match(ia, /getPropertyValue\('--conn-h'\)/);
 });
