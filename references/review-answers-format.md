@@ -128,14 +128,21 @@ One entry per target, under `answers`. Each entry names its target with exactly 
 | --- | --- | --- |
 | A note, other than `unresolved` | `verdict` | `accept` or `overrule` |
 | An `unresolved` note | `answer` | The reviewer's answer to the question, as text |
-| A requirement | `cases` | `reviewed` once the reviewer has read its cases. The page asks this only of a `high` requirement; one already saved on another is kept and shown |
+| A requirement | `cases` | `reviewed` once the reviewer has read its cases. The page asks this only of a `high` requirement; one already saved on another is kept and shown. It counts only while `reviewed-hash` matches the requirement as it is now; see [What a tick is for](#what-a-tick-is-for) |
 | | `missing` | Cases the reviewer thinks are missing, as a list of text. Added on the page only to a `high` requirement; saved ones show on any |
 | Anything | `comment` | Free text |
 | Anything, written by the planner | `outcome` | What was done about the entry. Written like a reply: the Markdown subset described under `reply` below |
 | | `resolved` | When the outcome was written, in ISO 8601 UTC |
+| A requirement, written by the server | `reviewed-hash` | A hash of the requirement's title, statement, background and cases as they were when the reviewer ticked `cases`. Never taken from the page |
 | Anything, written by the server | `proposed-by` | The id of the question whose [proposed answer](#proposed-answers) the reviewer recorded here with one click: the fields that proposal set came from it, not from the reviewer's typing. It goes as soon as the reviewer changes the verdict, answer or comment |
 
 A note's other fields are `comment` only; a component, connection, constraint, no-go or part of the walkthrough takes only `comment`.
+
+### What a tick is for
+
+A `cases: reviewed` tick is for the requirement as it read when it was made. When the reviewer ticks the box, the page sends the version of the plan it was drawn from (`seen`, never stored); the server refuses the tick if the plan has changed since ("Reload to read the cases as they are now"), and otherwise stores `reviewed-hash`, worked out from the plan it is showing (the [held copy](#revisions-in-progress) during a revision). A save that doesn't tick the box keeps the hash on file, so a comment or a missing case never makes an old tick current; clearing the tick removes it. The requirement's tags and attention level aren't in the hash.
+
+Once the title, statement, background or any case changes, the tick no longer counts. It stays in the file, but the page shows the box unticked with "Changed since you marked the cases reviewed", the reference entry says "changed since reviewed" instead of "unreviewed", and the to-do list asks to read the cases again. A tick with no `reviewed-hash` (saved before the server recorded one) is treated the same way, with its own wording. The server's state marks such entries with `casesChanged: changed | unrecorded` (worked out, never stored), and stderr says, for each, that the cases of that requirement are marked reviewed but count as unreviewed. When applying the file, count a `high` requirement as reviewed only if the server doesn't report it so. The page doesn't yet show what changed since the tick; the "what changed" view, compared with the commit the review was made on, does.
 
 **Entries that no longer fit** are kept, never dropped. If a note's key, an item or a section is gone, or a note changed kind so its field no longer applies, the server keeps the entry, prints it to stderr, and the page lists it. The planner reports each one when applying the file.
 

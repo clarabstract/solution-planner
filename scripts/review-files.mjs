@@ -95,7 +95,10 @@ export const PLANNER_FIELDS = ['outcome', 'resolved', 'outcomeHtml'];
 // Written only by the server, when the reviewer records a proposed answer
 // (see recordProposal); a page that sends it back is not refused, and not
 // believed either.
-export const SERVER_FIELDS = ['proposed-by'];
+export const SERVER_FIELDS = ['proposed-by', 'reviewed-hash'];
+// Worked out by the server for the page (see casesState), never stored; a
+// page that sends an entry back with it is not refused.
+export const DERIVED_FIELDS = ['casesChanged'];
 
 // Which fields an entry may hold, given what it points at.
 function allowedFields(found) {
@@ -113,7 +116,7 @@ export function normalizeAnswer(m, targets, raw) {
   if (found.error) throw new FileError(found.error);
   const allowed = allowedFields(found);
   // the planner's outcome is never taken from here: the server carries it over (see carryOutcome)
-  const fieldsIn = Object.keys(raw).filter((k) => !['note', 'on', 'at', ...PLANNER_FIELDS, ...SERVER_FIELDS].includes(k));
+  const fieldsIn = Object.keys(raw).filter((k) => !['note', 'on', 'at', ...PLANNER_FIELDS, ...SERVER_FIELDS, ...DERIVED_FIELDS].includes(k));
   for (const k of fieldsIn) {
     if (!allowed.includes(k)) {
       const what = found.kind === 'note' ? `a ${found.target.kind} note` : found.kind === 'item' ? `a ${found.target.type}` : 'part of the walkthrough';
@@ -179,6 +182,50 @@ export function carryProposedBy(entries, entry) {
   delete out['proposed-by'];
   if (old && typeof old['proposed-by'] === 'string' && PROPOSAL_FIELDS.every((k) => (old[k] ?? '') === (out[k] ?? ''))) out['proposed-by'] = old['proposed-by'];
   return out;
+}
+
+// ---- What was reviewed ------------------------------------------------------
+// A "cases: reviewed" tick is for the requirement as it read then. The server
+// stores a hash of its wording and cases with the tick (reviewed-hash), and a
+// tick whose hash no longer matches doesn't count: the page shows the cases as
+// changed since review, and asks for them again.
+
+// The requirement's title, statement, background and cases. Its tags and
+// level are left out: rating it differently doesn't change what was read.
+export function casesHash(m, on) {
+  const key = /^requirements\.(.+)$/.exec(String(on ?? ''))?.[1];
+  const r = key ? m.requirements.find((x) => x.key === key) : null;
+  if (!r) return null;
+  return hash16(JSON.stringify([r.title ?? '', r.statement ?? '', r.background ?? null, r.items ?? []]));
+}
+
+// A save from the page: `fresh` (the reviewer ticked the box just now, on the
+// page as the server has it) records the hash of the requirement as it is.
+// Otherwise the hash on file is kept while the tick stays, so saving a
+// comment or a missing case never makes an old tick current.
+export function stampReviewed(m, entries, entry, { fresh = false } = {}) {
+  const out = { ...entry };
+  delete out['reviewed-hash'];
+  if (out.cases !== 'reviewed' || out.on == null) return out;
+  if (fresh) {
+    const h = casesHash(m, out.on);
+    if (h) out['reviewed-hash'] = h;
+    return out;
+  }
+  const old = entries.find((e) => isObject(e) && targetId(e) === targetId(out));
+  if (old && old.cases === 'reviewed' && typeof old['reviewed-hash'] === 'string') out['reviewed-hash'] = old['reviewed-hash'];
+  return out;
+}
+
+// null when the entry has no tick or the tick is for the requirement as it is
+// now; 'changed' when the wording or cases changed since; 'unrecorded' when
+// the tick was saved before the page recorded what was reviewed.
+export function casesState(m, entry) {
+  if (!isObject(entry) || entry.cases !== 'reviewed' || entry.on == null) return null;
+  const now = casesHash(m, entry.on);
+  if (!now) return null; // the requirement is gone: staleAnswers reports it
+  if (typeof entry['reviewed-hash'] !== 'string') return 'unrecorded';
+  return entry['reviewed-hash'] === now ? null : 'changed';
 }
 
 // Writes the planner's outcome on an entry, found by its address as stored
@@ -409,7 +456,7 @@ export function actOnProposal(m, targets, answers, questions, { question, action
   if (view.status === 'dismissed') throw conflict('It was dismissed. Show it again first');
   if (view.status !== 'open') throw conflict(`It is out of date: ${view.reason ?? 'it was recorded, then changed'}. Use Edit first`);
   const old = entryAt(answers, targetId(view.target));
-  const entry = { ...carryOutcome(answers, normalizeAnswer(m, targets, { ...(old ?? view.target), ...view.fields })), 'proposed-by': q.id };
+  const entry = { ...stampReviewed(m, answers, carryOutcome(answers, normalizeAnswer(m, targets, { ...(old ?? view.target), ...view.fields }))), 'proposed-by': q.id };
   p.used = now.toISOString();
   const next = questions.slice();
   next[i] = { ...q, proposal: p };

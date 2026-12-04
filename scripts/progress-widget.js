@@ -155,7 +155,8 @@
       .sort(function (a, b) { return rank(a.n) - rank(b.n) || a.i - b.i; })
       .map(function (x) { return x.n; });
     var cases = caseItems();
-    var unread = cases.filter(function (c) { return (answers['on:' + c.on] || {}).cases !== 'reviewed'; });
+    // a tick made before the cases changed doesn't count (the server says so with casesChanged)
+    var unread = cases.filter(function (c) { var a = answers['on:' + c.on] || {}; c.again = Boolean(a.casesChanged); return a.cases !== 'reviewed' || c.again; });
     // high notes, then the cases (all high), then the other notes
     var first = open.filter(function (n) { return n.level === 'high'; });
     var rows = first.concat(unread, open.slice(first.length));
@@ -172,7 +173,7 @@
         if (n.dom && n.key) {
           list.appendChild(el('li', {}, [el('button', { type: 'button', cls: 'pw-item', 'data-id': 'cases:' + n.key, 'data-cases': n.dom }, [
             el('span', { cls: 'pw-meta' }, [el('span', { cls: 'pw-high', text: 'High' })]),
-            el('span', { cls: 'pw-name', text: 'Read the ' + plural(n.n, 'case') + ' of ' + n.key }),
+            el('span', { cls: 'pw-name', text: 'Read the ' + plural(n.n, 'case') + ' of ' + n.key + (n.again ? ' again: changed since reviewed' : '') }),
           ])]));
           return;
         }

@@ -37,8 +37,8 @@ import { findTarget, targetsOf } from './review-targets.mjs';
 import { CommandLineError, PRESENCE_MS, WAKE_ENV, WAKE_TIMEOUT_MS, createWaker } from './review-wake.mjs';
 import { WatchError, removeServerFile, resolveToken, watchServer, writeServerFile } from './review-watch.mjs';
 import {
-  ANSWERS, FileError, QUESTIONS, actOnProposal, addReply, carryOutcome, carryProposedBy, checkProposal, newQuestion, normalizeAnswer,
-  proposalView, questionLine, readAnswers, readQuestions, setAnswer, setOutcome, staleAnswers, staleQuestions, writeAnswers, writeQuestions,
+  ANSWERS, FileError, QUESTIONS, actOnProposal, addReply, carryOutcome, carryProposedBy, casesState, checkProposal, newQuestion, normalizeAnswer,
+  proposalView, questionLine, readAnswers, readQuestions, setAnswer, setOutcome, stampReviewed, staleAnswers, staleQuestions, writeAnswers, writeQuestions,
 } from './review-files.mjs';
 import { buildOf, modulesHash, readClient } from './build-id.mjs';
 import { DEFAULT_MINUTES, MARK, RevisionError, currentReader, endRevision, heldReader, revisionStatus, startRevision } from './review-revision.mjs';
@@ -238,6 +238,10 @@ export async function startServer(dir, { port = 0, allowHosts = [], out = (l) =>
     for (const line of c.lines) log(line);
     for (const s of staleAnswers(c.model, c.targets, answers)) log(`answers.yaml: kept an entry that no longer fits the plan (${s.reason}): ${JSON.stringify(s.entry)}`);
     for (const s of staleQuestions(c.model, c.targets, lastQuestions)) log(`questions.yaml: question ${s.id} points at something that no longer exists (${s.reason})`);
+    for (const a of answers) {
+      const why = casesState(c.model, a);
+      if (why) log(`answers.yaml: the cases of ${a.on} are marked reviewed, but ${why === 'changed' ? 'they changed since' : 'what was reviewed was not recorded'}; they count as unreviewed`);
+    }
   };
 
   // A question as the page has it
@@ -267,7 +271,13 @@ export async function startServer(dir, { port = 0, allowHosts = [], out = (l) =>
       notes: targets.notes,
       items: targets.items.map(({ on, type, dom }) => ({ on, type, dom })),
       walkthrough: targets.walkthrough,
-      answers: answers.map((a) => (a && typeof a.outcome === 'string' ? { ...a, outcomeHtml: markdown(model, a.outcome) } : a)),
+      answers: answers.map((a) => {
+        if (!a || typeof a !== 'object') return a;
+        const out = typeof a.outcome === 'string' ? { ...a, outcomeHtml: markdown(model, a.outcome) } : { ...a };
+        const changed = casesState(model, a);
+        if (changed) out.casesChanged = changed; // a tick for the cases as they read before: it doesn't count
+        return out;
+      }),
       questions: questions.map((q) => questionState(model, targets, q)),
       stale: { answers: staleAnswers(model, targets, answers), questions: staleQuestions(model, targets, questions) },
       problems: [answersProblem, questionsProblem].filter(Boolean),
@@ -465,13 +475,25 @@ export async function startServer(dir, { port = 0, allowHosts = [], out = (l) =>
         } catch {
           throw new HttpError(400, 'The body is not JSON');
         }
-        const { model, targets } = plan();
+        const { model, targets, version } = plan();
         try {
           if (route === 'POST /api/answer') {
             // the outcome command may have written since; a file that can't be read isn't overwritten
             loadAnswers();
             if (answersProblem) throw new HttpError(409, `Not saved: ${answersProblem}`);
-            const entry = carryProposedBy(answers, carryOutcome(answers, normalizeAnswer(model, targets, data)));
+            // A tick says which version of the page it was made on: a tick
+            // records the cases as the server has them, so they must be what
+            // the reviewer read.
+            let fresh = false;
+            if (data && typeof data === 'object' && !Array.isArray(data) && 'seen' in data) {
+              const { seen, ...rest } = data;
+              if (rest.cases === 'reviewed') {
+                if (seen !== version) throw new HttpError(409, 'Not saved: the plan has changed since this page was drawn. Reload to read the cases as they are now.');
+                fresh = true;
+              }
+              data = rest;
+            }
+            const entry = stampReviewed(model, answers, carryProposedBy(answers, carryOutcome(answers, normalizeAnswer(model, targets, data))), { fresh });
             const next = setAnswer(answers, entry);
             writeAnswers(reviewDir, next);
             answers = next;

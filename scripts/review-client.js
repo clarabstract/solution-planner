@@ -328,8 +328,9 @@
     return n;
   }
 
-  // Sends the whole entry for a target, with `change` applied.
-  function save(id, change, statusEl) {
+  // Sends the whole entry for a target, with `change` applied. `extra` goes
+  // with this request only and is never kept in the entry.
+  function save(id, change, statusEl, extra) {
     var entry = Object.assign({}, answers[id] || targetOf(id), change);
     Object.keys(entry).forEach(function (k) {
       var v = entry[k];
@@ -340,7 +341,7 @@
     var before = answers[id];
     answers[id] = entry;
     refresh();
-    return api('POST', '/api/answer', entry).then(function () {
+    return api('POST', '/api/answer', extra ? Object.assign({}, entry, extra) : entry).then(function () {
       clearFail(id);
       if (statusEl) statusEl.textContent = 'Saved';
       return true;
@@ -348,7 +349,7 @@
       // back to what is really saved (a tick or verdict that didn't take), and say so on the control
       if (answers[id] === entry) { if (before) answers[id] = before; else delete answers[id]; refresh(); }
       if (statusEl) statusEl.textContent = 'Not saved: ' + err.message;
-      showFail(id, err.message, function () { return save(id, change, statusEl); });
+      showFail(id, err.message, function () { return save(id, change, statusEl, extra); });
       return false;
     });
   }
@@ -485,14 +486,17 @@
     var wrap = el('div', { cls: 'rv rv-req' + (high ? '' : ' rv-req-routine'), 'data-rv': id });
     if (!high) {
       wrap.appendChild(el('p', { cls: 'rv-reviewed', 'data-rv-reviewed': '', text: 'Cases reviewed', hidden: '' }));
+      wrap.appendChild(el('p', { cls: 'rv-changed', 'data-rv-changed': '', hidden: '' }));
       wrap.appendChild(el('ul', { cls: 'rv-missing', 'data-rv-missing': '', 'aria-label': 'Missing cases' }));
       wrap.appendChild(commentAndAsk(id));
       return wrap;
     }
     var cb = el('input', { type: 'checkbox', 'data-rv-cases': '' });
-    cb.addEventListener('change', function () { save(id, { cases: cb.checked ? 'reviewed' : '' }); });
+    // a tick records the cases as the page shows them, so it says which version that is
+    cb.addEventListener('change', function () { save(id, { cases: cb.checked ? 'reviewed' : '', casesChanged: '' }, null, cb.checked ? { seen: version } : null); });
     // the label wraps the box, so the whole label is the touch target
     wrap.appendChild(el('div', { cls: 'rv-row' }, [el('label', { cls: 'rv-check' }, [cb, document.createTextNode('Cases reviewed')])]));
+    wrap.appendChild(el('p', { cls: 'rv-changed', 'data-rv-changed': '', hidden: '' }));
     wrap.appendChild(el('ul', { cls: 'rv-missing', 'data-rv-missing': '' }));
     var add = textBox('Add a missing case', 'Add', function (v, s) {
       if (!v.trim()) return false;
@@ -575,9 +579,14 @@
       put(':scope > .rv-field [data-rv-answer]', a.answer);
       put(':scope > .rv-pair [data-rv-comment], :scope details [data-rv-comment]', a.comment);
       var cb = wrap.querySelector(':scope > .rv-row [data-rv-cases]');
-      if (cb) cb.checked = a.cases === 'reviewed';
+      if (cb) cb.checked = reviewedNow(a);
       var was = wrap.querySelector(':scope > [data-rv-reviewed]');
-      if (was) was.hidden = a.cases !== 'reviewed';
+      if (was) was.hidden = !reviewedNow(a);
+      var changed = wrap.querySelector(':scope > [data-rv-changed]');
+      if (changed) {
+        changed.hidden = !a.casesChanged;
+        changed.textContent = changedText(a);
+      }
       var ul = wrap.querySelector(':scope > [data-rv-missing]');
       if (ul) {
         ul.textContent = '';
@@ -600,7 +609,7 @@
       // what the open-only filter hides
       var host = wrap.parentElement;
       if (wrap.classList.contains('rv-note')) toggleDone(host, Boolean(a.verdict || a.answer));
-      if (wrap.classList.contains('rv-req')) toggleDone(host, a.cases === 'reviewed');
+      if (wrap.classList.contains('rv-req')) toggleDone(host, reviewedNow(a));
     });
     markCases();
     progress();
@@ -613,8 +622,18 @@
       var link = article.querySelector(':scope > h4 a.ref[href]');
       var dom = article.id || (link ? link.getAttribute('href').slice(1) : '');
       var item = (state.items || []).find(function (x) { return x.dom === dom; });
-      mark.hidden = Boolean(item && (answers['on:' + item.on] || {}).cases === 'reviewed');
+      var a = item ? answers['on:' + item.on] || {} : {};
+      mark.hidden = reviewedNow(a);
+      mark.textContent = a.casesChanged ? ' · changed since reviewed' : ' · unreviewed';
     });
+  }
+  // A tick counts only for the cases as they read when it was made; the server
+  // says when they have changed since (casesChanged).
+  function reviewedNow(a) { return Boolean(a && a.cases === 'reviewed' && !a.casesChanged); }
+  function changedText(a) {
+    return a.casesChanged === 'unrecorded'
+      ? 'Marked reviewed before the page recorded what was read. Read the cases again, then tick the box.'
+      : 'Changed since you marked the cases reviewed. Read them again, then tick the box.';
   }
   function toggleDone(node, done) { if (done) node.setAttribute('data-rv-done', ''); else node.removeAttribute('data-rv-done'); }
 
@@ -677,6 +696,7 @@
     '.rv-req-routine { margin: 0; padding: 0; border: 0; }',
     '.rv-req-routine > .rv-missing:empty { display: none; }',
     '.rv-reviewed { margin: 0.3rem 0; color: var(--muted); }',
+    '.rv-changed { margin: 0.3rem 0; font-weight: 600; }',
     '.rv-common { margin: 0.3rem 0; }',
     '.rv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.3rem 0; }',
     '.rv-btn { font: inherit; padding: 0.15rem 0.7rem; border: 1px solid var(--rule); border-radius: 3px; background: var(--surface); color: var(--fg); cursor: pointer; }',

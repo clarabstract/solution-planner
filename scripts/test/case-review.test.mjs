@@ -42,7 +42,7 @@ test('"cases reviewed" and the missing-case box are made only for a high require
 test('the widget counts and lists high requirements whose cases are not reviewed, and opens them', () => {
   const widget = read('progress-widget.js');
   assert.match(widget, /if \(!node \|\| !node\.classList\.contains\('lvl-high'\)\) return null;/);
-  assert.match(widget, /\.cases !== 'reviewed'; \}\);/);
+  assert.match(widget, /return a\.cases !== 'reviewed' \|\| c\.again; \}\);/);
   assert.match(widget, /var total = notes\.length \+ cases\.length;/);
   assert.match(widget, /'Read the ' \+ plural\(n\.n, 'case'\) \+ ' of ' \+ n\.key/);
   assert.match(widget, /show\(req, 'start', req\.querySelector\(':scope > details\.req-more'\)\)/);

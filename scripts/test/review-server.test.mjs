@@ -322,10 +322,12 @@ test('answers: each kind of target round-trips through the file and survives a r
     ];
     assert.deepEqual(yamlOf(answersFile(s)).answers, expected);
     assert.match(readFileSync(answersFile(s), 'utf8'), /^# .*\n# Working file: the planner applies it and deletes it/);
-    assert.deepEqual((await s.api('GET', '/api/state')).body.answers, expected);
+    // a tick sent without the page version it was made on records nothing of what was read, so the page asks again
+    const shown = expected.map((e) => (e.cases ? { ...e, casesChanged: 'unrecorded' } : e));
+    assert.deepEqual((await s.api('GET', '/api/state')).body.answers, shown);
     await s.close();
     s = await serve(dir);
-    assert.deepEqual((await s.api('GET', '/api/state')).body.answers, expected, 'loaded on start');
+    assert.deepEqual((await s.api('GET', '/api/state')).body.answers, shown, 'loaded on start');
   } finally {
     await s.close();
   }
