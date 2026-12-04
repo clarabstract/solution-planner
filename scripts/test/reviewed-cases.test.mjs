@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { parse } from 'yaml';
-import { casesState, stampReviewed } from '../review-files.mjs';
+import { casesState, stampReviewed } from 'review-viewer/review-files.mjs';
 import { casesHash, targetsOf } from '../review-targets.mjs';
 import { buildModel } from '../resolve.mjs';
 import { startServer } from '../review-server.mjs';

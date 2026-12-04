@@ -21,6 +21,8 @@ const fwd = (p) => p.replace(/\\/g, '/');
 
 export default {
   name: 'solution-planner',
+  // what the command line calls the folder under review
+  folderLabel: 'solution folder',
   // this module, so a process the viewer starts (an answerer) can load it too
   url: import.meta.url,
   // the command line the viewer's reply and outcome commands are run with

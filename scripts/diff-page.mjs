@@ -9,7 +9,7 @@ import { SourceError, listSources, loadStates } from './diff-states.mjs';
 import { layoutMap, renderMap } from './diagrams.mjs';
 import { peekAttr } from './links.mjs';
 import { buildModel } from './resolve.mjs';
-import { readAnswers } from './review-files.mjs';
+import { readAnswers } from 'review-viewer/review-files.mjs';
 import { plain } from './util.mjs';
 
 export { SourceError, listSources };

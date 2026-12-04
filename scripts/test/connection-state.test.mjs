@@ -1,17 +1,18 @@
 // The review page's connection state machine: events in, state out, and the
 // banner text; plus a save that fails keeping its text.
+import { scriptUrl } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { startServer } from '../review-server.mjs';
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { FIXTURE } from './helpers.mjs';
 
 const ctx = { window: {} };
-vm.runInNewContext(readFileSync(new URL('../connection-state.js', import.meta.url), 'utf8'), ctx);
+vm.runInNewContext(readFileSync(scriptUrl('connection-state.js'), 'utf8'), ctx);
 const cs = ctx.window.connectionState;
 const run = (events, from = cs.initial) => events.reduce((s, [ev, now]) => cs.reduce(s, ev, now), from);
 
@@ -111,7 +112,7 @@ test('update notice: a plan or code change shows a notice and never decides to r
 });
 
 test('the served client has no automatic-reload path left', () => {
-  const client = readFileSync(new URL('../review-client.js', import.meta.url), 'utf8');
+  const client = readFileSync(scriptUrl('review-client.js'), 'utf8');
   for (const gone of ['review-auto-reload', 'autoReload', 'maybeReload', 'updateAction', 'setInterval(function () {\n        if (pendingUpdate']) assert.ok(!client.includes(gone), gone);
   // location.reload is called only from reload(), which only the notice's buttons and the error page call
   assert.equal((client.match(/location\.reload\(/g) || []).length, 1);
@@ -119,12 +120,14 @@ test('the served client has no automatic-reload path left', () => {
 });
 
 test('build: editing a client file or a server module changes it; the plan alone does not', async () => {
-  const { buildOf, modulesHash, readClient } = await import('../build-id.mjs');
+  const { buildOf, modulesHash, readClient } = await import('review-viewer/build-id.mjs');
   const { mkdtempSync, rmSync, readdirSync, copyFileSync, appendFileSync } = await import('node:fs');
   const src = (await import('node:url')).fileURLToPath(new URL('..', import.meta.url));
   const dir = mkdtempSync(path.join(os.tmpdir(), 'build-'));
   try {
-    for (const f of readdirSync(src).filter((n) => /.(mjs|js)$/.test(n))) copyFileSync(path.join(src, f), path.join(dir, f));
+    // the planner's scripts and the viewer's, side by side
+    const viewer = path.dirname((await import('node:url')).fileURLToPath(import.meta.resolve('review-viewer/review-server.mjs')));
+    for (const from of [src, viewer]) for (const f of readdirSync(from).filter((n) => /.(mjs|js)$/.test(n))) copyFileSync(path.join(from, f), path.join(dir, f));
     const start = modulesHash(dir);
     const first = buildOf(start, readClient(dir, { 'changes-client.js': path.join(dir, 'changes-client.js') }));
     assert.match(first, /^[A-Za-z0-9_-]{16}$/);
@@ -167,8 +170,15 @@ test('a client file edited while the server runs: the next page and the next sta
   const copy = mkdtempSync(path.join(here, '.build-tmp-'));
   const dir = mkdtempSync(path.join(os.tmpdir(), 'conn-c-'));
   try {
+    // and of the viewer's, in viewer/ under it, started with the copied adapter
+    const viewer = path.dirname((await import('node:url')).fileURLToPath(import.meta.resolve('review-viewer/review-server.mjs')));
+    mkdirSync(path.join(copy, 'viewer'));
     for (const f of readdirSync(here).filter((n) => /.(mjs|js)$/.test(n))) copyFileSync(path.join(here, f), path.join(copy, f));
-    const { startServer: start } = await import((await import('node:url')).pathToFileURL(path.join(copy, 'review-server.mjs')).href);
+    for (const f of readdirSync(viewer).filter((n) => /.(mjs|js)$/.test(n))) copyFileSync(path.join(viewer, f), path.join(copy, 'viewer', f));
+    const load = async (f) => import((await import('node:url')).pathToFileURL(path.join(copy, f)).href);
+    const adapter = (await load('review-adapter.mjs')).default;
+    const { startServer: viewerStart } = await load('viewer/review-server.mjs');
+    const start = (d, o) => viewerStart(d, { adapter, ...o });
     cpSync(FIXTURE, dir, { recursive: true });
     const s = await start(dir, { out: () => {}, log: () => {}, watchFiles: false });
     try {
@@ -184,7 +194,7 @@ test('a client file edited while the server runs: the next page and the next sta
       assert.notEqual(two.state, one.state, 'the edit changes the build');
       assert.equal(two.page, two.state, 'and the page served next carries that build');
       assert.ok(two.html.includes('edited while the server runs'), 'the page inlines the edited file');
-      appendFileSync(path.join(copy, 'item-actions.js'), '//and again');
+      appendFileSync(path.join(copy, 'viewer', 'item-actions.js'), '//and again');
       const three = await pair();
       assert.equal(three.page, three.state);
       assert.notEqual(three.state, two.state);

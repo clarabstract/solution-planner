@@ -1,5 +1,6 @@
 // The ask/comment actions go into the page the review server serves, after
 // the client script, and nowhere else: not the static export, not the error page.
+import { scriptUrl } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -49,7 +50,7 @@ test('the error page has no item actions', async () => {
 });
 
 // Found walking the page as a reviewer: each was a dead end before.
-const src = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+const src = (f) => readFileSync(scriptUrl(f), 'utf8');
 
 test('an overrule with no comment yet opens the note\'s comment box', () => {
   const rc = src('review-client.js');

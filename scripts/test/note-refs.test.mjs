@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { rich } from '../links.mjs';
-import { markdown as md } from '../markdown.mjs';
+import { markdown as md } from 'review-viewer/markdown.mjs';
 
 const markdown = (m, s) => md(s, (t) => rich(m, t));
 import { renderPage } from '../page.mjs';

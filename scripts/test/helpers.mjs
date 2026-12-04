@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSolution } from '../load.mjs';
@@ -37,3 +38,10 @@ export function allIds(html) {
 // the rest; see review-targets.mjs), for tests about the planner's own markup.
 export const MARKERS = /\sdata-(?:target|accepts|attention|target-head|case-state|cases|cases-fold|progress-after)(?:="[^"]*")?(?=[\s>])/g;
 export const withoutMarkers = (html) => html.replace(MARKERS, '');
+
+// A script by file name: the planner's own, else the review viewer's (the
+// review-viewer package), as a file URL.
+export function scriptUrl(name) {
+  const own = new URL(`../${name}`, import.meta.url);
+  return existsSync(own) ? own : new URL(import.meta.resolve(`review-viewer/${name}`));
+}

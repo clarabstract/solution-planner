@@ -1,11 +1,12 @@
 // The Markdown subset of replies and outcomes, the split of a reply's
 // parenthesised metadata lines, and the thread markup every place shares.
+import { scriptUrl } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { rich } from '../links.mjs';
-import { markdown, splitReplyMeta } from '../markdown.mjs';
+import { markdown, splitReplyMeta } from 'review-viewer/markdown.mjs';
 import { buildModel } from '../resolve.mjs';
 import { fixtureLoaded } from './helpers.mjs';
 
@@ -89,7 +90,7 @@ test('splitReplyMeta leaves any other reply alone', () => {
 
 // ---- the shared thread markup ----
 const ctx = { window: {} };
-vm.runInNewContext(readFileSync(new URL('../thread-view.js', import.meta.url), 'utf8'), ctx);
+vm.runInNewContext(readFileSync(scriptUrl('thread-view.js'), 'utf8'), ctx);
 const tv = ctx.window.threadView;
 const NOW = Date.parse('2026-11-27T12:00:00Z');
 

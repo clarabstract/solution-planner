@@ -13,9 +13,9 @@
 // taken as reviewed.
 import path from 'node:path';
 import { plannerReader, readRequirements } from './load.mjs';
-import { readerAtRef } from './diff-sources.mjs';
+import { readerAtRef } from 'review-viewer/diff-sources.mjs';
 import { PLAN_FILES } from './plan-files.mjs';
-import { readAnswers, writeAnswers } from './review-files.mjs';
+import { readAnswers, writeAnswers } from 'review-viewer/review-files.mjs';
 import { casesHash } from './review-targets.mjs';
 
 const unhashedTick = (e) => e && typeof e === 'object' && e.cases === 'reviewed'

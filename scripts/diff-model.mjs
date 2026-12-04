@@ -12,7 +12,7 @@
 // was accepted is "settled": nothing to weigh, so it gets no tag.
 
 import { blockContents, blockEntries, caseEntry, excerpt, shortRef, flowChanges, flowSteps, itemNoun, rowEntries, stepText, trimWords } from './diff-explain.mjs';
-import { seqDiff, similarity, wordDiff } from './diff-text.mjs';
+import { seqDiff, similarity, wordDiff } from 'review-viewer/diff-text.mjs';
 import { anchorHref, peekId } from './links.mjs';
 import { BLOCK_TYPES } from './resolve.mjs';
 import { isObject, plain, plural, text, toList } from './util.mjs';

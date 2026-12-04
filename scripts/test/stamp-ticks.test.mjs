@@ -13,7 +13,7 @@ mkdirSync(TMP, { recursive: true });
 process.env.GIT_CEILING_DIRECTORIES = TMP;
 const { stampLegacyTicks } = await import('../stamp-ticks.mjs');
 const { loadSolution } = await import('../load.mjs');
-const { casesState, readAnswers } = await import('../review-files.mjs');
+const { casesState, readAnswers } = await import('review-viewer/review-files.mjs');
 
 const made = [];
 after(() => {

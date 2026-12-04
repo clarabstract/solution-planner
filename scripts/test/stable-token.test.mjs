@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { startServer } from '../review-server.mjs';
-import { WatchError, readServerFile } from '../review-watch.mjs';
+import { WatchError, readServerFile } from 'review-viewer/review-watch.mjs';
 import { FIXTURE } from './helpers.mjs';
 
 const temps = [];

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { parse } from 'yaml';
 import { AstBuilder, GherkinClassicTokenMatcher, Parser } from '@cucumber/gherkin';
 import { IdGenerator } from '@cucumber/messages';
-import { folderReader } from './readers.mjs';
+import { folderReader } from 'review-viewer/readers.mjs';
 import { isObject } from './util.mjs';
 
 export class LoadError extends Error {}

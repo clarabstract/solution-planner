@@ -5,7 +5,7 @@
 // An entry is { t, words?, sub? }: one stated change, with a word diff of the
 // prose it's about, or the entries under it.
 
-import { seqDiff, similarity, wordDiff } from './diff-text.mjs';
+import { seqDiff, similarity, wordDiff } from 'review-viewer/diff-text.mjs';
 import { plain, plural, shortRef, toList } from './util.mjs';
 
 export { shortRef };

@@ -1,5 +1,6 @@
 // Proposed answers: a reply's proposal, checked like reviewer input, shown
 // as it would be stored, and recorded only by the reviewer's click.
+import { scriptUrl } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { parse } from 'yaml';
 import { buildModel } from '../resolve.mjs';
-import { actOnProposal, carryProposedBy, checkProposal, normalizeAnswer, proposalView, writeQuestions } from '../review-files.mjs';
+import { actOnProposal, carryProposedBy, checkProposal, normalizeAnswer, proposalView, writeQuestions } from 'review-viewer/review-files.mjs';
 import { startServer } from '../review-server.mjs';
 import { targetsOf } from '../review-targets.mjs';
 import { proposalFlags, takeProposal } from '../wake-claude-code.mjs';
@@ -375,7 +376,7 @@ test('wake: the prompt says to propose when the answer reaches a clear recommend
 // ---- On the page ----
 
 const ctx = { window: {} };
-vm.runInNewContext(readFileSync(new URL('../thread-view.js', import.meta.url), 'utf8'), ctx);
+vm.runInNewContext(readFileSync(scriptUrl('thread-view.js'), 'utf8'), ctx);
 const tv = ctx.window.threadView;
 const threadWith = (proposalView, extra = {}, readOnly = false) => tv.html({ readOnly, questions: [{ q: { id: 'q1', text: 'Q', replyHtml: '<p>R</p>', proposalView }, ...extra }] });
 

@@ -4,7 +4,7 @@
 // is missing or doesn't parse is compared against the new side's instead.
 
 import { LoadError, PRESENTATION_FILES, SPEC_FILES, fsReader, loadSolution, plannerReader, readPresentation, readRequirements, readSpec } from './load.mjs';
-import { SourceError, listSources as listFor, resolveSides } from './diff-sources.mjs';
+import { SourceError, listSources as listFor, resolveSides } from 'review-viewer/diff-sources.mjs';
 import { PLAN_FILES } from './plan-files.mjs';
 
 export { SourceError };

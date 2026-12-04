@@ -10,7 +10,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { startServer } from '../review-server.mjs';
-import { splitCommandLine } from '../review-wake.mjs';
+import { splitCommandLine } from 'review-viewer/review-wake.mjs';
 import { FIXTURE } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));

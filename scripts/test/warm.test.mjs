@@ -9,8 +9,8 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { startServer } from '../review-server.mjs';
-import { killTree } from '../review-wake.mjs';
-import { alive, answerWarm } from '../warm-claude-code.mjs';
+import { killTree } from 'review-viewer/review-wake.mjs';
+import { alive, answerWarm } from 'review-viewer/warm-claude-code.mjs';
 import { FIXTURE } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));

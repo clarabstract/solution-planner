@@ -4,7 +4,7 @@
 // review-address.mjs for the shape and how an entry finds one.
 
 import { anchorHref } from './links.mjs';
-import { contentHash } from './review-files.mjs';
+import { contentHash } from 'review-viewer/review-files.mjs';
 import { resolveRef } from './resolve.mjs';
 import { esc, plain } from './util.mjs';
 

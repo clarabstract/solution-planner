@@ -7,7 +7,7 @@
 //   hang     never exits on its own
 import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
-import { splitCommandLine } from '../review-wake.mjs';
+import { splitCommandLine } from 'review-viewer/review-wake.mjs';
 
 const [mode, delay, log] = process.argv.slice(2);
 if (!log) process.exit(0); // node --test runs every file in test/; this one does nothing then

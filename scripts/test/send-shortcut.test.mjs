@@ -1,12 +1,13 @@
 // Saving from the keyboard in the served page's text boxes. The client scripts
 // need a page to run, so the two pure functions are lifted out of
 // review-client.js and run, and the wiring is checked in the source.
+import { scriptUrl } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 
-const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const read = (name) => readFileSync(scriptUrl(name), 'utf8').replace(/\r\n/g, '\n');
 const client = read('review-client.js');
 const actions = read('item-actions.js');
 

@@ -1,6 +1,7 @@
 // Cases are reviewed up front only for high requirements: what the page shows,
 // and what the served page's scripts add. The scripts need a page to run, so
 // their rules are checked in the source.
+import { scriptUrl } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -10,7 +11,7 @@ const renderPage = (...a) => withoutMarkers(renderMarked(...a));
 import { buildModel } from '../resolve.mjs';
 import { fixtureLoaded } from './helpers.mjs';
 
-const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const read = (name) => readFileSync(scriptUrl(name), 'utf8').replace(/\r\n/g, '\n');
 const html = renderPage(buildModel(fixtureLoaded()));
 const entries = [...html.matchAll(/<article class="req lvl-([a-z]+)" id="requirement-[^"]+">[\s\S]*?<\/article>/g)];
 

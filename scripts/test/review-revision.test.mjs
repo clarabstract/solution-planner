@@ -8,8 +8,8 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { parse } from 'yaml';
 import { markRevised, markRevising, outcome, reply, startServer } from '../review-server.mjs';
-import { MARK, SNAPSHOT, endRevision, revisionNote, revisionStatus, startRevision } from '../review-revision.mjs';
-import { turnMessage } from '../warm-claude-code.mjs';
+import { MARK, SNAPSHOT, endRevision, revisionNote, revisionStatus, startRevision } from 'review-viewer/review-revision.mjs';
+import { turnMessage } from 'review-viewer/warm-claude-code.mjs';
 import adapter from '../review-adapter.mjs';
 import { FIXTURE } from './helpers.mjs';
 

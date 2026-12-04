@@ -1,6 +1,6 @@
 # Review viewer: design (draft for discussion)
 
-Status: draft, not agreed. Nothing has moved yet. Updated 2026-12-04 for the agreed attention-rater design (factors, popup, corrections; no worth-it/waste taps). Written against solution-planner as it is on Clara's PC on 2026-12-04 (including the 3 unpushed commits) and spec-service draft PR #1 (spec-component).
+Status: steps 1 and 2 done (2026-12-03): the seam is in place and the shared half is the public [review-viewer](https://github.com/clarabstract/review-viewer) package at v0.1.0, which the planner depends on. Where the build differs from this design, see [As built](#5-as-built-steps-1-and-2). Earlier status: draft, not agreed. Updated 2026-12-04 for the agreed attention-rater design (factors, popup, corrections; no worth-it/waste taps). Written against solution-planner as it is on Clara's PC on 2026-12-04 (including the 3 unpushed commits) and spec-service draft PR #1 (spec-component).
 
 ## The short version
 
@@ -195,3 +195,18 @@ Each step ends with the full planner suite passing (`npm test` in `scripts/`) an
 8. **One server per folder, or one for many.** Today each folder gets its own server and token. Reviewing a solution and its five packages means six tabs. Fine for v0, but the orchestrator may want one server serving several folders later. Not designed here.
 9. **Who owns the re-rate rule.** A corrected factor re-rates the item on the page at once, so the rule has to run in the server or the browser. Proposal: attention-rater ships the rule as a small pure function module, and the adapter passes it to the viewer (`adapter.attention.rate(factors)`). The viewer never hard-codes the rule, so changing it is one place.
 10. **Who writes the `told` entry.** The rater design says the skill "writes a told entry" after searching its transcript. Here the answerer stays read-only and *proposes* the quote; the reviewer's click makes the adapter write it. That's one extra click, but a woken agent never writes to the plan. Does that conflict with what was agreed?
+
+## 5. As built (steps 1 and 2)
+
+Small choices made while building, where the result differs from the text above:
+
+- **`files` is an object, not `files(dir)`:** `{ watch, state(rel), snapshot(reader), drafts(reader) }`. `watch` is globs; the server watches their base folders. Readers (`readers.mjs`) stand for "the files" everywhere, so a git commit or a revision copy reads like the disk.
+- **More markers than the three named in question 4.** Besides `data-target`, `data-accepts` and `data-attention`: `data-target-head` (where the actions go), `data-cases`, `data-case-state` and `data-cases-fold` (requirements' cases), `data-progress-after` (the progress line), and `data-preview` and `data-copy` (popups and copies that get no controls). The package README lists them. Page tests match the planner's own markup with the markers stripped; `dom-markers.test.mjs` checks the markers.
+- **`page-script.js` and `changes-client.js` stay in the planner.** They belong to the planner's renderer and its "what changed" view, not to the viewer; the adapter hands them over (`codeFiles`, `clientFiles`) so they still count toward the build id.
+- **`style.mjs` isn't split yet.** Nothing outside the planner renders a page until step 4, so the split waits for the ReviewDoc renderer, which will show what the shell needs.
+- **`diagrams.mjs` moved, less `layoutMap`;** `diff-text.mjs` and `map-layout.mjs` moved whole. `util.mjs` moved without the prose helpers (`plain`, `noteRefKey`, `PROSE_TOKENS`) and `shortRef`, which stay in the planner's `util.mjs`, which re-exports the rest.
+- **All tests stay in the planner for now,** importing from the package. Even the "pure viewer" ones start the server on the planner fixture, so they move in step 3, against a stub adapter.
+- **Two planner shims:** `scripts/review-server.mjs` (the package's `runCli` with the planner adapter, plus `stamp-ticks`) and `scripts/wake-claude-code.mjs` (the package's wake, with the planner adapter when the server names none). The server names its adapter to every wake in `REVIEW_ADAPTER`.
+- **The review folder stays `review`;** no `reviewDir` setting yet.
+- **Planner wording is still in the package** where the page shows it: "Ask the planner", "The plan has changed.", the revision banner, the answers file header, and the reference-shortening in two client scripts. Moving it into the adapter is part of step 4.
+- **Server reference:** the server half of `review-answers-format.md` is now the package's `docs/server.md`; the planner's file keeps the commands and what the planner needs, and links to it.
