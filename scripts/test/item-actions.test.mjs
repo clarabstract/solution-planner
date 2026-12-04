@@ -62,10 +62,10 @@ test('a question on something gone from the plan opens by the widget, to read on
   const ia = src('item-actions.js');
   assert.match(ia, /if \(!acts && opener && !names\[target\] && \(byTarget\[target\] \|\| \[\]\)\.length\) \{/);
   assert.match(ia, /q\('\.ia-p-acts'\)\.hidden = true;/);
-  assert.match(ia, /'no longer in the plan: ' \+ key/);
+  assert.match(ia, /'no longer in the ' \+ words\.work \+ ': ' \+ key/);
   const pw = src('progress-widget.js');
   assert.match(pw, /window\.itemActions\.open\(target, null, pill\)/);
-  assert.match(pw, /'something no longer in the plan'/);
+  assert.match(pw, /'something no longer in the ' \+ words\.work/);
 });
 
 test('an outcome shown under a note counts as seen once on screen, not only when its panel opens', () => {
