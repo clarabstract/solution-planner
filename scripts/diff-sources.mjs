@@ -126,6 +126,15 @@ async function commitReader(repo, sha) {
   };
 }
 
+// A reader over the solution folder's files as they were at `ref`, with the
+// commit's SHA; for tools that look at one past state, not a comparison.
+export async function readerAtRef(dir, ref) {
+  const repo = await findRepo(dir);
+  if (!repo) throw new SourceError(`${dir} isn't inside a git repository (or git isn't installed)`);
+  const sha = await commitFor(repo, ref);
+  return { sha, reader: await commitReader(repo, sha) };
+}
+
 // Changed or untracked files under the folder that matter to the page.
 async function workingChanges(repo) {
   const { stdout } = await git(repo.top, [

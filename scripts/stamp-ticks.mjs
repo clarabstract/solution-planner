@@ -1,0 +1,48 @@
+// Gives a "cases reviewed" tick saved before the page recorded what was
+// reviewed (no `reviewed-hash`) the hash of the requirement as it was when
+// the tick was made, so the page can tell whether it has changed since.
+//
+// Nothing on file says when such a tick was made, so the planner names it:
+// `refs` are commits, oldest first, that the ticks were made on. Each
+// unhashed tick takes the hash of its requirement at the first ref where the
+// requirement exists. A tick whose requirement exists at none of them stays
+// unhashed, and the page keeps asking for it to be read again.
+//
+// The result is only as good as the refs: name the commit the reviewer was
+// looking at, never a later one, or a change made after the tick would be
+// taken as reviewed.
+import path from 'node:path';
+import { readRequirements } from './load.mjs';
+import { readerAtRef } from './diff-sources.mjs';
+import { casesHash, readAnswers, writeAnswers } from './review-files.mjs';
+
+const unhashedTick = (e) => e && typeof e === 'object' && e.cases === 'reviewed'
+  && typeof e.on === 'string' && typeof e['reviewed-hash'] !== 'string';
+
+export async function stampLegacyTicks(dir, refs, { write = true } = {}) {
+  if (!refs.length) throw new Error('Name at least one commit the ticks were made on');
+  const models = [];
+  for (const ref of refs) {
+    const { sha, reader } = await readerAtRef(dir, ref);
+    const requirements = [...readRequirements(reader, [], { drafts: false }).values()];
+    models.push({ ref, sha, m: { requirements } });
+  }
+  const reviewDir = path.join(dir, 'review');
+  const entries = readAnswers(reviewDir);
+  const stamped = [];
+  const left = [];
+  const out = entries.map((e) => {
+    if (!unhashedTick(e)) return e;
+    for (const { ref, m } of models) {
+      const h = casesHash(m, e.on);
+      if (h) {
+        stamped.push({ on: e.on, ref });
+        return { ...e, 'reviewed-hash': h };
+      }
+    }
+    left.push(e.on);
+    return e;
+  });
+  if (write && stamped.length) writeAnswers(reviewDir, out);
+  return { stamped, left, entries: out };
+}

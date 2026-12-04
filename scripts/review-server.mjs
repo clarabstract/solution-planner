@@ -43,6 +43,7 @@ import {
 import { buildOf, modulesHash, readClient } from './build-id.mjs';
 import { DEFAULT_MINUTES, MARK, RevisionError, currentReader, endRevision, heldReader, revisionStatus, startRevision } from './review-revision.mjs';
 import { esc } from './util.mjs';
+import { stampLegacyTicks } from './stamp-ticks.mjs';
 
 export const MAX_BODY = 64 * 1024;
 const DEBOUNCE_MS = 150;
@@ -783,10 +784,10 @@ function parseArgs(argv) {
     if (a === '--allow-host') {
       if (i + 1 >= args.length) throw new Error(`${a} needs a value`);
       flags['allow-host'].push(args[++i]);
-    } else if (['--port', '--text', '--file', '--note', '--on', '--at', '--wake-command', '--wake-timeout', '--session-id', '--session-title', '--token', '--minutes', ...Object.keys(PROPOSE_FLAGS).map((f) => `--${f}`)].includes(a)) {
+    } else if (['--port', '--text', '--file', '--note', '--on', '--at', '--wake-command', '--wake-timeout', '--session-id', '--session-title', '--token', '--minutes', '--as-of', ...Object.keys(PROPOSE_FLAGS).map((f) => `--${f}`)].includes(a)) {
       if (i + 1 >= args.length) throw new Error(`${a} needs a value`);
       flags[a.slice(2)] = args[++i];
-    } else if (a === '--new-token' || a === '--drop-invalid-proposal') flags[a.slice(2)] = true;
+    } else if (a === '--new-token' || a === '--drop-invalid-proposal' || a === '--dry-run') flags[a.slice(2)] = true;
     else if (a.startsWith('--')) throw new Error(`Unknown option ${a}`);
     else rest.push(a);
   }
@@ -877,6 +878,24 @@ async function main(argv) {
       return cmd === 'revising' ? markRevising(dir, flags.minutes) : markRevised(dir);
     } catch (e) {
       console.error(e instanceof RevisionError ? e.message : `Failed: ${e.message}`);
+      return 1;
+    }
+  }
+  if (rest[0] === 'stamp-ticks') {
+    const [, dir] = rest;
+    if (!dir || rest.length > 2 || typeof flags['as-of'] !== 'string') {
+      console.error(usage());
+      return 2;
+    }
+    try {
+      const refs = flags['as-of'].split(',').map((r) => r.trim()).filter(Boolean);
+      const { stamped, left } = await stampLegacyTicks(dir, refs, { write: flags['dry-run'] !== true });
+      for (const { on, ref } of stamped) console.error(`${flags['dry-run'] ? 'Would stamp' : 'Stamped'} ${on} as reviewed at ${ref}.`);
+      for (const on of left) console.error(`Left ${on} unstamped: it exists at none of those commits.`);
+      if (!stamped.length && !left.length) console.error('No tick without a record of what was reviewed.');
+      return 0;
+    } catch (e) {
+      console.error(e instanceof FileError || e instanceof SourceError ? e.message : `Failed: ${e.message}`);
       return 1;
     }
   }
