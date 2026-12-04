@@ -16,7 +16,8 @@ A new folder, wherever you choose, with:
 
 - `spec/solution-spec.yaml`: the solution's name, the components, what each one owns, how they connect, constraints and no-gos
 - `spec/requirements/`: one Gherkin file per requirement, with draft test cases. You review those of the requirements rated `high`
-- `AGENTS.md`, `.ignore` and two scripts: these keep the test cases out of later work. They make overfitting less likely, but they won't stop an agent that tries to get around them. `AGENTS.md` also tells agents the folder belongs to this skill and how to report a problem with the plan
+- `AGENTS.md`, `.ignore` and the statement scripts: these keep the test cases out of later work. They make overfitting less likely, but they won't stop an agent that tries to get around them. `AGENTS.md` also tells agents the folder belongs to this skill and how to report a problem with the plan
+- The slice scripts: they copy one component's part of the plan into its own package, statements and all but never the cases
 - `.gitignore`: keeps `findings/`, where later work reports those problems, out of version control
 
 ## Install

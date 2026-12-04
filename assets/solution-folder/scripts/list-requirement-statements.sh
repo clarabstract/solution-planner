@@ -1,32 +1,141 @@
 #!/bin/sh
 # Prints every requirement statement in this solution, without its test cases.
 #
-# Run it with no arguments, on macOS or Linux. It looks in spec/requirements
-# under the folder above this script, and reads each .feature file only from
-# its Feature line to the first keyword after it, so cases can't reach the
-# output. Problems are reported by key, never by quoting the file. Drafts
-# (.draft.feature) aren't approved yet and are skipped.
+# Usage: sh scripts/list-requirement-statements.sh [--yaml] [--component <key>]
+#
+# Runs on macOS or Linux and needs nothing installed. It looks in
+# spec/requirements under the folder above this script, and reads each
+# .feature file only from its Feature line to the first keyword after it, so
+# cases can't reach the output. Problems are reported by key, never by quoting
+# the file. Drafts (.draft.feature, solution-spec.draft.yaml) aren't approved
+# yet and are skipped.
+#
+# --yaml prints YAML keyed by group, then name, with each statement as a
+#   folded string, instead of one `group.name: statement` line each.
+# --component <key> prints only the requirements that component lists in
+#   spec/solution-spec.yaml, such as --component billing-service.
 
 solution=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) || exit 1
 requirements="$solution/spec/requirements"
+spec="$solution/spec/solution-spec.yaml"
+
+yaml=
+component=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --yaml) yaml=1 ;;
+    --component)
+      [ $# -gt 1 ] || { echo "--component needs a component key" >&2; exit 2; }
+      component=$2
+      shift
+      ;;
+    *)
+      echo "Usage: sh scripts/list-requirement-statements.sh [--yaml] [--component <key>]" >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
 
 if [ ! -d "$requirements" ]; then
   echo "No requirements folder at $requirements" >&2
   exit 1
 fi
 
-status=0
-for file in "$requirements"/*/*.feature; do
-  [ -f "$file" ] || continue
+# The top-level `solution:` value of the approved spec, or nothing.
+solution_name() {
+  [ -f "$spec" ] || return 0
+  awk '
+    NR == 1 { sub(/^\357\273\277/, "") }
+    { sub(/\r$/, "") }
+    /^solution:/ {
+      value = $0
+      sub(/^solution:[ \t]*/, "", value)
+      sub(/[ \t]+#.*$/, "", value)
+      gsub(/^["\047]|["\047]$/, "", value)
+      print value
+      exit
+    }
+  ' "$spec"
+}
 
-  name=${file##*/}
-  case $name in *.draft.feature) continue ;; esac
-  group=${file%/*}
-  key="${group##*/}.${name%.feature}"
+# The requirement keys (group.name) a component lists, one per line. Reads
+# the spec by indentation, so it needs block style down to the component.
+component_keys() {
+  awk -v target="$1" '
+    function indent(s) { match(s, /^ */); return RLENGTH }
+    NR == 1 { sub(/^\357\273\277/, "") }
+    {
+      sub(/\r$/, "")
+      line = $0
+    }
+    line ~ /^[ \t]*$/ || line ~ /^[ \t]*#/ { next }
+    indent(line) == 0 {
+      section = line
+      sub(/:.*/, "", section)
+      entry_indent = -1
+      inside = 0
+      next
+    }
+    section != "components" { next }
+    entry_indent < 0 { entry_indent = indent(line) }
+    indent(line) == entry_indent {
+      key = line
+      sub(/^ */, "", key)
+      sub(/:.*/, "", key)
+      gsub(/^["\047]|["\047]$/, "", key)
+      inside = (key == target)
+      if (inside) found = 1
+      field_indent = -1
+      in_requirements = 0
+      next
+    }
+    !inside { next }
+    field_indent < 0 { field_indent = indent(line) }
+    # A block list may sit at the same indent as its field.
+    indent(line) == field_indent && line !~ /^ *- / {
+      in_requirements = (line ~ /^ *requirements:/)
+    }
+    in_requirements {
+      rest = line
+      while (match(rest, /requirements\.[a-z0-9-]+\.[a-z0-9-]+/)) {
+        print substr(rest, RSTART + 13, RLENGTH - 13)
+        rest = substr(rest, RSTART + RLENGTH)
+      }
+    }
+    END { if (!found) exit 3 }
+  ' "$spec"
+}
 
-  # A step before any keyword could be a misplaced case, and with no keyword
-  # there's no telling where the statement ends. Both print nothing.
-  statement=$(awk '
+if [ -n "$component" ]; then
+  if [ ! -f "$spec" ]; then
+    echo "No solution spec at $spec" >&2
+    exit 1
+  fi
+  keys=$(component_keys "$component")
+  case $? in
+    0) ;;
+    3) echo "No component $component in spec/solution-spec.yaml" >&2; exit 1 ;;
+    *) exit 1 ;;
+  esac
+  keys=$(printf '%s\n' "$keys" | awk 'NF && !seen[$0]++' | LC_ALL=C sort)
+else
+  keys=$(
+    for file in "$requirements"/*/*.feature; do
+      [ -f "$file" ] || continue
+      name=${file##*/}
+      case $name in *.draft.feature) continue ;; esac
+      group=${file%/*}
+      printf '%s.%s\n' "${group##*/}" "${name%.feature}"
+    done | LC_ALL=C sort
+  )
+fi
+
+# Prints a file's statement, or nothing if it isn't shaped as one: a step
+# before any keyword could be a misplaced case, and with no keyword there's
+# no telling where the statement ends.
+statement_of() {
+  awk '
     NR == 1 { sub(/^\357\273\277/, "") }
     {
       line = $0
@@ -54,14 +163,59 @@ for file in "$requirements"/*/*.feature; do
         print text
       }
     }
-  ' "$file")
+  ' "$1"
+}
 
-  if [ -n "$statement" ]; then
-    printf '%s: %s\n' "$key" "$statement"
-  else
+if [ -n "$yaml" ]; then
+  name=$(solution_name)
+  printf '# Requirement statements of the %s solution, as its\n' "${name:-this}"
+  printf '# statement script prints them. Statements only, never cases.\n'
+  [ -n "$keys" ] || echo '{}'
+fi
+
+status=0
+last_group=
+for key in $keys; do
+  group=${key%%.*}
+  name=${key#*.}
+  file="$requirements/$group/$name.feature"
+  if [ ! -f "$file" ]; then
+    echo "$key: listed on $component but has no approved requirement file" >&2
+    status=1
+    continue
+  fi
+
+  statement=$(statement_of "$file")
+  if [ -z "$statement" ]; then
     echo "$key: needs a Feature line, a statement, then a case" >&2
     status=1
+    continue
   fi
+
+  if [ -z "$yaml" ]; then
+    printf '%s: %s\n' "$key" "$statement"
+    continue
+  fi
+
+  if [ "$group" != "$last_group" ]; then
+    printf '%s:\n' "$group"
+    last_group=$group
+  fi
+  printf '  %s: >\n' "$name"
+  # Folded, so the statement reads as one paragraph, in lines of up to 68.
+  printf '%s\n' "$statement" | awk '
+    {
+      line = "   "
+      for (i = 1; i <= NF; i++) {
+        if (length(line) > 3 && length(line) + 1 + length($i) > 68) {
+          print line
+          line = "   "
+        }
+        line = line " " $i
+      }
+      print line
+    }
+  '
 done
 
 exit "$status"

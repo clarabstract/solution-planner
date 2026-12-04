@@ -27,7 +27,7 @@ Web search is required, because finding existing tools is part of the job. If yo
 - [references/presentation-format.md](references/presentation-format.md): the format of `review/presentation.yaml`, which tells the review page how to walk the person through the plan. Read it before step 9.
 - [scripts/review-server.mjs](scripts/review-server.mjs) and [references/review-answers-format.md](references/review-answers-format.md): serves the review page, built from the spec, the requirement files and the presentation. The person decides on notes there, marks the cases of `high` requirements reviewed, comments and asks you questions. How to start and watch it, and the two working files it writes, are in the format reference. It needs Node, and `npm install` run once in `scripts/`.
 - [scripts/render-review.mjs](scripts/render-review.mjs): writes the same page as one read-only file, for when you can't keep a server running or the person wants a copy to send.
-- [assets/solution-folder/](assets/solution-folder/): files to copy into the solution folder in step 10. They keep test cases out of later work and tell other agents the folder belongs to this skill.
+- [assets/solution-folder/](assets/solution-folder/): files to copy into the solution folder in step 10. They keep test cases out of later work and tell other agents the folder belongs to this skill. Their slice scripts hand a component in its own package its part of the plan (see [Slices](references/solution-spec-format.md#slices)); later stages run them, not you.
 
 ## Flow
 

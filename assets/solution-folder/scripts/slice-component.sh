@@ -1,0 +1,226 @@
+#!/bin/sh
+# Writes one component's slice of this solution into the component's package.
+#
+# Usage: sh scripts/slice-component.sh <component key> <package folder>
+#
+# Runs on macOS or Linux and needs nothing installed. The slice goes in
+# <package folder>/spec/plan/<solution>/, replacing any slice already there:
+#
+#   spec/solution-spec.yaml  this solution's spec, cut down to the component's
+#                            entry and its connections, keeping the problem,
+#                            budget, stakes, constraints and no-gos
+#   spec/requirements.yaml   the statements of the component's requirements,
+#                            from list-requirement-statements.sh --yaml
+#   spec/model-providers/    any model provider specs, copied
+#   README.md                what the slice is
+#
+# It then points the solution's line in <package folder>/spec-locations.yaml
+# at the slice, adding the file or the line if needed. Only approved files are
+# read, never drafts, and no test case is read or written.
+#
+# The cut reads the spec by indentation, so components and connections must
+# be written in block style, as the planner writes them.
+
+usage() {
+  echo "Usage: sh scripts/slice-component.sh <component key> <package folder>" >&2
+  exit 2
+}
+
+[ $# -eq 2 ] || usage
+component=$1
+package=$2
+
+scripts=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
+solution_dir=$(CDPATH= cd -- "$scripts/.." && pwd) || exit 1
+spec="$solution_dir/spec/solution-spec.yaml"
+
+kebab='^[a-z][a-z0-9]*(-[a-z0-9]+)*$'
+if ! printf '%s\n' "$component" | grep -Eq "$kebab"; then
+  echo "The component key must be kebab-case, such as billing-service" >&2
+  exit 2
+fi
+if [ ! -d "$package" ]; then
+  echo "No package folder at $package" >&2
+  exit 1
+fi
+package=$(CDPATH= cd -- "$package" && pwd) || exit 1
+case $package/ in
+  "$solution_dir"/*)
+    echo "The package folder is inside the solution folder; a slice goes in the component's own package" >&2
+    exit 1
+    ;;
+esac
+if [ ! -f "$spec" ]; then
+  echo "No solution spec at $spec" >&2
+  exit 1
+fi
+
+name=$(awk '
+  NR == 1 { sub(/^\357\273\277/, "") }
+  { sub(/\r$/, "") }
+  /^solution:/ {
+    value = $0
+    sub(/^solution:[ \t]*/, "", value)
+    sub(/[ \t]+#.*$/, "", value)
+    gsub(/^["\047]|["\047]$/, "", value)
+    print value
+    exit
+  }
+' "$spec")
+if ! printf '%s\n' "$name" | grep -Eq "$kebab"; then
+  echo "spec/solution-spec.yaml needs a kebab-case solution: field" >&2
+  exit 1
+fi
+
+plan="$package/spec/plan"
+slice="$plan/$name"
+work="$plan/.$name.writing"
+
+mkdir -p "$plan" || exit 1
+rm -rf "$work"
+mkdir -p "$work/spec" || exit 1
+fail() {
+  rm -rf "$work"
+  exit 1
+}
+
+# The cut. Each line belongs to a top-level section and, inside components
+# and connections, to an entry. Blank lines and comments no deeper than an
+# entry belong to whatever follows them. Kept: every section but those two,
+# the component's entry, and each connection from or to it.
+awk -v target="$component" '
+  function indent(s) { match(s, /^ */); return RLENGTH }
+  function bad(message) {
+    print "spec/solution-spec.yaml line " NR ": " message >"/dev/stderr"
+    failed = 1
+    exit 1
+  }
+  function strip(value) {
+    sub(/^[ \t]+/, "", value)
+    sub(/[ \t]+#.*$/, "", value)
+    sub(/[ \t]+$/, "", value)
+    gsub(/^["\047]|["\047]$/, "", value)
+    return value
+  }
+  NR == 1 { sub(/^\357\273\277/, "") }
+  {
+    sub(/\r$/, "")
+    line[NR] = $0
+    blank = ($0 ~ /^[ \t]*$/)
+    comment = ($0 ~ /^[ \t]*#/)
+  }
+  blank || (comment && (section == "" || indent($0) <= (sliced ? entry_indent : 0) || (sliced && entry_indent < 0))) {
+    pending[++npending] = NR
+    next
+  }
+  comment {
+    for (i = 1; i <= npending; i++) owned[pending[i]] = owner
+    npending = 0
+    owned[NR] = owner
+    next
+  }
+  indent($0) == 0 {
+    if ($0 !~ /^[^ #][^:]*:([ \t]|$)/) bad("expected a top-level key")
+    section = $0
+    sub(/:.*/, "", section)
+    entry = ""
+    entry_indent = -1
+    sliced = (section == "components" || section == "connections")
+    if (sliced) {
+      value = $0
+      sub(/^[^:]*:/, "", value)
+      if (strip(value) != "") bad(section " must be written in block style")
+    }
+    owner = section ":"
+  }
+  indent($0) > 0 && sliced {
+    if (entry_indent < 0) entry_indent = indent($0)
+    if (indent($0) < entry_indent) bad("indented less than the entries before it")
+    if (indent($0) == entry_indent) {
+      if ($0 ~ /^ *- /) bad(section " must be a mapping of named entries")
+      entry = $0
+      sub(/^ */, "", entry)
+      sub(/:.*/, "", entry)
+      entry = strip(entry)
+      owner = section ":" entry
+      if (seen[owner]++) bad("duplicate " section " entry " entry)
+      if (section == "components" && entry == target) found = 1
+    } else if (section == "connections" && $0 ~ /^ *(from|to):/) {
+      value = $0
+      sub(/^ *(from|to):/, "", value)
+      if (strip(value) == "components." target) keep[owner] = 1
+    }
+  }
+  {
+    for (i = 1; i <= npending; i++) owned[pending[i]] = owner
+    npending = 0
+    owned[NR] = owner
+  }
+  END {
+    if (failed) exit 1
+    if (!found) {
+      print "No component " target " in spec/solution-spec.yaml" >"/dev/stderr"
+      exit 3
+    }
+    keep["components:"] = 1
+    keep["components:" target] = 1
+    for (o in keep) if (o ~ /^connections:./) connected = 1
+    if (connected) keep["connections:"] = 1
+    for (i = 1; i <= NR; i++) {
+      o = owned[i]
+      if (o == "") continue
+      s = o
+      sub(/:.*/, "", s)
+      if ((s != "components" && s != "connections") || (o in keep)) print line[i]
+    }
+  }
+' "$spec" >"$work/spec/solution-spec.yaml" || fail
+
+sh "$scripts/list-requirement-statements.sh" --yaml --component "$component" \
+  >"$work/spec/requirements.yaml" || fail
+
+providers="$solution_dir/spec/model-providers"
+if [ -d "$providers" ]; then
+  for file in "$providers"/*.yaml; do
+    [ -f "$file" ] || continue
+    case ${file##*/} in *.draft.yaml) continue ;; esac
+    mkdir -p "$work/spec/model-providers" || fail
+    cp "$file" "$work/spec/model-providers/" || fail
+  done
+fi
+
+cat >"$work/README.md" <<EOF || fail
+A slice of the $name solution: this component's entry, its
+connections, the solution's stakes, budget, constraints and no-gos,
+and the statements of the requirements on this component. Copied, not
+edited. A problem with it goes in the package's findings/.
+
+The solution's scripts/slice-component script wrote it for
+$component, and writes it again when the plan changes.
+EOF
+
+rm -rf "$slice" || fail
+mv "$work" "$slice" || fail
+
+# Points the solution's line in spec-locations.yaml at the slice.
+locations="$package/spec-locations.yaml"
+entry="$name: spec/plan/$name"
+if [ -f "$locations" ]; then
+  awk -v name="$name" -v entry="$entry" '
+    { sub(/\r$/, "") }
+    index($0, name ":") == 1 && !done { print entry; done = 1; next }
+    { print }
+    END { if (!done) print entry }
+  ' "$locations" >"$locations.writing" && mv "$locations.writing" "$locations" || exit 1
+else
+  printf '%s\n' "$entry" >"$locations" || exit 1
+fi
+
+for draft in "$solution_dir"/spec/solution-spec.draft.yaml "$solution_dir"/spec/requirements/*/*.draft.feature; do
+  if [ -f "$draft" ]; then
+    echo "Note: the solution has drafts awaiting approval; the slice holds only what's approved" >&2
+    break
+  fi
+done
+
+echo "Wrote $slice"
