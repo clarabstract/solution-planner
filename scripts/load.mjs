@@ -176,6 +176,17 @@ export function readPresentation(reader, { preferDraft = true } = {}) {
   return { presentation: readYaml(reader, rel, 'the presentation'), presentationDraft };
 }
 
+// The attention ratings (review/attention.json), or null when there are none
+// or the file can't be read (which is added to `problems`).
+export function readItemRatings(dir, reader, problems) {
+  try {
+    return readRatings(dir, reader);
+  } catch (e) {
+    problems.push(e.message);
+    return null;
+  }
+}
+
 // `reader` defaults to the disk; the review server passes the copy it holds
 // while a revision is in progress (review-revision.mjs).
 export function loadSolution(dir, reader = fsReader(dir)) {
@@ -183,11 +194,6 @@ export function loadSolution(dir, reader = fsReader(dir)) {
   const { presentation, presentationDraft } = readPresentation(reader);
   const loadProblems = [];
   const requirements = readRequirements(reader, loadProblems);
-  let ratings = null;
-  try {
-    ratings = readRatings(dir, reader);
-  } catch (e) {
-    loadProblems.push(e.message);
-  }
+  const ratings = readItemRatings(dir, reader, loadProblems);
   return { dir, specFile, isDraft, spec, presentation, presentationDraft, requirements, ratings, loadProblems };
 }

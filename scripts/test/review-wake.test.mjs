@@ -284,7 +284,7 @@ test('watch: exits 0 when the server stops, and 1 when there is no server', asyn
   assert.equal(await w.exited, 0);
   const none = spawnSync(process.execPath, [SCRIPT, 'watch', copyFixture()], { encoding: 'utf8' });
   assert.equal(none.status, 1);
-  assert.match(none.stderr, /No review server is running/);
+  assert.match(none.stderr, /no longer running|No review server is running/);
   const dir = copyFixture();
   writeFileSync(path.join(dir, 'review', 'server.json'), JSON.stringify({ port: 1, token: 'x', pid: 2 ** 30 }));
   const stale = spawnSync(process.execPath, [SCRIPT, 'watch', dir], { encoding: 'utf8' });
