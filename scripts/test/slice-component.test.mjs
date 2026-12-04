@@ -1,0 +1,264 @@
+// The solution folder's statement and slice scripts, run as an agent
+// would run them: copied into a solution folder, with no Node involved.
+// Each test runs once per shell found here: sh, and PowerShell (pwsh or
+// powershell). A shell that isn't installed is skipped.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const FIXTURE = path.join(here, 'fixture-slice');
+const ASSETS = path.join(here, '..', '..', 'assets', 'solution-folder', 'scripts');
+const CASE_TEXT = /case-(text|step|outcome)/;
+
+const works = (command, args) => {
+  const r = spawnSync(command, args, { encoding: 'utf8' });
+  return !r.error && r.status === 0;
+};
+
+const powershell = ['pwsh', 'powershell'].find((command) =>
+  works(command, ['-NoProfile', '-Command', 'exit 0']),
+);
+
+const shells = [
+  {
+    name: 'sh',
+    available: works('sh', ['-c', 'exit 0']),
+    run: (script, args, cwd) => spawnSync('sh', [`scripts/${script}.sh`, ...args], { cwd, encoding: 'utf8' }),
+    flags: { yaml: '--yaml', component: '--component' },
+  },
+  {
+    name: 'PowerShell',
+    available: Boolean(powershell),
+    run: (script, args, cwd) =>
+      spawnSync(
+        powershell,
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join('scripts', `${script}.ps1`), ...args],
+        { cwd, encoding: 'utf8' },
+      ),
+    flags: { yaml: '-Yaml', component: '-Component' },
+  },
+];
+
+// A fresh solution folder holding the fixture and the scripts, and an
+// empty package folder beside it.
+function setUp() {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'slice-'));
+  const solution = path.join(root, 'room-booking');
+  cpSync(path.join(FIXTURE, 'room-booking'), solution, { recursive: true });
+  cpSync(ASSETS, path.join(solution, 'scripts'), { recursive: true });
+  const pkg = path.join(root, 'room-booking-service');
+  mkdirSync(pkg);
+  return { root, solution, pkg };
+}
+
+const filesUnder = (dir, prefix = '') =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory()
+      ? filesUnder(path.join(dir, entry.name), `${prefix}${entry.name}/`)
+      : [`${prefix}${entry.name}`],
+  ).sort();
+
+const read = (file) => readFileSync(file, 'utf8');
+
+for (const shell of shells) {
+  const skip = shell.available ? false : `${shell.name} isn't installed here`;
+  const { yaml, component } = shell.flags;
+
+  test(`${shell.name}: statements print one line each, without drafts or cases`, { skip }, () => {
+    const { root, solution } = setUp();
+    try {
+      const r = shell.run('list-requirement-statements', [], solution);
+      assert.equal(r.status, 0, r.stderr);
+      const lines = r.stdout.replace(/\r/g, '').trimEnd().split('\n');
+      assert.equal(lines.length, 11);
+      assert.equal(lines[1], "book.confirm: A held booking can be confirmed; a confirmed or cancelled one can't be.");
+      assert.doesNotMatch(r.stdout, /draft-only/);
+      assert.doesNotMatch(r.stdout + r.stderr, CASE_TEXT);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test(`${shell.name}: YAML mode for one component is a slice's requirements.yaml`, { skip }, () => {
+    const { root, solution } = setUp();
+    try {
+      const r = shell.run('list-requirement-statements', [yaml, component, 'room-booking-service'], solution);
+      assert.equal(r.status, 0, r.stderr);
+      const expected = read(path.join(FIXTURE, 'expected', 'room-booking-service', 'spec', 'requirements.yaml'));
+      assert.equal(r.stdout, expected);
+      assert.equal(parse(r.stdout).book['no-overlap'].trim().split(' ')[0], 'No');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test(`${shell.name}: YAML mode lists only the component's own requirements`, { skip }, () => {
+    const { root, solution } = setUp();
+    try {
+      const r = shell.run('list-requirement-statements', [yaml, component, 'facilities-ui'], solution);
+      assert.equal(r.status, 0, r.stderr);
+      assert.deepEqual(Object.keys(parse(r.stdout)), ['rooms']);
+      assert.deepEqual(Object.keys(parse(r.stdout).rooms), ['manage']);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test(`${shell.name}: YAML mode without a component lists every statement`, { skip }, () => {
+    const { root, solution } = setUp();
+    try {
+      const r = shell.run('list-requirement-statements', [yaml], solution);
+      assert.equal(r.status, 0, r.stderr);
+      const doc = parse(r.stdout);
+      assert.equal(Object.values(doc).flatMap(Object.keys).length, 11);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test(`${shell.name}: an unknown component, or a listed requirement with no file, fails by key`, { skip }, () => {
+    const { root, solution } = setUp();
+    try {
+      let r = shell.run('list-requirement-statements', [component, 'nothing-here'], solution);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /No component nothing-here/);
+
+      const specFile = path.join(solution, 'spec', 'solution-spec.yaml');
+      writeFileSync(
+        specFile,
+        read(specFile).replace('      - requirements.rooms.manage\n    why-separate: >\n      People', '      - requirements.rooms.manage\n      - requirements.book.draft-only\n    why-separate: >\n      People'),
+      );
+      r = shell.run('list-requirement-statements', [yaml, component, 'facilities-ui'], solution);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /book\.draft-only: listed on facilities-ui but has no approved requirement file/);
+      assert.doesNotMatch(r.stdout + r.stderr, CASE_TEXT);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test(`${shell.name}: the slice script writes the slice the spec-component example shows`, { skip }, () => {
+    const { root, solution, pkg } = setUp();
+    try {
+      writeFileSync(path.join(pkg, 'spec-locations.yaml'), 'contact-formats: ../contact-formats\r\nroom-booking: ../room-booking\r\n');
+      const r = shell.run('slice-component', ['room-booking-service', pkg], solution);
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(r.stderr, /drafts awaiting approval/);
+
+      const slice = path.join(pkg, 'spec', 'plan', 'room-booking');
+      const expected = path.join(FIXTURE, 'expected', 'room-booking-service');
+      assert.deepEqual(filesUnder(slice), filesUnder(expected));
+      for (const file of filesUnder(expected)) {
+        assert.equal(read(path.join(slice, file)), read(path.join(expected, file)), file);
+      }
+      assert.equal(
+        read(path.join(pkg, 'spec-locations.yaml')),
+        'contact-formats: ../contact-formats\nroom-booking: spec/plan/room-booking\n',
+      );
+      assert.deepEqual(readdirSync(path.join(pkg, 'spec', 'plan')), ['room-booking']);
+      for (const file of filesUnder(pkg)) {
+        assert.doesNotMatch(read(path.join(pkg, file)), CASE_TEXT, file);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test(`${shell.name}: a slice keeps only its component and the connections that touch it`, { skip }, () => {
+    const { root, solution, pkg } = setUp();
+    try {
+      const r = shell.run('slice-component', ['booking-skill', pkg], solution);
+      assert.equal(r.status, 0, r.stderr);
+      const slice = path.join(pkg, 'spec', 'plan', 'room-booking', 'spec');
+      const spec = parse(read(path.join(slice, 'solution-spec.yaml')));
+      assert.deepEqual(Object.keys(spec.components), ['booking-skill']);
+      assert.deepEqual(Object.keys(spec.connections), ['skill-books-rooms']);
+      assert.deepEqual(Object.keys(spec.constraints), ['two-credentials']);
+      assert.deepEqual(Object.keys(spec['no-gos']), ['recurring-bookings']);
+      assert.equal(spec.solution, 'room-booking');
+      assert.deepEqual(parse(read(path.join(slice, 'requirements.yaml'))), {
+        integrations: { 'hold-then-plan': "A room held in chat shows in that day's plan until it is cancelled.\n" },
+      });
+      assert.equal(read(path.join(pkg, 'spec-locations.yaml')), 'room-booking: spec/plan/room-booking\n');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test(`${shell.name}: a component with no connections loses the connections section`, { skip }, () => {
+    const { root, solution, pkg } = setUp();
+    try {
+      const specFile = path.join(solution, 'spec', 'solution-spec.yaml');
+      writeFileSync(
+        specFile,
+        read(specFile).replace(
+          '\nconnections:\n',
+          '  # A note on the next component.\n  audit-log:\n    kind: library\n    action: reuse\n    purpose: Records changes\n    owns: [the record]\n    does-not: [read it]\n    location: npm:audit-log\n\nconnections:\n  # A note on the first connection.\n',
+        ),
+      );
+      const r = shell.run('slice-component', ['audit-log', pkg], solution);
+      assert.equal(r.status, 0, r.stderr);
+      const slice = path.join(pkg, 'spec', 'plan', 'room-booking', 'spec');
+      const text = read(path.join(slice, 'solution-spec.yaml'));
+      const spec = parse(text);
+      assert.deepEqual(Object.keys(spec.components), ['audit-log']);
+      assert.equal(spec.connections, undefined);
+      assert.match(text, /# A note on the next component\./);
+      assert.doesNotMatch(text, /first connection/);
+      assert.equal(read(path.join(slice, 'requirements.yaml')).split('\n').slice(2).join('\n'), '{}\n');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test(`${shell.name}: running it again replaces the old slice`, { skip }, () => {
+    const { root, solution, pkg } = setUp();
+    try {
+      assert.equal(shell.run('slice-component', ['room-booking-service', pkg], solution).status, 0);
+      const stale = path.join(pkg, 'spec', 'plan', 'room-booking', 'spec', 'stale.yaml');
+      writeFileSync(stale, 'x: 1\n');
+      const r = shell.run('slice-component', ['room-booking-service', pkg], solution);
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(existsSync(stale), false);
+      assert.equal(read(path.join(pkg, 'spec-locations.yaml')), 'room-booking: spec/plan/room-booking\n');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test(`${shell.name}: the slice script refuses a bad call and leaves nothing behind`, { skip }, () => {
+    const { root, solution, pkg } = setUp();
+    try {
+      let r = shell.run('slice-component', ['nothing-here', pkg], solution);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /No component nothing-here/);
+      const plan = path.join(pkg, 'spec', 'plan');
+      assert.deepEqual(existsSync(plan) ? readdirSync(plan) : [], []);
+
+      r = shell.run('slice-component', ['room-booking-service', path.join(solution, 'spec')], solution);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /inside the solution folder/);
+
+      r = shell.run('slice-component', ['Not-Kebab', pkg], solution);
+      assert.equal(r.status, 2);
+
+      r = shell.run('slice-component', ['room-booking-service', path.join(root, 'missing')], solution);
+      assert.equal(r.status, 1);
+
+      const specFile = path.join(solution, 'spec', 'solution-spec.yaml');
+      writeFileSync(specFile, read(specFile).replace('\nconnections:\n', '\nconnections: {}\nold-connections:\n'));
+      r = shell.run('slice-component', ['room-booking-service', pkg], solution);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /block style/);
+      assert.equal(existsSync(path.join(pkg, 'spec-locations.yaml')), false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+}

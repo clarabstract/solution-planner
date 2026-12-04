@@ -1,0 +1,5 @@
+model-provider: models-eu
+approved-for: [none, confidential]
+approval:
+  by: Example approver
+  review-by: 2099-01-01

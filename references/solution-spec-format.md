@@ -177,13 +177,27 @@ A later chat that loads the cases could overfit to them without meaning to. The 
 
 | File | What it does |
 | --- | --- |
-| `scripts/list-requirement-statements.ps1` and `.sh` | Print every statement at once, without the cases or any draft, so later stages have no need to open the files. One is for Windows, the other for macOS and Linux, and neither needs anything installed |
+| `scripts/list-requirement-statements.ps1` and `.sh` | Print every statement at once, without the cases or any draft, so later stages have no need to open the files. One is for Windows, the other for macOS and Linux, and neither needs anything installed. Each can print one component's statements only (`-Component`, `--component`), and print YAML keyed by group and then name (`-Yaml`, `--yaml`) |
+| `scripts/slice-component.ps1` and `.sh` | Write one component's slice of the plan into its package, so the package never needs this folder. See [Slices](#slices) |
 | `AGENTS.md` | Says the folder belongs to the planner except `findings/`, how to raise a finding and where to get the skill, and asks agents to leave `spec/requirements/` alone unless they're planning the solution or editing cases at the user's request |
 | `.ignore` | Keeps cases, and the review page that shows them, out of searches by tools that honour it, such as ripgrep. It doesn't stop direct reads |
 | `.gitignore` | Keeps `findings/` and the generated `review/index.html` out of version control. Findings are working files, and the spec diff shows what changed |
 | `spec/requirements/AGENTS.md` | Tells an agent that has opened a case to stop and tell the user |
 
 Later stages should start in a new session and repeat the request in their own instructions, because not every agent or subagent loads `AGENTS.md`.
+
+### Slices
+
+A component that lives in its own package gets a slice of the plan there, so work on the package reads the slice and never this folder. The slice script writes it to `<package>/spec/plan/<solution>/`, laid out as a cut-down solution folder:
+
+| Path | Holds |
+| --- | --- |
+| `spec/solution-spec.yaml` | This spec with only the component's entry under `components` and only the connections from or to it. Everything else at the top level is kept as written, `problem`, `budget`, `stakes`, `constraints` and `no-gos` included. The connections still name the components at their other end |
+| `spec/requirements.yaml` | The statements of the requirements the component lists, as the statement script prints them in YAML mode: keyed by group, then name. Never a case |
+| `spec/model-providers/` | Any model provider specs from this folder's `spec/model-providers/` |
+| `README.md` | What the slice is, and that a problem with it is a finding in the package |
+
+It also points the solution's line in the package's `spec-locations.yaml` at the slice (`<solution>: spec/plan/<solution>`), so a reference such as `<solution>:requirements.<group>.<name>` resolves to the slice. A slice is a copy: nobody edits it, and the script writes it again when the plan changes. It reads only approved files, and reads the spec by indentation, so `components` and `connections` must stay in block style.
 
 ## Constraints
 

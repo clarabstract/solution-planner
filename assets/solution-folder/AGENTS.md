@@ -11,6 +11,15 @@ Everything here except `findings/` belongs to the solution-planner skill. Don't 
 - If `findings/` has any file in it, the plan isn't usable yet. Stop and tell the user.
 - The skill makes the change, in a new session. If it isn't installed, it's at https://github.com/clarabstract/solution-planner.
 
+## Handing a component its part of the plan
+
+A component's package gets a slice of the plan rather than this folder: its own entry, its connections, the problem, budget, stakes, constraints and no-gos, its requirement statements and any model provider specs, in `spec/plan/<solution>/`. The slice script writes it, replacing any older slice, and points the solution's line in the package's `spec-locations.yaml` at it. Run it from this folder with the component's key and the package folder:
+
+- Windows: `powershell -ExecutionPolicy Bypass -File scripts\slice-component.ps1 <component key> <package folder>`
+- macOS or Linux: `sh scripts/slice-component.sh <component key> <package folder>`
+
+It reads only approved files and never a case. Run it again whenever the plan changes.
+
 ## Reading requirements
 
 Unless you're the solution-planner skill or editing cases at the user's request:
@@ -19,4 +28,5 @@ Unless you're the solution-planner skill or editing cases at the user's request:
 - To get the requirement statements, run the script for your system from this folder. It prints all of them at once, without the cases.
   - Windows: `powershell -ExecutionPolicy Bypass -File scripts\list-requirement-statements.ps1`
   - macOS or Linux: `sh scripts/list-requirement-statements.sh`
+  - For one component's requirements only, add `-Component <key>` (Windows) or `--component <key>` (macOS, Linux). For YAML keyed by group and then name, add `-Yaml` or `--yaml`.
 - If you've seen a case anyway, stop and tell the user, so the work can move to a new session.

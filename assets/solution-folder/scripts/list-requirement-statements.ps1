@@ -1,10 +1,23 @@
 # Prints every requirement statement in this solution, without its test cases.
 #
-# Run it with no arguments, on Windows. It looks in spec/requirements under
-# the folder above this script, and reads each .feature file only from its
-# Feature line to the first keyword after it, so cases can't reach the
-# output. Drafts (.draft.feature) aren't approved yet and are skipped.
-# Problems are reported by key, never by quoting the file.
+# Usage: powershell -ExecutionPolicy Bypass -File scripts\list-requirement-statements.ps1 [-Yaml] [-Component <key>]
+#
+# Runs on Windows and needs nothing installed. It looks in spec/requirements
+# under the folder above this script, and reads each .feature file only from
+# its Feature line to the first keyword after it, so cases can't reach the
+# output. Drafts (.draft.feature, solution-spec.draft.yaml) aren't approved
+# yet and are skipped. Problems are reported by key, never by quoting the
+# file.
+#
+# -Yaml prints YAML keyed by group, then name, with each statement as a
+#   folded string, instead of one `group.name: statement` line each.
+# -Component <key> prints only the requirements that component lists in
+#   spec/solution-spec.yaml, such as -Component billing-service.
+
+param(
+    [switch] $Yaml,
+    [string] $Component = ''
+)
 
 $ErrorActionPreference = 'Stop'
 
@@ -42,28 +55,159 @@ function Read-Statement([string] $Path) {
     }
 }
 
+function Get-Indent([string] $Line) {
+    return $Line.Length - $Line.TrimStart(' ').Length
+}
+
+# The lines of a YAML file, without a byte order mark or carriage returns.
+function Read-Lines([string] $Path) {
+    $text = [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8)
+    $text = $text.TrimStart([char]0xFEFF) -replace "`r", ''
+    if ($text.EndsWith("`n")) { $text = $text.Substring(0, $text.Length - 1) }
+    return ,($text -split "`n")
+}
+
+# The top-level `solution:` value of the approved spec, or ''.
+function Get-SolutionName([string] $Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
+    foreach ($line in (Read-Lines $Path)) {
+        if ($line -cmatch '^solution:[ \t]*(.*)$') {
+            return ($Matches[1] -replace '[ \t]+#.*$', '').Trim().Trim('"', "'")
+        }
+    }
+    return ''
+}
+
+# The requirement keys (group.name) a component lists, or $null when there's
+# no such component. Reads the spec by indentation, so it needs block style
+# down to the component.
+function Get-ComponentKeys([string] $Path, [string] $Target) {
+    $keys = New-Object System.Collections.Generic.List[string]
+    $section = ''
+    $entryIndent = -1
+    $fieldIndent = -1
+    $inside = $false
+    $inRequirements = $false
+    $found = $false
+    foreach ($line in (Read-Lines $Path)) {
+        if ($line -match '^[ \t]*$' -or $line -match '^[ \t]*#') { continue }
+        $indent = Get-Indent $line
+        if ($indent -eq 0) {
+            $section = ($line -split ':', 2)[0]
+            $entryIndent = -1
+            $inside = $false
+            continue
+        }
+        if ($section -cne 'components') { continue }
+        if ($entryIndent -lt 0) { $entryIndent = $indent }
+        if ($indent -eq $entryIndent) {
+            $key = ($line.Trim() -split ':', 2)[0].Trim('"', "'")
+            $inside = ($key -ceq $Target)
+            if ($inside) { $found = $true }
+            $fieldIndent = -1
+            $inRequirements = $false
+            continue
+        }
+        if (-not $inside) { continue }
+        if ($fieldIndent -lt 0) { $fieldIndent = $indent }
+        # A block list may sit at the same indent as its field.
+        if ($indent -eq $fieldIndent -and $line -notmatch '^ *- ') {
+            $inRequirements = ($line -cmatch '^ *requirements:')
+        }
+        if ($inRequirements) {
+            foreach ($match in [regex]::Matches($line, 'requirements\.([a-z0-9-]+\.[a-z0-9-]+)')) {
+                $keys.Add($match.Groups[1].Value)
+            }
+        }
+    }
+    if (-not $found) { return $null }
+    return ,$keys
+}
+
+# A statement as a folded YAML string under its name, in lines of up to 68.
+function Write-Folded([string] $Name, [string] $Statement) {
+    [Console]::Out.Write("  ${Name}: >`n")
+    $line = '   '
+    foreach ($word in ($Statement -split ' ')) {
+        if ($line.Length -gt 3 -and $line.Length + 1 + $word.Length -gt 68) {
+            [Console]::Out.Write("$line`n")
+            $line = '   '
+        }
+        $line = "$line $word"
+    }
+    [Console]::Out.Write("$line`n")
+}
+
 $solution = Split-Path -Parent $PSScriptRoot
 $requirements = Join-Path (Join-Path $solution 'spec') 'requirements'
+$spec = Join-Path (Join-Path $solution 'spec') 'solution-spec.yaml'
 
 if (-not (Test-Path -LiteralPath $requirements -PathType Container)) {
     [Console]::Error.WriteLine("No requirements folder at $requirements")
     exit 1
 }
 
-$status = 0
-foreach ($group in Get-ChildItem -LiteralPath $requirements -Directory | Sort-Object Name) {
-    foreach ($file in Get-ChildItem -LiteralPath $group.FullName -Filter '*.feature' -File |
-            Where-Object { $_.Name -notlike '*.draft.feature' } | Sort-Object Name) {
-        $key = "$($group.Name).$($file.BaseName)"
-        $statement = Read-Statement $file.FullName
-
-        if ($statement) {
-            [Console]::Out.WriteLine("${key}: $statement")
-        } else {
-            [Console]::Error.WriteLine("${key}: needs a Feature line, a statement, then a case")
-            $status = 1
-        }
+if ($Component) {
+    if (-not (Test-Path -LiteralPath $spec -PathType Leaf)) {
+        [Console]::Error.WriteLine("No solution spec at $spec")
+        exit 1
     }
+    $listed = Get-ComponentKeys $spec $Component
+    if ($null -eq $listed) {
+        [Console]::Error.WriteLine("No component $Component in spec/solution-spec.yaml")
+        exit 1
+    }
+    $keys = @($listed | Sort-Object -Unique -CaseSensitive)
+} else {
+    $keys = @(
+        foreach ($group in Get-ChildItem -LiteralPath $requirements -Directory) {
+            foreach ($file in Get-ChildItem -LiteralPath $group.FullName -Filter '*.feature' -File |
+                    Where-Object { $_.Name -notlike '*.draft.feature' }) {
+                "$($group.Name).$($file.BaseName)"
+            }
+        }
+    )
+}
+# Ordinal, so both scripts list in the same order.
+$sorted = [string[]] $keys
+[Array]::Sort($sorted, [StringComparer]::Ordinal)
+
+if ($Yaml) {
+    $name = Get-SolutionName $spec
+    if (-not $name) { $name = 'this' }
+    [Console]::Out.Write("# Requirement statements of the $name solution, as its`n")
+    [Console]::Out.Write("# statement script prints them. Statements only, never cases.`n")
+    if ($sorted.Count -eq 0) { [Console]::Out.Write("{}`n") }
+}
+
+$status = 0
+$lastGroup = ''
+foreach ($key in $sorted) {
+    $group, $base = $key -split '\.', 2
+    $file = Join-Path (Join-Path $requirements $group) "$base.feature"
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        [Console]::Error.WriteLine("${key}: listed on $Component but has no approved requirement file")
+        $status = 1
+        continue
+    }
+
+    $statement = Read-Statement $file
+    if (-not $statement) {
+        [Console]::Error.WriteLine("${key}: needs a Feature line, a statement, then a case")
+        $status = 1
+        continue
+    }
+
+    if (-not $Yaml) {
+        [Console]::Out.Write("${key}: $statement`n")
+        continue
+    }
+
+    if ($group -cne $lastGroup) {
+        [Console]::Out.Write("${group}:`n")
+        $lastGroup = $group
+    }
+    Write-Folded $base $statement
 }
 
 exit $status
