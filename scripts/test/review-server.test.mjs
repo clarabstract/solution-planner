@@ -276,7 +276,7 @@ test('security: nothing is served or written from a path in the request', async 
     }
     assert.equal((await s.api('POST', '/api/answer', { at: '../answers', comment: 'x' })).status, 400);
     assert.equal((await s.api('POST', '/api/answer', { note: '../../x', verdict: 'accept' })).status, 400);
-    assert.deepEqual(readdirSync(path.join(s.dir, 'review')).sort(), ['answers.yaml', 'attention.json', 'presentation.yaml', 'server-token', 'server.json']);
+    assert.deepEqual(readdirSync(path.join(s.dir, 'review')).sort(), ['answers.yaml', 'attention.json', 'presentation.yaml']);
   } finally {
     await s.close();
   }
