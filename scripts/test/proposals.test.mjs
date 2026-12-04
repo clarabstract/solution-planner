@@ -34,13 +34,13 @@ const qOn = (addr, extra = {}) => ({ id: 'q1', ...addr, text: 'Set that as the a
 
 test('a proposal is checked like reviewer input: target, kind, shape, length, hidden characters', () => {
   const q = qOn({ note: UNRESOLVED });
-  const ok = checkProposal(m, T, q, { answer: '  The platform team.  ' }, []);
+  const ok = checkProposal(T, q, { answer: '  The platform team.  ' }, []);
   assert.equal(ok.note, UNRESOLVED, 'the question\'s own target by default');
   assert.equal(ok.answer, 'The platform team.');
   assert.match(ok['target-hash'], /^[\w-]{16}$/);
   assert.match(ok['recorded-hash'], /^[\w-]{16}$/);
-  assert.deepEqual(Object.keys(checkProposal(m, T, q, { note: CHOICE, verdict: 'overrule', comment: 'Use a template.' }, [])).slice(0, 3), ['note', 'verdict', 'comment']);
-  const bad = (raw, re, question = q) => assert.throws(() => checkProposal(m, T, question, raw, []), re, JSON.stringify(raw));
+  assert.deepEqual(Object.keys(checkProposal(T, q, { note: CHOICE, verdict: 'overrule', comment: 'Use a template.' }, [])).slice(0, 3), ['note', 'verdict', 'comment']);
+  const bad = (raw, re, question = q) => assert.throws(() => checkProposal(T, question, raw, []), re, JSON.stringify(raw));
   bad({ verdict: 'accept' }, /verdict is not something an answer on a unresolved note can hold/);
   bad({ note: CHOICE, answer: 'x' }, /answer is not something an answer on a choice note can hold/);
   bad({ note: 'no-such-note', comment: 'x' }, /proposal's target: there is no note "no-such-note"/);
@@ -54,19 +54,19 @@ test('a proposal is checked like reviewer input: target, kind, shape, length, hi
   for (const c of ['‮', '⁦', '‏', '\u0007', '\u009b']) bad({ answer: `safe${c}text` }, /control or text-direction characters/);
   // a question on an item: a comment only
   const onItem = qOn({ on: 'solution-spec.components.send-reminders' });
-  assert.equal(checkProposal(m, T, onItem, { comment: 'Fine.' }, []).on, 'solution-spec.components.send-reminders');
+  assert.equal(checkProposal(T, onItem, { comment: 'Fine.' }, []).on, 'solution-spec.components.send-reminders');
   bad({ verdict: 'accept' }, /verdict is not something an answer on a component can hold/, onItem);
   // the answer on file when it was made goes into its hash
-  const before = checkProposal(m, T, q, { answer: 'A' }, [{ note: UNRESOLVED, answer: 'B' }])['recorded-hash'];
+  const before = checkProposal(T, q, { answer: 'A' }, [{ note: UNRESOLVED, answer: 'B' }])['recorded-hash'];
   assert.notEqual(before, ok['recorded-hash']);
 });
 
 // ---- What the page is shown ----
 
 test('the view: open, replace, stale when the note is reworded or the record changed, gone, used, changed, dismissed', () => {
-  const stored = checkProposal(m, T, qOn({ note: UNRESOLVED }), { answer: 'The platform team.' }, []);
+  const stored = checkProposal(T, qOn({ note: UNRESOLVED }), { answer: 'The platform team.' }, []);
   const q = qOn({ note: UNRESOLVED }, { proposal: stored });
-  const v = proposalView(m, T, [], q);
+  const v = proposalView(T, [], q);
   assert.equal(v.status, 'open');
   assert.equal(v.replace, false);
   assert.equal(v.elsewhere, false);
@@ -74,11 +74,11 @@ test('the view: open, replace, stale when the note is reworded or the record cha
   assert.match(v.targetName, /^the note “Nobody has said/);
 
   // the reviewer answered meanwhile: out of date
-  assert.equal(proposalView(m, T, [{ note: UNRESOLVED, answer: 'Me.' }], q).status, 'stale');
-  assert.match(proposalView(m, T, [{ note: UNRESOLVED, answer: 'Me.' }], q).reason, /what is recorded there has changed since/);
+  assert.equal(proposalView(T, [{ note: UNRESOLVED, answer: 'Me.' }], q).status, 'stale');
+  assert.match(proposalView(T, [{ note: UNRESOLVED, answer: 'Me.' }], q).reason, /what is recorded there has changed since/);
   // an answer already there when it was made: open, as a replacement, showing what is there
-  const over = checkProposal(m, T, qOn({ note: UNRESOLVED }), { answer: 'New.' }, [{ note: UNRESOLVED, answer: 'Old.' }]);
-  const ov = proposalView(m, T, [{ note: UNRESOLVED, answer: 'Old.' }], qOn({ note: UNRESOLVED }, { proposal: over }));
+  const over = checkProposal(T, qOn({ note: UNRESOLVED }), { answer: 'New.' }, [{ note: UNRESOLVED, answer: 'Old.' }]);
+  const ov = proposalView(T, [{ note: UNRESOLVED, answer: 'Old.' }], qOn({ note: UNRESOLVED }, { proposal: over }));
   assert.equal(ov.status, 'open');
   assert.equal(ov.replace, true);
   assert.deepEqual(ov.recorded, { answer: 'Old.' });
@@ -87,7 +87,7 @@ test('the view: open, replace, stale when the note is reworded or the record cha
   const l = fixtureLoaded();
   l.presentation.notes.find((n) => n.key === UNRESOLVED).text = 'The billing team owns the roadmap now.';
   const m2 = buildModel(l);
-  const re = proposalView(m2, targetsOf(m2), [], q);
+  const re = proposalView(targetsOf(m2), [], q);
   assert.equal(re.status, 'stale');
   assert.match(re.reason, /reworded/);
   assert.equal(re.gone, false);
@@ -95,59 +95,59 @@ test('the view: open, replace, stale when the note is reworded or the record cha
   const l3 = fixtureLoaded();
   l3.presentation.notes = l3.presentation.notes.filter((n) => n.key !== UNRESOLVED);
   const m3 = buildModel(l3);
-  assert.equal(proposalView(m3, targetsOf(m3), [], q).gone, true);
+  assert.equal(proposalView(targetsOf(m3), [], q).gone, true);
   const l4 = fixtureLoaded();
   Object.assign(l4.presentation.notes.find((n) => n.key === UNRESOLVED), { kind: 'choice', alternative: 'Someone else.' });
   const m4 = buildModel(l4);
-  assert.equal(proposalView(m4, targetsOf(m4), [], q).status, 'stale');
+  assert.equal(proposalView(targetsOf(m4), [], q).status, 'stale');
 
   // used, then changed; dismissed
-  const used = proposalView(m, T, [{ note: UNRESOLVED, answer: 'The platform team.', 'proposed-by': 'q1' }], { ...q, proposal: { ...stored, used: '2026-11-28T10:02:00.000Z' } });
+  const used = proposalView(T, [{ note: UNRESOLVED, answer: 'The platform team.', 'proposed-by': 'q1' }], { ...q, proposal: { ...stored, used: '2026-11-28T10:02:00.000Z' } });
   assert.equal(used.status, 'used');
-  assert.equal(proposalView(m, T, [{ note: UNRESOLVED, answer: 'Mine.' }], { ...q, proposal: { ...stored, used: '2026-11-28T10:02:00.000Z' } }).status, 'changed');
-  assert.equal(proposalView(m, T, [], { ...q, proposal: { ...stored, dismissed: '2026-11-28T10:02:00.000Z' } }).status, 'dismissed');
+  assert.equal(proposalView(T, [{ note: UNRESOLVED, answer: 'Mine.' }], { ...q, proposal: { ...stored, used: '2026-11-28T10:02:00.000Z' } }).status, 'changed');
+  assert.equal(proposalView(T, [], { ...q, proposal: { ...stored, dismissed: '2026-11-28T10:02:00.000Z' } }).status, 'dismissed');
   // a marker for this question with other values (the reply was replaced since): not "used"
-  assert.notEqual(proposalView(m, T, [{ note: UNRESOLVED, answer: 'Older.', 'proposed-by': 'q1' }], q).status, 'used');
+  assert.notEqual(proposalView(T, [{ note: UNRESOLVED, answer: 'Older.', 'proposed-by': 'q1' }], q).status, 'used');
   // on another note than the one asked about: said so
-  const other = checkProposal(m, T, qOn({ on: 'solution-spec.components.send-reminders' }), { note: CHOICE, verdict: 'accept' }, []);
-  assert.equal(proposalView(m, T, [], qOn({ on: 'solution-spec.components.send-reminders' }, { proposal: other })).elsewhere, true);
-  assert.equal(proposalView(m, T, [], qOn({ note: UNRESOLVED })), null);
+  const other = checkProposal(T, qOn({ on: 'solution-spec.components.send-reminders' }), { note: CHOICE, verdict: 'accept' }, []);
+  assert.equal(proposalView(T, [], qOn({ on: 'solution-spec.components.send-reminders' }, { proposal: other })).elsewhere, true);
+  assert.equal(proposalView(T, [], qOn({ note: UNRESOLVED })), null);
 });
 
 test('using one records exactly the stored proposal, marked proposed-by; a changed or out-of-date one is refused', () => {
-  const stored = checkProposal(m, T, qOn({ note: CHOICE }), { verdict: 'overrule', comment: 'A template is enough.' }, []);
+  const stored = checkProposal(T, qOn({ note: CHOICE }), { verdict: 'overrule', comment: 'A template is enough.' }, []);
   const questions = [qOn({ note: CHOICE }, { proposal: stored })];
-  const fp = proposalView(m, T, [], questions[0]).fp;
-  const r = actOnProposal(m, T, [], questions, { question: 'q1', action: 'use', fp });
+  const fp = proposalView(T, [], questions[0]).fp;
+  const r = actOnProposal(T, [], questions, { question: 'q1', action: 'use', fp });
   assert.deepEqual(r.entry, { note: CHOICE, verdict: 'overrule', comment: 'A template is enough.', 'proposed-by': 'q1' });
   assert.ok(r.questions[0].proposal.used);
-  assert.equal(proposalView(m, T, r.answers, r.questions[0]).status, 'used');
+  assert.equal(proposalView(T, r.answers, r.questions[0]).status, 'used');
   // again: the same, not a second write
-  assert.equal(actOnProposal(m, T, r.answers, r.questions, { question: 'q1', action: 'use', fp }).answers, r.answers);
+  assert.equal(actOnProposal(T, r.answers, r.questions, { question: 'q1', action: 'use', fp }).answers, r.answers);
   // a fingerprint from an older reply: refused
-  assert.throws(() => actOnProposal(m, T, [], questions, { question: 'q1', action: 'use', fp: 'old' }), (e) => e.conflict && /changed since the page showed it/.test(e.message));
+  assert.throws(() => actOnProposal(T, [], questions, { question: 'q1', action: 'use', fp: 'old' }), (e) => e.conflict && /changed since the page showed it/.test(e.message));
   // out of date: refused, Edit first
-  assert.throws(() => actOnProposal(m, T, [{ note: CHOICE, verdict: 'accept' }], questions, { question: 'q1', action: 'use', fp }), (e) => e.conflict && /out of date.*Edit first/.test(e.message));
+  assert.throws(() => actOnProposal(T, [{ note: CHOICE, verdict: 'accept' }], questions, { question: 'q1', action: 'use', fp }), (e) => e.conflict && /out of date.*Edit first/.test(e.message));
   // the planner's outcome on the entry stays
-  const withOutcome = checkProposal(m, T, qOn({ note: CHOICE }), { verdict: 'accept' }, [{ note: CHOICE, comment: 'Hm.', outcome: 'Kept it.', resolved: '2026-11-01T00:00:00.000Z' }]);
+  const withOutcome = checkProposal(T, qOn({ note: CHOICE }), { verdict: 'accept' }, [{ note: CHOICE, comment: 'Hm.', outcome: 'Kept it.', resolved: '2026-11-01T00:00:00.000Z' }]);
   const q2 = [qOn({ note: CHOICE }, { proposal: withOutcome })];
-  const e2 = actOnProposal(m, T, [{ note: CHOICE, comment: 'Hm.', outcome: 'Kept it.', resolved: '2026-11-01T00:00:00.000Z' }], q2, { question: 'q1', action: 'use', fp: proposalView(m, T, [], q2[0]).fp }).entry;
+  const e2 = actOnProposal(T, [{ note: CHOICE, comment: 'Hm.', outcome: 'Kept it.', resolved: '2026-11-01T00:00:00.000Z' }], q2, { question: 'q1', action: 'use', fp: proposalView(T, [], q2[0]).fp }).entry;
   assert.deepEqual(e2, { note: CHOICE, verdict: 'accept', comment: 'Hm.', outcome: 'Kept it.', resolved: '2026-11-01T00:00:00.000Z', 'proposed-by': 'q1' });
   // dismiss and show again
-  const d = actOnProposal(m, T, [], questions, { question: 'q1', action: 'dismiss', fp });
-  assert.equal(proposalView(m, T, [], d.questions[0]).status, 'dismissed');
-  assert.throws(() => actOnProposal(m, T, [], d.questions, { question: 'q1', action: 'use', fp }), /dismissed/);
-  assert.equal(proposalView(m, T, [], actOnProposal(m, T, [], d.questions, { question: 'q1', action: 'restore', fp }).questions[0]).status, 'open');
+  const d = actOnProposal(T, [], questions, { question: 'q1', action: 'dismiss', fp });
+  assert.equal(proposalView(T, [], d.questions[0]).status, 'dismissed');
+  assert.throws(() => actOnProposal(T, [], d.questions, { question: 'q1', action: 'use', fp }), /dismissed/);
+  assert.equal(proposalView(T, [], actOnProposal(T, [], d.questions, { question: 'q1', action: 'restore', fp }).questions[0]).status, 'open');
 });
 
 test('the proposed-by marker: kept while the values are the proposal\'s, dropped when the reviewer changes them, never taken from the page', () => {
   const on = [{ note: CHOICE, verdict: 'overrule', comment: 'A.', 'proposed-by': 'q1' }];
-  const save = (raw) => carryProposedBy(on, normalizeAnswer(m, T, raw));
+  const save = (raw) => carryProposedBy(on, normalizeAnswer(T, raw));
   assert.equal(save({ note: CHOICE, verdict: 'overrule', comment: 'A.', 'proposed-by': 'q1' })['proposed-by'], 'q1', 'unchanged');
   assert.equal(save({ note: CHOICE, verdict: 'accept', comment: 'A.', 'proposed-by': 'q1' })['proposed-by'], undefined, 'verdict changed');
   assert.equal(save({ note: CHOICE, verdict: 'overrule', comment: 'A, and B.' })['proposed-by'], undefined, 'comment changed');
   // a page can't claim one
-  assert.equal(carryProposedBy([], normalizeAnswer(m, T, { note: CHOICE, verdict: 'accept', 'proposed-by': 'q9' }))['proposed-by'], undefined);
+  assert.equal(carryProposedBy([], normalizeAnswer(T, { note: CHOICE, verdict: 'accept', 'proposed-by': 'q9' }))['proposed-by'], undefined);
 });
 
 // ---- Through the server and the reply command ----

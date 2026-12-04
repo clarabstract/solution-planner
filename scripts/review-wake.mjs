@@ -8,7 +8,6 @@
 // references/review-answers-format.md.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { readQuestions, writeQuestions } from './review-files.mjs';
 import { isObject } from './util.mjs';
 
@@ -16,7 +15,6 @@ export const PRESENCE_MS = 60 * 1000;
 export const WAKE_TIMEOUT_MS = 5 * 60 * 1000;
 const STDERR_LINES = 20;
 const STDERR_CHARS = 2000;
-const SERVER_SCRIPT = fileURLToPath(new URL('./review-server.mjs', import.meta.url));
 
 export class CommandLineError extends Error {}
 
@@ -64,8 +62,9 @@ const arg = (s) => {
   return /^[\w@%+=:,./-]+$/.test(t) ? t : `"${t.replace(/"/g, '\\"')}"`;
 };
 
-// The reply command for one question, without its --text or --file.
-export const replyCommandFor = (dir, id) => `node ${arg(SERVER_SCRIPT)} reply ${arg(dir)} ${arg(id)}`;
+// The reply command for one question, without its --text or --file. `cli`
+// is the script the server's commands are run with (the adapter's cli).
+export const replyCommandFor = (cli, dir, id) => `node ${arg(cli)} reply ${arg(dir)} ${arg(id)}`;
 
 // The last lines of what a run wrote to stderr, for the next agent.
 function tail(text) {
@@ -87,7 +86,8 @@ export function killTree(child) {
 }
 
 // Tracks watcher presence and runs the wake command.
-//   dir, reviewDir      the solution folder and its review/
+//   dir, reviewDir      the folder under review and its review/
+//   cli                 the script the server's commands run with (the reply command)
 //   command             the wake command line, or null for none
 //   env                 more environment variables for every run
 //   timeoutMs           how long one run may take
@@ -96,7 +96,7 @@ export function killTree(child) {
 //   onChange()          presence or a question's answering state changed
 //   onUnanswered(info)  a run ended without a reply while a watcher is present
 // asked(info) takes the QUESTION line's object for a question just asked.
-export function createWaker({ dir, reviewDir, command = null, env = {}, timeoutMs = WAKE_TIMEOUT_MS, presenceMs = PRESENCE_MS, log = () => {}, onChange = () => {}, onUnanswered = () => {}, now = Date.now }) {
+export function createWaker({ dir, reviewDir, cli, command = null, env = {}, timeoutMs = WAKE_TIMEOUT_MS, presenceMs = PRESENCE_MS, log = () => {}, onChange = () => {}, onUnanswered = () => {}, now = Date.now }) {
   const argv = command ? splitCommandLine(command) : null;
   let lastBeat = -Infinity;
   let wasPresent = false;
@@ -167,7 +167,7 @@ export function createWaker({ dir, reviewDir, command = null, env = {}, timeoutM
   function run(info) {
     attempted.add(info.id);
     const question = JSON.stringify(info);
-    const replyCommand = replyCommandFor(dir, info.id);
+    const replyCommand = replyCommandFor(cli, dir, info.id);
     let child;
     try {
       child = spawn(argv[0], argv.slice(1), {

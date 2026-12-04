@@ -12,9 +12,11 @@
 // looking at, never a later one, or a change made after the tick would be
 // taken as reviewed.
 import path from 'node:path';
-import { readRequirements } from './load.mjs';
+import { plannerReader, readRequirements } from './load.mjs';
 import { readerAtRef } from './diff-sources.mjs';
-import { casesHash, readAnswers, writeAnswers } from './review-files.mjs';
+import { PLAN_FILES } from './plan-files.mjs';
+import { readAnswers, writeAnswers } from './review-files.mjs';
+import { casesHash } from './review-targets.mjs';
 
 const unhashedTick = (e) => e && typeof e === 'object' && e.cases === 'reviewed'
   && typeof e.on === 'string' && typeof e['reviewed-hash'] !== 'string';
@@ -23,8 +25,8 @@ export async function stampLegacyTicks(dir, refs, { write = true } = {}) {
   if (!refs.length) throw new Error('Name at least one commit the ticks were made on');
   const models = [];
   for (const ref of refs) {
-    const { sha, reader } = await readerAtRef(dir, ref);
-    const requirements = [...readRequirements(reader, [], { drafts: false }).values()];
+    const { sha, reader } = await readerAtRef(dir, ref, PLAN_FILES);
+    const requirements = [...readRequirements(plannerReader(reader), [], { drafts: false }).values()];
     models.push({ ref, sha, m: { requirements } });
   }
   const reviewDir = path.join(dir, 'review');

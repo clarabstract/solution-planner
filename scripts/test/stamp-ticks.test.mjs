@@ -27,7 +27,9 @@ const g = (repo, ...args) => execFileSync('git', [...ID, ...args], {
 }).trim();
 
 const req = (dir, key) => path.join(dir, 'spec', 'requirements', ...key.split('.')) + '.feature';
-const model = (dir) => ({ requirements: [...loadSolution(dir).requirements.values()] });
+const { buildModel } = await import('../resolve.mjs');
+const { targetsOf } = await import('../review-targets.mjs');
+const model = (dir) => targetsOf(buildModel(loadSolution(dir)));
 
 // Two ticks saved before hashes were recorded. One requirement's wording
 // changes in a later commit, the other's doesn't; a third is added after.

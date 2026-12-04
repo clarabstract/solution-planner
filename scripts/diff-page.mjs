@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { compareModels } from './diff-model.mjs';
-import { SourceError, listSources, loadStates } from './diff-sources.mjs';
+import { SourceError, listSources, loadStates } from './diff-states.mjs';
 import { layoutMap, renderMap } from './diagrams.mjs';
 import { peekAttr } from './links.mjs';
 import { buildModel } from './resolve.mjs';

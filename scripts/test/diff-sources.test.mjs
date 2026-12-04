@@ -15,7 +15,7 @@ mkdirSync(TMP, { recursive: true });
 // .diff-tmp sits inside the skill's own repository: stop git discovery there,
 // for the module under test and for the helpers below.
 process.env.GIT_CEILING_DIRECTORIES = TMP;
-const { SourceError, listSources, loadStates } = await import('../diff-sources.mjs');
+const { SourceError, listSources, loadStates } = await import('../diff-states.mjs');
 
 const made = [];
 after(() => {

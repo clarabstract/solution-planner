@@ -32,7 +32,9 @@
 // --model names one.
 //
 // It reads what the server passes: REVIEW_QUESTION (JSON), REVIEW_SOLUTION_DIR,
-// REVIEW_REPLY_COMMAND, REVIEW_ORIGIN_CWD. --print-command prints the plan as
+// REVIEW_REPLY_COMMAND, REVIEW_ORIGIN_CWD, and REVIEW_ADAPTER, the feeding
+// skill's adapter module, which says what a new session reads first and which
+// folders it may read. --print-command prints the plan as
 // JSON and runs no session (it does run `claude --help`).
 // See references/review-answers-format.md.
 
@@ -41,14 +43,12 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, openSync, readFileSync, readSync, closeSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { revisionNote } from './review-revision.mjs';
 import { splitCommandLine } from './review-wake.mjs';
 
 export const DEFAULT_MODEL = 'sonnet';
 export const DEFAULT_MAX_FORK_MB = 5;
-const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FORMAT_REF = path.join(SKILL_DIR, 'references', 'review-answers-format.md');
 const READ_ONLY = ['Read', 'Glob', 'Grep'];
 
 const fwd = (p) => p.replace(/\\/g, '/');
@@ -142,8 +142,20 @@ function canFork(claude) {
   return r.status === 0 && /--fork-session\b/.test(r.stdout);
 }
 
-// What a session that knows only what's on disk reads before its first answer.
-export const readFirst = (dir) => `You are a new session and know only what is on disk. Before answering, read the spec in ${fwd(path.join(dir, 'spec'))}, the presentation in ${fwd(path.join(dir, 'review', 'presentation.yaml'))}, and ${fwd(FORMAT_REF)}.`;
+// The feeding skill's adapter, named by the server in REVIEW_ADAPTER, or null.
+export async function adapterFrom(env = process.env) {
+  if (!env.REVIEW_ADAPTER) return null;
+  return (await import(env.REVIEW_ADAPTER)).default;
+}
+
+// What a session that knows only what's on disk reads before its first
+// answer: the adapter says, else the folder itself.
+export const readFirst = (dir, adapter = null) => adapter?.answerer?.readFirst?.(dir)
+  ?? `You are a new session and know only what is on disk. Before answering, read the files in ${fwd(dir)}.`;
+
+// The folders a session may read: the adapter's, never wider than the folder
+// and what the skill points it at; else the folder alone.
+const readable = (dir, adapter) => adapter?.answerer?.readable?.(dir) ?? [dir];
 
 // The rules every answering session gets, one-shot or warm. `nonce` is the
 // run's proposal id; a warm session gets none here, and a new one with each
@@ -168,15 +180,15 @@ export function answerRules(nonce = null) {
   ];
 }
 
-function prompt({ question, replyCommand, dir, fresh, nonce }) {
+function prompt({ question, replyCommand, dir, fresh, nonce, adapter }) {
   const lines = [
     'A reviewer asked this question on the review page while nobody was watching the review server, so you have been started to answer it:',
     '',
     question,
     '',
   ];
-  if (fresh) lines.push(readFirst(dir), '');
-  const held = revisionNote(dir); // a revision in progress: answer about the version the reviewer sees
+  if (fresh) lines.push(readFirst(dir, adapter), '');
+  const held = revisionNote(dir, adapter); // a revision in progress: answer about the version the reviewer sees
   if (held) lines.push(held, '');
   lines.push(
     ...answerRules(nonce),
@@ -189,25 +201,25 @@ function prompt({ question, replyCommand, dir, fresh, nonce }) {
 
 // The flags that keep a session read-only, on the model given. --add-dir
 // takes several values, so this comes last on a command line.
-export const restrictionArgs = ({ model, dir }) => [
+export const restrictionArgs = ({ model, dir, adapter = null }) => [
   '--model', model,
   '--tools', READ_ONLY.join(','),
   '--settings', JSON.stringify({ permissions: { allow: READ_ONLY } }),
   '--permission-mode', 'dontAsk',
   '--permission-prompts', 'none',
   '--strict-mcp-config',
-  '--add-dir', dir, SKILL_DIR,
+  '--add-dir', ...readable(dir, adapter),
 ];
 export { READ_ONLY };
 
 // The claude command line for one attempt.
-export function claudeArgs({ claude, session, model, question, replyCommand, dir, fresh, nonce }) {
+export function claudeArgs({ claude, session, model, question, replyCommand, dir, fresh, nonce, adapter = null }) {
   return [
     ...claude,
-    '-p', prompt({ question, replyCommand, dir, fresh, nonce }),
+    '-p', prompt({ question, replyCommand, dir, fresh, nonce, adapter }),
     ...(fresh ? [] : ['--resume', session, '--fork-session']),
     '--output-format', 'text',
-    ...restrictionArgs({ model, dir }),
+    ...restrictionArgs({ model, dir, adapter }),
   ];
 }
 
@@ -421,11 +433,13 @@ async function main(args) {
   // (warm-claude-code.mjs), with a one-shot new session when it can't answer
   const warm = !flags.fork && !flags['one-shot'];
   const { found, attempts } = flags.fork ? plan(flags) : { found: null, attempts: [{ fresh: true, cwd: dir, why: '', first: freshFirst('') }] };
-  const argvOf = (a, nonce) => claudeArgs({ ...flags, session: a.session, question, replyCommand, dir, fresh: a.fresh, nonce });
+  // the server names its adapter; run by hand, this is the planner's
+  const adapter = (await adapterFrom(process.env)) ?? (await import('./review-adapter.mjs')).default;
+  const argvOf = (a, nonce) => claudeArgs({ ...flags, session: a.session, question, replyCommand, dir, fresh: a.fresh, nonce, adapter });
   const warmCode = warm ? await import('./warm-claude-code.mjs') : null;
   if (flags.print) {
     const shown = { found, attempts: attempts.map((a) => ({ cwd: a.cwd, first: a.first, argv: argvOf(a, newNonce()) })) };
-    if (warm) shown.warm = { cwd: dir, first: WARM_FIRST, argv: warmCode.warmArgs(flags, dir, flags['max-budget-usd']) };
+    if (warm) shown.warm = { cwd: dir, first: WARM_FIRST, argv: warmCode.warmArgs(flags, dir, flags['max-budget-usd'], adapter) };
     console.log(JSON.stringify(shown, null, 2));
     return 0;
   }
@@ -436,7 +450,7 @@ async function main(args) {
   };
   if (warm) {
     const nonce = newNonce();
-    const r = await warmCode.answerWarm({ flags, question, dir, nonce, env: process.env });
+    const r = await warmCode.answerWarm({ flags, question, dir, nonce, env: process.env, adapter });
     if (r.text !== undefined) {
       const code = write(r.text, nonce, WARM_FIRST);
       if (code !== null) return code;

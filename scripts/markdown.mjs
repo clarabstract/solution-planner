@@ -2,24 +2,25 @@
 // presentation's prose, nor the reviewer's own text). Everything is escaped
 // first, so raw HTML shows as text. Rendered: paragraphs, **bold**, *italic*,
 // _italic_, `code`, fenced code blocks, headings (as bold lines), > quotes,
-// -/* and 1. lists with one level of nesting, [text](http(s) url) links, and
-// the usual {reference} links (not inside code).
+// -/* and 1. lists with one level of nesting, and [text](http(s) url) links.
+// The plain text between them goes through `richText`, the adapter's, which
+// escapes it and may link its {references} (never inside code); by default it
+// is only escaped.
 //
 // splitReplyMeta takes the parenthesised first and last paragraphs of a reply
 // ("(Forked from the planning session.)", "(Answered by sonnet.)") apart from
 // the answer itself.
 
-import { rich } from './links.mjs';
 import { esc } from './util.mjs';
 
 const TOKEN = /`([^`\n]+)`|\[([^\]\n]+)\]\(([^)\s]+)\)|\*\*([^*\n]+?)\*\*|(?<![\w*])\*([^*\s][^*\n]*?)\*(?![\w*])|(?<!\w)_([^_\s][^_\n]*?)_(?!\w)/g;
 const SAFE_URL = /^https?:\/\/[^\s<>"']+$/i;
 
-function inline(m, s, depth = 0) {
+function inline(rich, s, depth = 0) {
   let out = '';
   let last = 0;
   for (const t of s.matchAll(TOKEN)) {
-    out += rich(m, s.slice(last, t.index));
+    out += rich(s.slice(last, t.index));
     last = t.index + t[0].length;
     if (t[1] !== undefined) out += `<code>${esc(t[1])}</code>`;
     else if (t[2] !== undefined) {
@@ -27,10 +28,10 @@ function inline(m, s, depth = 0) {
         ? `<a href="${esc(t[3])}" target="_blank" rel="noopener noreferrer">${esc(t[2])}</a>`
         : esc(t[0]);
     } else if (depth > 4) out += esc(t[0]);
-    else if (t[4] !== undefined) out += `<strong>${inline(m, t[4], depth + 1)}</strong>`;
-    else out += `<em>${inline(m, t[5] ?? t[6], depth + 1)}</em>`;
+    else if (t[4] !== undefined) out += `<strong>${inline(rich, t[4], depth + 1)}</strong>`;
+    else out += `<em>${inline(rich, t[5] ?? t[6], depth + 1)}</em>`;
   }
-  return out + rich(m, s.slice(last));
+  return out + rich(s.slice(last));
 }
 
 const FENCE = /^\s*```/;
@@ -38,14 +39,14 @@ const HEADING = /^\s{0,3}#{1,6}\s+(.*)$/;
 const QUOTE = /^\s{0,3}>\s?(.*)$/;
 const ITEM = /^(\s*)([-*]|\d+[.)])\s+(.*)$/;
 
-function list(m, items) {
+function list(rich, items) {
   // items: { indent, ordered, text, kids: [] } already nested one level
   const tag = (ordered) => (ordered ? 'ol' : 'ul');
-  const render = (arr) => `<${tag(arr[0].ordered)}>${arr.map((i) => `<li>${inline(m, i.text.join(' '))}${i.kids.length ? render(i.kids) : ''}</li>`).join('')}</${tag(arr[0].ordered)}>`;
+  const render = (arr) => `<${tag(arr[0].ordered)}>${arr.map((i) => `<li>${inline(rich, i.text.join(' '))}${i.kids.length ? render(i.kids) : ''}</li>`).join('')}</${tag(arr[0].ordered)}>`;
   return render(items);
 }
 
-export function markdown(m, value) {
+export function markdown(value, rich = esc) {
   const lines = String(value ?? '').replace(/\r\n?/g, '\n').split('\n');
   const out = [];
   let i = 0;
@@ -62,11 +63,11 @@ export function markdown(m, value) {
       continue;
     }
     let h = HEADING.exec(line);
-    if (h) { out.push(`<p><strong>${inline(m, h[1].replace(/\s+#+\s*$/, ''))}</strong></p>`); i++; continue; }
+    if (h) { out.push(`<p><strong>${inline(rich, h[1].replace(/\s+#+\s*$/, ''))}</strong></p>`); i++; continue; }
     if (QUOTE.test(line)) {
       const body = [];
       while (i < lines.length && QUOTE.test(lines[i])) body.push(QUOTE.exec(lines[i++])[1]);
-      out.push(`<blockquote>${body.join('\n').split(/\n\s*\n/).filter((p) => p.trim()).map((p) => `<p>${inline(m, p.trim().replace(/\s*\n\s*/g, ' '))}</p>`).join('')}</blockquote>`);
+      out.push(`<blockquote>${body.join('\n').split(/\n\s*\n/).filter((p) => p.trim()).map((p) => `<p>${inline(rich, p.trim().replace(/\s*\n\s*/g, ' '))}</p>`).join('')}</blockquote>`);
       continue;
     }
     if (ITEM.test(line)) {
@@ -81,12 +82,12 @@ export function markdown(m, value) {
         } else (kid || cur).text.push(lines[i].trim());
         i++;
       }
-      out.push(list(m, top));
+      out.push(list(rich, top));
       continue;
     }
     const para = [];
     while (i < lines.length && lines[i].trim() && (para.length === 0 || !starts(lines[i]))) para.push(lines[i++].trim());
-    out.push(`<p>${inline(m, para.join(' '))}</p>`);
+    out.push(`<p>${inline(rich, para.join(' '))}</p>`);
   }
   return out.join('\n');
 }

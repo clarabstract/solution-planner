@@ -42,7 +42,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { revisionNote } from './review-revision.mjs';
 import { killTree } from './review-wake.mjs';
-import { MARKER, READ_ONLY, answerRules, readFirst, restrictionArgs, stripAttribution, takeProposal } from './wake-claude-code.mjs';
+import { globBases, globsMatch } from './globs.mjs';
+import { MARKER, READ_ONLY, adapterFrom, answerRules, readFirst, restrictionArgs, stripAttribution, takeProposal } from './wake-claude-code.mjs';
 
 const SCRIPT = fileURLToPath(import.meta.url);
 const fwd = (p) => p.replace(/\\/g, '/');
@@ -62,14 +63,14 @@ export const systemPrompt = () => [
 
 // One turn: the question, with the plan to read first on the first turn, or
 // the files that changed since the last one.
-export function turnMessage({ question, nonce, first, changed = [], dir }) {
+export function turnMessage({ question, nonce, first, changed = [], dir, adapter = null }) {
   const lines = [];
-  if (first) lines.push(readFirst(dir), '');
+  if (first) lines.push(readFirst(dir, adapter), '');
   else if (changed.length) {
     lines.push('These files changed on disk since the last question. Read them again before answering, and go by them rather than by what you read earlier:', ...changed.map((f) => `- ${fwd(f)}`), '');
   }
   // a revision in progress: answer about the version the reviewer sees (asked each turn, since it can start or end between them)
-  const held = dir ? revisionNote(dir) : null;
+  const held = dir ? revisionNote(dir, adapter) : null;
   if (held) lines.push(held, '');
   lines.push(
     'A reviewer asked this question on the review page:',
@@ -82,7 +83,7 @@ export function turnMessage({ question, nonce, first, changed = [], dir }) {
 }
 
 // The claude command line for a warm session, with `budget` dollars to spend.
-export function warmArgs(flags, dir, budget) {
+export function warmArgs(flags, dir, budget, adapter = null) {
   return [
     ...flags.claude,
     '-p',
@@ -92,7 +93,7 @@ export function warmArgs(flags, dir, budget) {
     '--no-session-persistence',
     '--append-system-prompt', systemPrompt(),
     '--max-budget-usd', budget.toFixed(2),
-    ...restrictionArgs({ model: flags.model, dir }),
+    ...restrictionArgs({ model: flags.model, dir, adapter }),
   ];
 }
 
@@ -226,14 +227,15 @@ function ask(info, body, timeoutMs) {
 // The client side, run by a wake for one question. Returns { text } with
 // what the session printed, or { reason } when it wasn't answered warm
 // (with watched: true when a watcher is present, so no warm session starts).
-export async function answerWarm({ flags, question, dir, nonce, env = process.env }) {
+export async function answerWarm({ flags, question, dir, nonce, env = process.env, adapter = null }) {
   const server = { url: env.REVIEW_SERVER_URL, token: env.REVIEW_SERVER_TOKEN, pid: Number(env.REVIEW_SERVER_PID) || null };
   if (!server.url || !server.token) return { reason: "the server didn't say where it is (REVIEW_SERVER_URL, REVIEW_SERVER_TOKEN)" };
   const p = await presence(server);
   if (p === true) return { reason: 'a watcher is present, so no warm session is used', watched: true };
   if (p !== false) return { reason: "the server's presence couldn't be checked" };
   const file = rendezvousFile(flags['warm-dir'], dir, server);
-  const cfg = { flags, dir, server, file };
+  // the adapter is passed on by its module, which the answerer loads again
+  const cfg = { flags, dir, server, file, adapter: adapter?.url ?? env.REVIEW_ADAPTER ?? null };
   for (let attempt = 0; attempt < 2; attempt++) {
     let info = readLive(file);
     if (!info) {
@@ -259,6 +261,7 @@ async function serve() {
   const cfg = JSON.parse(process.env.REVIEW_WARM_CONFIG);
   delete process.env.REVIEW_WARM_CONFIG;
   const { flags, dir, server, file } = cfg;
+  const adapter = await adapterFrom({ REVIEW_ADAPTER: cfg.adapter ?? '' });
   const log = (l) => {
     if (!flags['warm-log']) return;
     try {
@@ -288,7 +291,7 @@ async function serve() {
 
   function startSession() {
     const left = flags['max-budget-usd'] - spentBefore;
-    const argv = warmArgs(flags, dir, left);
+    const argv = warmArgs(flags, dir, left, adapter);
     const env = { ...process.env };
     for (const k of PRIVATE_ENV) delete env[k];
     const child = spawn(argv[0], argv.slice(1), { cwd: dir, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
@@ -399,7 +402,7 @@ async function serve() {
     }
     const files = first ? [] : [...changed];
     changed.clear();
-    const content = turnMessage({ question, nonce, first, changed: files, dir });
+    const content = turnMessage({ question, nonce, first, changed: files, dir, adapter });
     first = false;
     turns++;
     const r = await turn(session, content);
@@ -527,9 +530,8 @@ async function serve() {
   }
   log(`Warm answerer for ${dir}, server ${server.url} (pid ${server.pid}).`);
 
-  // the plan's files: the session is told which to read again
-  const specDir = path.join(dir, 'spec');
-  const reviewDir = path.join(dir, 'review');
+  // the plan's files (the adapter's files.watch): the session is told which to read again
+  const globs = adapter?.files?.watch ?? ['**'];
   const note = (f) => {
     changed.add(f);
     changedInSession.add(f);
@@ -543,8 +545,14 @@ async function serve() {
       log(`Can't watch ${target}: ${e.message}`);
     }
   };
-  w(specDir, { recursive: true }, (ev, f) => { if (f && !/\.tmp-\d+$/.test(f)) note(path.join(specDir, String(f))); });
-  w(reviewDir, {}, (ev, f) => { if (f && /^presentation(\.draft)?\.yaml$/.test(String(f))) note(path.join(reviewDir, String(f))); });
+  for (const base of globBases(globs)) {
+    const at = path.join(dir, base);
+    w(at, { recursive: true }, (ev, f) => {
+      if (!f) return;
+      const rel = (base ? `${base}/` : '') + String(f).replace(/\\/g, '/');
+      if (!/\.tmp-\d+$/.test(rel) && globsMatch(globs, rel)) note(path.join(at, String(f)));
+    });
+  }
 
   // the server: gone (its pid, or two failed checks in a row), or watched
   let misses = 0;

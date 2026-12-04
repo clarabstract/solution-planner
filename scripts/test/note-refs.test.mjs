@@ -1,7 +1,10 @@
 // {note.<key>} in prose and in the Markdown of replies and outcomes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { markdown } from '../markdown.mjs';
+import { rich } from '../links.mjs';
+import { markdown as md } from '../markdown.mjs';
+
+const markdown = (m, s) => md(s, (t) => rich(m, t));
 import { renderPage } from '../page.mjs';
 import { buildModel, problemLines } from '../resolve.mjs';
 import { plain } from '../util.mjs';

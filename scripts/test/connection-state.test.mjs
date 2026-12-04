@@ -126,13 +126,13 @@ test('build: editing a client file or a server module changes it; the plan alone
   try {
     for (const f of readdirSync(src).filter((n) => /.(mjs|js)$/.test(n))) copyFileSync(path.join(src, f), path.join(dir, f));
     const start = modulesHash(dir);
-    const first = buildOf(start, readClient(dir));
+    const first = buildOf(start, readClient(dir, { 'changes-client.js': path.join(dir, 'changes-client.js') }));
     assert.match(first, /^[A-Za-z0-9_-]{16}$/);
-    assert.equal(buildOf(start, readClient(dir)), first, 'stable');
+    assert.equal(buildOf(start, readClient(dir, { 'changes-client.js': path.join(dir, 'changes-client.js') })), first, 'stable');
     for (const f of ['item-actions.js', 'thread-view.js', 'changes-client.js', 'connection-state.js']) {
-      const before = buildOf(start, readClient(dir));
+      const before = buildOf(start, readClient(dir, { 'changes-client.js': path.join(dir, 'changes-client.js') }));
       appendFileSync(path.join(dir, f), '//changed');
-      assert.notEqual(buildOf(start, readClient(dir)), before, f);
+      assert.notEqual(buildOf(start, readClient(dir, { 'changes-client.js': path.join(dir, 'changes-client.js') })), before, f);
     }
     appendFileSync(path.join(dir, 'page.mjs'), '//changed');
     assert.notEqual(modulesHash(dir), start, 'a server module changed');

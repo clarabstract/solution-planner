@@ -10,6 +10,7 @@ import { parse } from 'yaml';
 import { markRevised, markRevising, outcome, reply, startServer } from '../review-server.mjs';
 import { MARK, SNAPSHOT, endRevision, revisionNote, revisionStatus, startRevision } from '../review-revision.mjs';
 import { turnMessage } from '../warm-claude-code.mjs';
+import adapter from '../review-adapter.mjs';
 import { FIXTURE } from './helpers.mjs';
 
 const temps = [];
@@ -86,7 +87,7 @@ test('hold: the page and its state stay at the version from before the revision,
     assert.equal(before.revision, null);
     const { opened, done } = events(s, (e) => e.event === 'state' && e.data.revision?.status === 'holding');
     await opened;
-    startRevision(s.dir);
+    startRevision(s.dir, adapter);
     await done; // the open page learns of it without a reload, and shows the banner
     retitle(s.dir, 'Half-edited order');
     await wait(400);
@@ -108,7 +109,7 @@ test('hold: the page and its state stay at the version from before the revision,
 test('save during hold: checked against the held version, so a target the files have just lost still takes it', async () => {
   const s = await serve();
   try {
-    startRevision(s.dir);
+    startRevision(s.dir, adapter);
     // mid-edit: the note and a requirement file are gone from the files
     writeFileSync(pres(s.dir), readFileSync(pres(s.dir), 'utf8').replace('key: no-sms', 'key: no-sms-renamed'));
     unlinkSync(reqFile(s.dir, 'report', 'what-went-out'));
@@ -135,7 +136,7 @@ test('restart during hold: a new server, and a page loaded then, still show the 
   const dir = copyFixture();
   const s1 = await serve(dir);
   const v0 = (await s1.api('GET', '/api/state')).body.version;
-  startRevision(dir);
+  startRevision(dir, adapter);
   retitle(dir, 'Half-edited order');
   await s1.close();
   const s2 = await serve(dir);
@@ -154,7 +155,7 @@ test('new and deleted requirement files during hold show only once it ends; the 
   const s = await serve();
   try {
     const v0 = (await s.api('GET', '/api/state')).body.version;
-    startRevision(s.dir);
+    startRevision(s.dir, adapter);
     unlinkSync(reqFile(s.dir, 'report', 'what-went-out'));
     writeFileSync(reqFile(s.dir, 'report', 'new-thing'), NEW_REQ);
     await wait(300);
@@ -187,7 +188,7 @@ test('end with new check results: the state lists only the ones the held version
   const s = await serve();
   try {
     const before = (await s.api('GET', '/api/state')).body;
-    startRevision(s.dir);
+    startRevision(s.dir, adapter);
     await s.api('GET', '/api/state');
     // a component now names a requirement that has no file
     const spec = path.join(s.dir, 'spec', 'solution-spec.draft.yaml');
@@ -207,7 +208,7 @@ test('end with new check results: the state lists only the ones the held version
 test('broken files at end: the state says why the plan can\'t be read, and revised exits 1', async () => {
   const s = await serve();
   try {
-    startRevision(s.dir);
+    startRevision(s.dir, adapter);
     writeFileSync(path.join(s.dir, 'spec', 'solution-spec.draft.yaml'), 'components: [unclosed\n');
     await wait(300);
     assert.equal((await s.api('GET', '/api/state')).status, 200); // still held
@@ -226,7 +227,7 @@ test('broken files at end: the state says why the plan can\'t be read, and revis
 test('expiry: a forgotten mark stops holding; the page says the revision did not finish cleanly', async () => {
   const s = await serve();
   try {
-    startRevision(s.dir, { minutes: 0.02 }); // 1.2 seconds
+    startRevision(s.dir, adapter, { minutes: 0.02 }); // 1.2 seconds
     retitle(s.dir, 'Half-edited order');
     await wait(300);
     assert.equal((await s.api('GET', '/api/state')).body.revision.status, 'holding');
@@ -238,7 +239,7 @@ test('expiry: a forgotten mark stops holding; the page says the revision did not
     assert.match(st.revision.reason, /nothing renewed it/);
     assert.match(await s.page(), /Half-edited order/);
     // revising again after expiry takes a new copy, of the files as they are now
-    startRevision(s.dir);
+    startRevision(s.dir, adapter);
     await wait(300);
     assert.equal((await s.api('GET', '/api/state')).body.revision.status, 'holding');
     assert.match(await s.page(), /Half-edited order/);
@@ -250,9 +251,9 @@ test('expiry: a forgotten mark stops holding; the page says the revision did not
 test('revising again renews the mark and keeps the copy', () => {
   const dir = copyFixture();
   const t0 = new Date(Date.now() - 20 * 60000);
-  assert.equal(startRevision(dir, { now: t0 }).how, 'started');
+  assert.equal(startRevision(dir, adapter, { now: t0 }).how, 'started');
   retitle(dir, 'Half-edited order');
-  const r = startRevision(dir);
+  const r = startRevision(dir, adapter);
   assert.equal(r.how, 'renewed');
   assert.equal(r.status.started, t0.toISOString());
   assert.ok(Date.parse(r.status.expires) > Date.now() + 29 * 60000);
@@ -260,7 +261,7 @@ test('revising again renews the mark and keeps the copy', () => {
   // a mark 31 minutes old has expired
   const old = new Date(Date.now() - 31 * 60000);
   endRevision(dir);
-  startRevision(dir, { now: old });
+  startRevision(dir, adapter, { now: old });
   assert.equal(revisionStatus(dir).status, 'unfinished');
   endRevision(dir);
   assert.equal(revisionStatus(dir).status, 'none');
@@ -277,11 +278,11 @@ test('revising refuses a plan that can\'t be read, since there is no complete ve
 
 test('answerers are pointed at the held version while it holds', () => {
   const dir = copyFixture();
-  assert.equal(revisionNote(dir), null);
-  startRevision(dir);
-  const note = revisionNote(dir);
+  assert.equal(revisionNote(dir, adapter), null);
+  startRevision(dir, adapter);
+  const note = revisionNote(dir, adapter);
   assert.match(note, /revising-snapshot/);
-  assert.match(turnMessage({ question: '{}', nonce: 'n', first: false, dir }), /revising-snapshot/);
+  assert.match(turnMessage({ question: '{}', nonce: 'n', first: false, dir, adapter }), /revising-snapshot/);
   // a proposal with a reply is checked against the held version too
   writeFileSync(pres(dir), readFileSync(pres(dir), 'utf8').replace('key: no-sms', 'key: no-sms-renamed'));
   writeFileSync(path.join(dir, 'review', 'questions.yaml'), 'questions:\n  - id: q1\n    note: no-sms\n    text: Why?\n    asked: 2026-11-28T00:00:00.000Z\n    status: open\n');
@@ -289,5 +290,5 @@ test('answerers are pointed at the held version while it holds', () => {
   assert.equal(question.proposal.note, 'no-sms');
   assert.equal(parse(readFileSync(path.join(dir, 'review', 'questions.yaml'), 'utf8')).questions[0].status, 'answered');
   endRevision(dir);
-  assert.equal(revisionNote(dir), null);
+  assert.equal(revisionNote(dir, adapter), null);
 });

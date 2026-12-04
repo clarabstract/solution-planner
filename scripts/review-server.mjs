@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// A small local review server for a solution folder.
+// A small local review server for a folder under review: a solution folder,
+// or whatever the feeding skill's adapter (review-adapter.mjs) reviews.
 //
 //   node review-server.mjs <solution folder> [--port n] [--allow-host <hostname>]... [--wake-command "<command line>"] [--wake-timeout <seconds>] [--session-id <id>] [--session-title <title>]
 //   node review-server.mjs watch <solution folder>
@@ -28,12 +29,11 @@ import { existsSync, fstatSync, mkdirSync, readFileSync, watch } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { LoadError } from './load.mjs';
-import { render } from './render-review.mjs';
-import { renderPage } from './page.mjs';
-import { SourceError, buildComparison, changesTags, listSources } from './diff-page.mjs';
+import plannerAdapter from './review-adapter.mjs';
+import { SourceError, listSources } from './diff-sources.mjs';
+import { globBases, globsMatch, deepGlob } from './globs.mjs';
 import { markdown, splitReplyMeta } from './markdown.mjs';
-import { findTarget, targetsOf } from './review-targets.mjs';
+import { findTarget } from './review-address.mjs';
 import { CommandLineError, PRESENCE_MS, WAKE_ENV, WAKE_TIMEOUT_MS, createWaker } from './review-wake.mjs';
 import { WatchError, removeServerFile, resolveToken, watchServer, writeServerFile } from './review-watch.mjs';
 import {
@@ -45,16 +45,15 @@ import { DEFAULT_MINUTES, MARK, RevisionError, currentReader, endRevision, heldR
 import { esc } from './util.mjs';
 import { stampLegacyTicks } from './stamp-ticks.mjs';
 
+// A problem with how the server was started, said by its message alone.
+export class StartError extends Error {}
+
 export const MAX_BODY = 64 * 1024;
 const DEBOUNCE_MS = 150;
 const HEARTBEAT_MS = 15000; // the page counts a stream silent for 40s as dead
 const TOKEN_HEADER = 'x-review-token';
 const HOSTNAME = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i;
-const CONNECTION_STATE_FILE = new URL('./connection-state.js', import.meta.url);
-const THREAD_VIEW_FILE = new URL('./thread-view.js', import.meta.url);
-const CLIENT_FILE = new URL('./review-client.js', import.meta.url);
 const SCRIPTS_DIR = new URL('.', import.meta.url);
-const MODULES = modulesHash(SCRIPTS_DIR); // the code that is running, as it was at start-up
 // where the page's own scripts go: filled in for each request, from the files as they are then
 const CLIENT_MARK = '<!--review-client-->';
 
@@ -86,13 +85,18 @@ class HttpError extends Error {
 // review-wake.mjs), `wakeTimeoutMs` limits one run, `presenceMs` is how long
 // a watcher's heartbeat counts. `serverFile` writes review/server.json so
 // `watch` can find the server; the command line turns it on.
-export async function startServer(dir, { port = 0, allowHosts = [], out = (l) => process.stdout.write(`${l}\n`), log = (l) => process.stderr.write(`${l}\n`), watchFiles = true, wakeCommand = null, wakeEnv = {}, wakeTimeoutMs = WAKE_TIMEOUT_MS, token: givenToken, newToken = false, presenceMs = PRESENCE_MS, serverFile = false, revisionPollMs = 1000 } = {}) {
+// `adapter` is the feeding skill's (see review-adapter.mjs).
+export async function startServer(dir, { adapter = plannerAdapter, port = 0, allowHosts = [], out = (l) => process.stdout.write(`${l}\n`), log = (l) => process.stderr.write(`${l}\n`), watchFiles = true, wakeCommand = null, wakeEnv = {}, wakeTimeoutMs = WAKE_TIMEOUT_MS, token: givenToken, newToken = false, presenceMs = PRESENCE_MS, serverFile = false, revisionPollMs = 1000 } = {}) {
   dir = path.resolve(dir);
-  for (const h of allowHosts) if (!HOSTNAME.test(h)) throw new LoadError(`--allow-host takes a hostname, such as review.example.net, not "${h}"`);
+  for (const h of allowHosts) if (!HOSTNAME.test(h)) throw new StartError(`--allow-host takes a hostname, such as review.example.net, not "${h}"`);
   const extraHosts = allowHosts.map((h) => h.toLowerCase());
   const reviewDir = path.join(dir, 'review');
-  const specDir = path.join(dir, 'spec');
-  if (!existsSync(specDir)) throw new LoadError(`${dir} has no spec/ folder`);
+  const wrong = adapter.check ? adapter.check(dir) : null;
+  if (wrong) throw new StartError(wrong);
+  const readClientNow = () => readClient(SCRIPTS_DIR, adapter.clientFiles);
+  // the code that is running, as it was at start-up: the viewer's and the adapter's
+  const modules = modulesHash([SCRIPTS_DIR, new URL('.', adapter.url)], adapter.codeFiles ?? []);
+  const clientTags = (errorMode, files) => clientTagsFor(errorMode, files, modules);
   let token;
   try {
     if (serverFile) mkdirSync(reviewDir, { recursive: true });
@@ -101,7 +105,7 @@ export async function startServer(dir, { port = 0, allowHosts = [], out = (l) =>
     token = r.token;
     if (serverFile) log(`Token: ${{ reused: 'reused from the last run (review/server-token)', given: 'given with --token', new: 'new' }[r.how]}`);
   } catch (e) {
-    if (e instanceof WatchError) throw new LoadError(e.message);
+    if (e instanceof WatchError) throw new StartError(e.message);
     throw e;
   }
   const tokenBuf = Buffer.from(token);
@@ -138,22 +142,22 @@ export async function startServer(dir, { port = 0, allowHosts = [], out = (l) =>
   let waker;
   // where the server is, filled in once it listens: a wake that stays up can
   // ask whether a watcher is present, and notice the server has gone
-  const liveWakeEnv = { ...wakeEnv };
+  const liveWakeEnv = { REVIEW_ADAPTER: adapter.url, ...wakeEnv };
   try {
     waker = createWaker({
-      dir, reviewDir, command: wakeCommand, env: liveWakeEnv, timeoutMs: wakeTimeoutMs, presenceMs, log,
+      dir, reviewDir, cli: adapter.cli, command: wakeCommand, env: liveWakeEnv, timeoutMs: wakeTimeoutMs, presenceMs, log,
       onChange: () => { if (!closedFlag) { loadQuestions(); pushState(); } },
       onUnanswered: (info) => sendWatch(info),
     });
   } catch (e) {
-    if (e instanceof CommandLineError) throw new LoadError(`--wake-command: ${e.message}`);
+    if (e instanceof CommandLineError) throw new StartError(`--wake-command: ${e.message}`);
     throw e;
   }
   // A question as its QUESTION line has it; one whose target has gone keeps its address and text
   const infoOf = (q) => {
     try {
-      const { model, targets } = plan();
-      const found = findTarget(model, targets, { note: q.note, on: q.on, at: q.at });
+      const { targets } = plan();
+      const found = findTarget(targets, { note: q.note, on: q.on, at: q.at });
       if (!found.error) return JSON.parse(questionLine(q, found).slice('QUESTION '.length));
     } catch {}
     return { id: q.id, ...(q.note ? { note: q.note } : q.on ? { on: q.on } : { at: q.at }), text: q.text };
@@ -198,11 +202,12 @@ export async function startServer(dir, { port = 0, allowHosts = [], out = (l) =>
     const key = modeKey(st);
     if (!cache || cache.key !== key) {
       try {
-        const r = render(dir, { bodyEnd: CLIENT_MARK }, st.status === 'holding' ? heldReader(dir) : undefined);
-        cache = { key, ...r, targets: targetsOf(r.model), version: createHash('sha256').update(r.html).digest('base64url').slice(0, 16) };
-        if (st.status === 'holding') heldLines = r.lines;
+        const { model, lines } = adapter.load(dir, st.status === 'holding' ? heldReader(dir) : undefined);
+        const html = adapter.render(model, { bodyEnd: CLIENT_MARK });
+        cache = { key, html, model, lines, targets: adapter.targets(model), version: createHash('sha256').update(html).digest('base64url').slice(0, 16) };
+        if (st.status === 'holding') heldLines = lines;
       } catch (e) {
-        cache = { key, error: e instanceof LoadError ? e.message : String(e.stack ?? e) };
+        cache = { key, error: adapter.isLoadError(e) ? e.message : String(e.stack ?? e) };
       }
     }
     return cache;
@@ -221,9 +226,9 @@ export async function startServer(dir, { port = 0, allowHosts = [], out = (l) =>
   // message, not a failure, so the page can say what was wrong.
   const comparisonFor = async (source) => {
     try {
-      return { comparison: await buildComparison(dir, source, readerNow()), error: null };
+      return { comparison: await adapter.compare(dir, source, readerNow()), error: null };
     } catch (e) {
-      if (e instanceof SourceError || e instanceof LoadError) return { comparison: null, error: e.message };
+      if (e instanceof SourceError || adapter.isLoadError(e)) return { comparison: null, error: e.message };
       throw e;
     }
   };
@@ -237,50 +242,52 @@ export async function startServer(dir, { port = 0, allowHosts = [], out = (l) =>
     const c = current();
     if (c.error) return log(`Render error: ${c.error}`);
     for (const line of c.lines) log(line);
-    for (const s of staleAnswers(c.model, c.targets, answers)) log(`answers.yaml: kept an entry that no longer fits the plan (${s.reason}): ${JSON.stringify(s.entry)}`);
-    for (const s of staleQuestions(c.model, c.targets, lastQuestions)) log(`questions.yaml: question ${s.id} points at something that no longer exists (${s.reason})`);
+    for (const s of staleAnswers(c.targets, answers)) log(`answers.yaml: kept an entry that no longer fits the plan (${s.reason}): ${JSON.stringify(s.entry)}`);
+    for (const s of staleQuestions(c.targets, lastQuestions)) log(`questions.yaml: question ${s.id} points at something that no longer exists (${s.reason})`);
     for (const a of answers) {
-      const why = casesState(c.model, a);
+      const why = casesState(c.targets, a);
       if (why) log(`answers.yaml: the cases of ${a.on} are marked reviewed, but ${why === 'changed' ? 'they changed since' : 'what was reviewed was not recorded'}; they count as unreviewed`);
     }
   };
 
   // A question as the page has it
   const questionState = (model, targets, q) => {
+    const richText = adapter.richText(model);
     if (!q || typeof q !== 'object') return q;
     // a failed wake's details stay in the file, for the next agent; the page learns only that it failed
     const { wake, proposal, ...rest } = q;
     const out = { ...rest, answering: waker.answering(q), wakeFailed: q.status !== 'answered' && Boolean(wake?.failed) };
     // the page shows a proposal only as the server judges it now, never as stored
-    if (proposal) out.proposalView = proposalView(model, targets, answers, q);
+    if (proposal) out.proposalView = proposalView(targets, answers, q);
     if (typeof q.reply !== 'string') return out;
     const { head, body, foot } = splitReplyMeta(q.reply);
-    return { ...out, replyHtml: markdown(model, body), replyHead: head, replyFoot: foot };
+    return { ...out, replyHtml: markdown(body, richText), replyHead: head, replyFoot: foot };
   };
 
   function state() {
     const c = plan();
     const { model, targets, version } = c;
     const questions = lastQuestions;
+    const richText = adapter.richText(model);
     return {
-      solution: model.name,
+      solution: adapter.title(model),
       revision: revisionView(c),
       // changes whenever the page would; a page that reconnects compares it with its own
       version,
       // the code: a page served by other code is out of date, whatever the plan says
-      build: buildOf(MODULES, readClient(SCRIPTS_DIR)),
-      notes: targets.notes,
+      build: buildOf(modules, readClientNow()),
+      notes: targets.notes.map(({ note, kind, level, on, name, dom }) => ({ note, kind, level, on, name, dom })),
       items: targets.items.map(({ on, type, dom }) => ({ on, type, dom })),
-      walkthrough: targets.walkthrough,
+      walkthrough: targets.walkthrough.map(({ accepts, what, info, ...w }) => w),
       answers: answers.map((a) => {
         if (!a || typeof a !== 'object') return a;
-        const out = typeof a.outcome === 'string' ? { ...a, outcomeHtml: markdown(model, a.outcome) } : { ...a };
-        const changed = casesState(model, a);
+        const out = typeof a.outcome === 'string' ? { ...a, outcomeHtml: markdown(a.outcome, richText) } : { ...a };
+        const changed = casesState(targets, a);
         if (changed) out.casesChanged = changed; // a tick for the cases as they read before: it doesn't count
         return out;
       }),
       questions: questions.map((q) => questionState(model, targets, q)),
-      stale: { answers: staleAnswers(model, targets, answers), questions: staleQuestions(model, targets, questions) },
+      stale: { answers: staleAnswers(targets, answers), questions: staleQuestions(targets, questions) },
       problems: [answersProblem, questionsProblem].filter(Boolean),
     };
   }
@@ -338,13 +345,23 @@ export async function startServer(dir, { port = 0, allowHosts = [], out = (l) =>
         log(`Cannot watch ${target}: ${e.message}`);
       }
     };
-    w(specDir, { recursive: true }, (ev, f) => {
-      if (!f || !/\.tmp-\d+$/.test(f)) planChanged();
-    });
+    // the files the page is made of (the adapter's files.watch), under each
+    // folder they are in; the review folder is watched below, for these and its own
+    const globs = adapter.files.watch;
+    const isPlan = (rel) => !/\.tmp-\d+$/.test(rel) && globsMatch(globs, rel);
+    const relOf = (base, f) => (base ? `${base}/` : '') + String(f).replace(/\\/g, '/');
+    for (const base of globBases(globs)) {
+      if (path.join(dir, base) === reviewDir) continue;
+      const deep = globs.some((g) => globBases([g])[0] === base && deepGlob(g));
+      w(path.join(dir, base), { recursive: deep }, (ev, f) => {
+        if (!f || isPlan(relOf(base, f))) planChanged();
+      });
+    }
+    const reviewBase = path.relative(dir, reviewDir).replace(/\\/g, '/');
     if (existsSync(reviewDir)) {
       w(reviewDir, {}, (ev, f) => {
         if (!f) return planChanged(), questionsChanged(), answersChanged();
-        if (/^presentation(\.draft)?\.yaml$/.test(f)) planChanged();
+        if (isPlan(relOf(reviewBase, f))) planChanged();
         else if (f === QUESTIONS) questionsChanged();
         else if (f === ANSWERS) answersChanged();
         else if (f === MARK) checkRevision();
@@ -423,13 +440,13 @@ export async function startServer(dir, { port = 0, allowHosts = [], out = (l) =>
         if (c.error) return html(res, 500, errorPage(c.error));
         // ?changes=<source>: the same page with the comparison baked in
         const source = query.get('changes');
-        const files = readClient(SCRIPTS_DIR);
-        if (!source) return html(res, 200, c.html.replace(CLIENT_MARK, () => changesTags({ mode: 'server', script: files['changes-client.js'] }) + clientTags(false, files)));
+        const files = readClientNow();
+        if (!source) return html(res, 200, c.html.replace(CLIENT_MARK, () => adapter.changesTags({ mode: 'server', files }) + clientTags(false, files)));
         const { comparison, error } = await comparisonFor(source);
-        return html(res, 200, renderPage(c.model, { bodyEnd: changesTags({ mode: 'server', source, comparison, error, script: files['changes-client.js'] }) + clientTags(false, files) }));
+        return html(res, 200, adapter.render(c.model, { bodyEnd: adapter.changesTags({ mode: 'server', source, comparison, error, files }) + clientTags(false, files) }));
       }
       case 'GET /api/changes/sources':
-        return json(res, 200, await listSources(dir, readerNow()));
+        return json(res, 200, await listSources(dir, adapter.files, readerNow()));
       case 'GET /api/changes': {
         const { comparison, error } = await comparisonFor(query.get('source') ?? '');
         if (error) throw new HttpError(400, error);
@@ -476,7 +493,7 @@ export async function startServer(dir, { port = 0, allowHosts = [], out = (l) =>
         } catch {
           throw new HttpError(400, 'The body is not JSON');
         }
-        const { model, targets, version } = plan();
+        const { targets, version } = plan();
         try {
           if (route === 'POST /api/answer') {
             // the outcome command may have written since; a file that can't be read isn't overwritten
@@ -494,7 +511,7 @@ export async function startServer(dir, { port = 0, allowHosts = [], out = (l) =>
               }
               data = rest;
             }
-            const entry = stampReviewed(model, answers, carryProposedBy(answers, carryOutcome(answers, normalizeAnswer(model, targets, data))), { fresh });
+            const entry = stampReviewed(targets, answers, carryProposedBy(answers, carryOutcome(answers, normalizeAnswer(targets, data))), { fresh });
             const next = setAnswer(answers, entry);
             writeAnswers(reviewDir, next);
             answers = next;
@@ -502,7 +519,7 @@ export async function startServer(dir, { port = 0, allowHosts = [], out = (l) =>
             return json(res, 200, { ok: true, entry });
           }
           const questions = readQuestions(reviewDir); // the reply command may have written since
-          const { question, target } = newQuestion(model, targets, data, questions);
+          const { question, target } = newQuestion(targets, data, questions);
           writeQuestions(reviewDir, [...questions, question]);
           lastQuestions = [...questions, question];
           const line = questionLine(question, target);
@@ -544,7 +561,7 @@ export async function startServer(dir, { port = 0, allowHosts = [], out = (l) =>
         }
         let r;
         try {
-          r = actOnProposal(model, targets, answers, questions, data);
+          r = actOnProposal(targets, answers, questions, data);
         } catch (e) {
           if (e instanceof FileError) throw new HttpError(e.conflict ? 409 : 400, e.message);
           throw e;
@@ -636,9 +653,9 @@ export async function startServer(dir, { port = 0, allowHosts = [], out = (l) =>
 }
 
 // The client script goes into the served page only, never the static export.
-function clientTags(errorMode, files = readClient(SCRIPTS_DIR)) {
+function clientTagsFor(errorMode, files = readClient(SCRIPTS_DIR), modules = '') {
   const script = (name) => `<script>${files[name]}</script>\n`;
-  const cfg = errorMode ? { error: true } : { error: false, build: buildOf(MODULES, files) };
+  const cfg = errorMode ? { error: true } : { error: false, build: buildOf(modules, files) };
   // the progress widget and the ask/comment actions are for the served page; the error page has nothing to count
   return `\n<script>window.REVIEW_SERVER = ${JSON.stringify(cfg)};</script>\n${script('connection-state.js')}${script('thread-view.js')}${script('review-client.js')}${errorMode ? '' : script('progress-widget.js') + script('item-actions.js')}`;
 }
@@ -648,7 +665,7 @@ function errorPage(message) {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Review: render error</title>
 <style>:root{color-scheme:light dark;--bg:#faf9fc;--fg:#1e1c24;--rule:#d9d5e0}@media (prefers-color-scheme:dark){:root{--bg:#16141a;--fg:#e6e3ec;--rule:#3b3646}}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}main{max-width:60rem;margin:2rem auto;padding:0 1rem}pre{white-space:pre-wrap;border:1px solid var(--rule);padding:1rem}</style>
-</head><body><main><h1>The page can't be rendered</h1><p>Fix the file and save it; this page reloads by itself.</p><pre>${esc(message)}</pre></main>${clientTags(true)}</body></html>`;
+</head><body><main><h1>The page can't be rendered</h1><p>Fix the file and save it; this page reloads by itself.</p><pre>${esc(message)}</pre></main>${clientTagsFor(true)}</body></html>`;
 }
 
 // ---- The reply command -------------------------------------------------------
@@ -658,7 +675,7 @@ function errorPage(message) {
 // FileError and nothing is written, unless `dropInvalid`: then the reply is
 // written without it, and the question says why it was left out.
 // Returns { question, dropped }.
-export function reply(dir, id, text, { proposal = null, dropInvalid = false } = {}) {
+export function reply(dir, id, text, { adapter = plannerAdapter, proposal = null, dropInvalid = false } = {}) {
   dir = path.resolve(dir);
   const reviewDir = path.join(dir, 'review');
   const questions = readQuestions(reviewDir);
@@ -667,13 +684,13 @@ export function reply(dir, id, text, { proposal = null, dropInvalid = false } = 
   const q = questions.find((x) => x && typeof x === 'object' && x.id === id);
   if (proposal && q) {
     try {
-      let model;
+      let targets;
       try {
-        model = render(dir, {}, currentReader(dir)).model; // while a revision holds, what the reviewer sees
+        targets = adapter.targets(adapter.load(dir, currentReader(dir)).model); // while a revision holds, what the reviewer sees
       } catch (e) {
         throw new FileError(`the proposal can't be checked, because the plan can't be read: ${String(e.message).split('\n')[0]}`);
       }
-      stored = checkProposal(model, targetsOf(model), q, proposal, readAnswers(reviewDir));
+      stored = checkProposal(targets, q, proposal, readAnswers(reviewDir));
     } catch (e) {
       if (!(e instanceof FileError) || !dropInvalid) throw e;
       dropped = e.message;
@@ -696,17 +713,15 @@ function proposalFrom(flags) {
 // { at }). An address already in answers.yaml is used as it stands, so an
 // entry whose item has since gone from the plan can still get its outcome;
 // any other is resolved against the plan. Returns the entry written.
-export function outcome(dir, address, text) {
+export function outcome(dir, address, text, { adapter = plannerAdapter } = {}) {
   dir = path.resolve(dir);
   const reviewDir = path.join(dir, 'review');
   const entries = readAnswers(reviewDir);
-  let m = null;
   let targets = null;
   try {
-    m = render(dir, {}, currentReader(dir)).model; // while a revision holds, what the reviewer sees
-    targets = targetsOf(m);
+    targets = adapter.targets(adapter.load(dir, currentReader(dir)).model); // while a revision holds, what the reviewer sees
   } catch {} // the plan can't be read: only an address in the file works
-  const { entries: next, entry } = setOutcome(entries, address, text, { m, targets });
+  const { entries: next, entry } = setOutcome(entries, address, text, { targets });
   writeAnswers(reviewDir, next);
   return entry;
 }
@@ -715,18 +730,18 @@ export function outcome(dir, address, text) {
 
 // Starts or renews the mark. A fresh start needs a plan that reads, since its
 // copy is what the page shows until the revision ends. Returns the exit code.
-export function markRevising(dir, minutesFlag, { err = (l) => console.error(l) } = {}) {
+export function markRevising(dir, minutesFlag, { adapter = plannerAdapter, err = (l) => console.error(l) } = {}) {
   const minutes = minutesFlag === undefined ? DEFAULT_MINUTES : Number(minutesFlag);
   if (revisionStatus(path.resolve(dir)).status !== 'holding') {
     try {
-      render(path.resolve(dir));
+      adapter.render(adapter.load(path.resolve(dir)).model);
     } catch (e) {
-      if (!(e instanceof LoadError)) throw e;
+      if (!adapter.isLoadError(e)) throw e;
       err(`Not marked: the plan can't be read now, so there is no complete version to show while you revise it. ${String(e.message).split('\n')[0]}`);
       return 1;
     }
   }
-  const { how, status } = startRevision(dir, { minutes });
+  const { how, status } = startRevision(dir, adapter, { minutes });
   const until = `until \`revised\`, or for ${minutes} minutes if nothing renews it (run revising again to renew)`;
   if (how === 'renewed') err(`Renewed the mark: the page shows the plan as it was at ${status.started}, ${until}.`);
   else err(`${how === 'restarted' ? 'The earlier mark had stopped holding, so this is a new copy. ' : ''}Marked: the review page shows the plan as it is now, ${until}.`);
@@ -735,16 +750,17 @@ export function markRevising(dir, minutesFlag, { err = (l) => console.error(l) }
 
 // Ends the mark, then says how the files render now. Returns the exit code:
 // 1 when the plan can't be read (the page then says so).
-export function markRevised(dir, { err = (l) => console.error(l) } = {}) {
+export function markRevised(dir, { adapter = plannerAdapter, err = (l) => console.error(l) } = {}) {
   const was = endRevision(dir);
   if (was.status === 'none') err('There was no revision mark.');
   else err(was.status === 'unfinished' ? `Ended the mark, which had stopped holding (${was.reason}).` : 'Ended the mark: the review page now offers the revised plan.');
   try {
-    const { lines } = render(path.resolve(dir));
+    const { model, lines } = adapter.load(path.resolve(dir));
+    adapter.render(model);
     for (const l of lines) err(l);
     return 0;
   } catch (e) {
-    if (!(e instanceof LoadError)) throw e;
+    if (!adapter.isLoadError(e)) throw e;
     err(`The revised plan can't be read, and the page says so: ${String(e.message).split('\n')[0]}`);
     return 1;
   }
@@ -934,7 +950,7 @@ async function main(argv) {
     stopOn(s.close);
     return null; // keeps running
   } catch (e) {
-    console.error(e instanceof LoadError || e instanceof FileError ? e.message : `Failed: ${e.stack ?? e}`);
+    console.error(e instanceof StartError || e instanceof FileError ? e.message : `Failed: ${e.stack ?? e}`);
     return 1;
   }
 }

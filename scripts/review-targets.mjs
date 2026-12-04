@@ -1,8 +1,10 @@
 // What a reviewer's answer or question can point at, worked out from a
 // model: notes (by key), spec items (by reference) and the walkthrough
-// itself (by address). Used by the review server and its file formats.
+// itself (by address). The planner adapter's targets(); see
+// review-address.mjs for the shape and how an entry finds one.
 
 import { anchorHref } from './links.mjs';
+import { contentHash } from './review-files.mjs';
 import { resolveRef } from './resolve.mjs';
 import { plain } from './util.mjs';
 
@@ -34,16 +36,24 @@ const short = (s, n = 80) => {
 export function targetsOf(m) {
   const notes = m.notes
     .filter((n) => n.key)
-    .map((n) => ({ note: n.key, kind: n.kind, level: n.lvl, on: n.onRef ?? null, name: short(n.text), dom: n.id }));
+    .map((n) => ({
+      note: n.key, kind: n.kind, level: n.lvl, on: n.onRef ?? null, name: short(n.text), dom: n.id,
+      accepts: n.kind === 'unresolved' ? ['answer', 'comment'] : ['verdict', 'comment'],
+      what: `a ${n.kind} note`,
+      info: { kind: n.kind, ...(n.onRef ? { about: n.onRef } : {}) },
+      // what a proposal on it was made against: rewording it makes the proposal stale
+      wording: [n.kind, n.text, n.alternative ?? ''],
+    }));
   const items = [];
   for (const c of m.components) items.push(item('component', c.key));
-  for (const r of m.requirements) items.push(item('requirement', r.key));
+  for (const r of m.requirements) items.push({ ...item('requirement', r.key), reviewed: reviewedOf(r) });
   for (const c of m.connections) items.push(item('connection', c.key));
   for (const c of m.constraints) items.push(item('constraint', c.key));
   for (const c of m.noGos) items.push(item('no-go', c.key));
 
   // `dom` is the element's id on the page; the summary has none, so it has a selector
-  const walkthrough = [{ at: 'summary', name: 'Summary', dom: null, sel: '.top > .summary' }];
+  const walk = (t) => ({ ...t, accepts: ['comment'], what: 'part of the walkthrough', info: { ...(t.section ? { section: t.section } : {}), ...(t.block ? { block: t.block } : {}) } });
+  const walkthrough = [walk({ at: 'summary', name: 'Summary', dom: null, sel: '.top > .summary' })];
   const used = new Map();
   m.sections.forEach((s, si) => {
     let name = s.key || slug(s.title);
@@ -51,46 +61,48 @@ export function targetsOf(m) {
     used.set(name, n);
     if (n > 1) name = `${name}-${n}`;
     const at = `story.${name}`;
-    walkthrough.push({ at, section: s.title, name: s.title, dom: `section-${si + 1}` });
+    walkthrough.push(walk({ at, section: s.title, name: s.title, dom: `section-${si + 1}` }));
     const perType = new Map();
     s.blocks.forEach((b, bi) => {
       const k = (perType.get(b.type) ?? 0) + 1;
       perType.set(b.type, k);
-      walkthrough.push({ at: `${at}.${b.type}-${k}`, section: s.title, block: b.type, name: b.caption ? short(b.caption) : `${b.type} ${k} in "${s.title}"`, dom: `s${si + 1}-b${bi + 1}` });
+      walkthrough.push(walk({ at: `${at}.${b.type}-${k}`, section: s.title, block: b.type, name: b.caption ? short(b.caption) : `${b.type} ${k} in "${s.title}"`, dom: `s${si + 1}-b${bi + 1}` }));
     });
   });
-  return { notes, items, walkthrough };
+  return { notes, items, walkthrough, resolve: (value) => resolveOn(m, value) };
 }
 
 function item(type, key) {
-  return { on: ITEM_TYPES[type](key), type, key, name: key, dom: anchorHref({ type, key }).slice(1) };
+  return {
+    on: ITEM_TYPES[type](key), type, key, name: key, dom: anchorHref({ type, key }).slice(1),
+    accepts: type === 'requirement' ? ['cases', 'missing', 'comment'] : ['comment'],
+    what: `a ${type}`,
+    label: `${type} ${key}`,
+  };
 }
 
-// Finds what an entry points at. Returns { kind: 'note' | 'item' |
-// 'walkthrough', target } or { error }. An entry names exactly one of
-// note, on and at.
-export function findTarget(m, targets, entry) {
-  const named = ['note', 'on', 'at'].filter((f) => entry[f] !== undefined && entry[f] !== null);
-  if (named.length !== 1) return { error: 'name exactly one of note, on and at' };
-  const [field] = named;
-  const value = entry[field];
-  if (typeof value !== 'string' || !value.trim()) return { error: `${field} must be text` };
-  if (field === 'note') {
-    const t = targets.notes.find((n) => n.note === value);
-    return t ? { kind: 'note', target: t } : { error: `there is no note "${value}"` };
-  }
-  if (field === 'at') {
-    const t = targets.walkthrough.find((w) => w.at === value);
-    return t ? { kind: 'walkthrough', target: t } : { error: `there is no part of the walkthrough at "${value}"` };
-  }
+// A reference as a reviewer or an agent may write it, as the canonical `on`
+// of the item it names.
+function resolveOn(m, value) {
   const r = resolveRef(value, m.index);
   if (!r.ok) return { error: `${value}: ${r.reason}` };
   if (!ITEM_TYPES[r.anchor.type] || r.anchor.key === undefined) {
     return { error: `${value} is not a component, requirement, connection, constraint or no-go` };
   }
-  const t = targets.items.find((x) => x.type === r.anchor.type && x.key === r.anchor.key);
-  return t ? { kind: 'item', target: t } : { error: `${value} is not on the page` };
+  return { on: ITEM_TYPES[r.anchor.type](r.anchor.key) };
 }
 
-// The address an entry is stored under, for matching entries to each other.
-export const targetId = (e) => (e.note != null ? `note:${e.note}` : e.at != null ? `at:${e.at}` : `on:${e.on}`);
+// ---- What was reviewed ------------------------------------------------------
+// A "cases: reviewed" tick is for the requirement as it read then: its title,
+// statement, background and cases. Its tags and level are left out: rating it
+// differently doesn't change what was read.
+const reviewedOf = (r) => [r.title ?? '', r.statement ?? '', r.background ?? null, r.items ?? []];
+
+// The hash a tick on requirement `on` records, or null when the model has no
+// such requirement. `m` needs only its requirements.
+export function casesHash(m, on) {
+  const key = /^requirements\.(.+)$/.exec(String(on ?? ''))?.[1];
+  const r = key ? m.requirements.find((x) => x.key === key) : null;
+  return r ? contentHash(reviewedOf(r)) : null;
+}
+

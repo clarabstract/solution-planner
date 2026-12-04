@@ -4,12 +4,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
+import { rich } from '../links.mjs';
 import { markdown, splitReplyMeta } from '../markdown.mjs';
 import { buildModel } from '../resolve.mjs';
 import { fixtureLoaded } from './helpers.mjs';
 
 const m = buildModel(fixtureLoaded());
-const md = (s) => markdown(m, s);
+const md = (s) => markdown(s, (t) => rich(m, t));
 const REF = '{solution-spec.components.send-reminders}';
 
 test('markdown: paragraphs, emphasis, code, headings, quotes', () => {

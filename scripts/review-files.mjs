@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Document, parse } from 'yaml';
-import { findTarget, targetId } from './review-targets.mjs';
+import { addressOf, findTarget, targetId } from './review-address.mjs';
 import { isObject } from './util.mjs';
 
 export const ANSWERS = 'answers.yaml';
@@ -100,30 +100,23 @@ export const SERVER_FIELDS = ['proposed-by', 'reviewed-hash'];
 // page that sends an entry back with it is not refused.
 export const DERIVED_FIELDS = ['casesChanged'];
 
-// Which fields an entry may hold, given what it points at.
-function allowedFields(found) {
-  if (found.kind === 'note') return found.target.kind === 'unresolved' ? ['answer', 'comment'] : ['verdict', 'comment'];
-  if (found.kind === 'item' && found.target.type === 'requirement') return ['cases', 'missing', 'comment'];
-  return ['comment'];
-}
-
-// Checks one entry against the plan as it is now and returns it in its stored
+// Checks one entry against the plan as it is now (its targets; see
+// review-address.mjs) and returns it in its stored
 // form: the target written canonically, empty fields left out. Throws a
 // FileError saying what's wrong.
-export function normalizeAnswer(m, targets, raw) {
+export function normalizeAnswer(targets, raw) {
   if (!isObject(raw)) throw new FileError('an answer must be a mapping');
-  const found = findTarget(m, targets, raw);
+  const found = findTarget(targets, raw);
   if (found.error) throw new FileError(found.error);
-  const allowed = allowedFields(found);
+  const allowed = found.target.accepts;
   // the planner's outcome is never taken from here: the server carries it over (see carryOutcome)
   const fieldsIn = Object.keys(raw).filter((k) => !['note', 'on', 'at', ...PLANNER_FIELDS, ...SERVER_FIELDS, ...DERIVED_FIELDS].includes(k));
   for (const k of fieldsIn) {
     if (!allowed.includes(k)) {
-      const what = found.kind === 'note' ? `a ${found.target.kind} note` : found.kind === 'item' ? `a ${found.target.type}` : 'part of the walkthrough';
-      throw new FileError(`${k} is not something an answer on ${what} can hold (it can hold ${allowed.join(', ')})`);
+      throw new FileError(`${k} is not something an answer on ${found.target.what} can hold (it can hold ${allowed.join(', ')})`);
     }
   }
-  const out = found.kind === 'note' ? { note: found.target.note } : found.kind === 'item' ? { on: found.target.on } : { at: found.target.at };
+  const out = addressOf(found);
   if (raw.verdict !== undefined && raw.verdict !== null) {
     if (!VERDICTS.includes(raw.verdict)) throw new FileError('verdict must be accept or overrule');
     out.verdict = raw.verdict;
@@ -185,30 +178,30 @@ export function carryProposedBy(entries, entry) {
 }
 
 // ---- What was reviewed ------------------------------------------------------
-// A "cases: reviewed" tick is for the requirement as it read then. The server
-// stores a hash of its wording and cases with the tick (reviewed-hash), and a
-// tick whose hash no longer matches doesn't count: the page shows the cases as
-// changed since review, and asks for them again.
+// A "cases: reviewed" tick is for the item as it read then. The server stores
+// a hash of what the tick covers (the target's `reviewed`) with the tick
+// (reviewed-hash), and a tick whose hash no longer matches doesn't count: the
+// page shows the cases as changed since review, and asks for them again.
 
-// The requirement's title, statement, background and cases. Its tags and
-// level are left out: rating it differently doesn't change what was read.
-export function casesHash(m, on) {
-  const key = /^requirements\.(.+)$/.exec(String(on ?? ''))?.[1];
-  const r = key ? m.requirements.find((x) => x.key === key) : null;
-  if (!r) return null;
-  return hash16(JSON.stringify([r.title ?? '', r.statement ?? '', r.background ?? null, r.items ?? []]));
+// The hash of a value, as stored for what was reviewed or proposed against.
+export const contentHash = (v) => hash16(JSON.stringify(v));
+
+// The hash a tick on `on` records now, or null when nothing there can be reviewed.
+function reviewedHash(targets, on) {
+  const t = on == null ? null : targets.items.find((x) => x.on === on);
+  return t && t.reviewed !== undefined ? contentHash(t.reviewed) : null;
 }
 
 // A save from the page: `fresh` (the reviewer ticked the box just now, on the
-// page as the server has it) records the hash of the requirement as it is.
+// page as the server has it) records the hash of the item as it is.
 // Otherwise the hash on file is kept while the tick stays, so saving a
 // comment or a missing case never makes an old tick current.
-export function stampReviewed(m, entries, entry, { fresh = false } = {}) {
+export function stampReviewed(targets, entries, entry, { fresh = false } = {}) {
   const out = { ...entry };
   delete out['reviewed-hash'];
   if (out.cases !== 'reviewed' || out.on == null) return out;
   if (fresh) {
-    const h = casesHash(m, out.on);
+    const h = reviewedHash(targets, out.on);
     if (h) out['reviewed-hash'] = h;
     return out;
   }
@@ -217,13 +210,13 @@ export function stampReviewed(m, entries, entry, { fresh = false } = {}) {
   return out;
 }
 
-// null when the entry has no tick or the tick is for the requirement as it is
-// now; 'changed' when the wording or cases changed since; 'unrecorded' when
-// the tick was saved before the page recorded what was reviewed.
-export function casesState(m, entry) {
+// null when the entry has no tick or the tick is for the item as it is now;
+// 'changed' when what it covers changed since; 'unrecorded' when the tick
+// was saved before the page recorded what was reviewed.
+export function casesState(targets, entry) {
   if (!isObject(entry) || entry.cases !== 'reviewed' || entry.on == null) return null;
-  const now = casesHash(m, entry.on);
-  if (!now) return null; // the requirement is gone: staleAnswers reports it
+  const now = reviewedHash(targets, entry.on);
+  if (!now) return null; // the item is gone: staleAnswers reports it
   if (typeof entry['reviewed-hash'] !== 'string') return 'unrecorded';
   return entry['reviewed-hash'] === now ? null : 'changed';
 }
@@ -232,9 +225,9 @@ export function casesState(m, entry) {
 // (so an entry whose item the planner has since removed can still get one),
 // else by the address resolved against the plan. With no entry yet, one is
 // added holding only the outcome. `address` is { note } | { on } | { at }.
-// `m` and `targets` may be null when the plan can't be read; then only an
-// address already in the file works.
-export function setOutcome(entries, address, text, { m = null, targets = null, now = new Date() } = {}) {
+// `targets` may be null when the plan can't be read; then only an address
+// already in the file works.
+export function setOutcome(entries, address, text, { targets = null, now = new Date() } = {}) {
   const named = ['note', 'on', 'at'].filter((f) => address[f] !== undefined && address[f] !== null);
   if (named.length !== 1) throw new FileError('name exactly one of --note, --on and --at');
   const outcome = cleanText(text, 'the outcome');
@@ -242,10 +235,10 @@ export function setOutcome(entries, address, text, { m = null, targets = null, n
   let i = entries.findIndex((e) => isObject(e) && targetId(e) === targetId(address));
   let key = address;
   if (i < 0) {
-    if (!m) throw new FileError(`answers.yaml has no entry for ${targetId(address)}, and the plan can't be read to find it`);
-    const found = findTarget(m, targets, address);
+    if (!targets) throw new FileError(`answers.yaml has no entry for ${targetId(address)}, and the plan can't be read to find it`);
+    const found = findTarget(targets, address);
     if (found.error) throw new FileError(`answers.yaml has no entry for ${targetId(address)}, and ${found.error}`);
-    key = found.kind === 'note' ? { note: found.target.note } : found.kind === 'item' ? { on: found.target.on } : { at: found.target.at };
+    key = addressOf(found);
     i = entries.findIndex((e) => isObject(e) && targetId(e) === targetId(key));
   }
   const next = entries.slice();
@@ -257,11 +250,11 @@ export function setOutcome(entries, address, text, { m = null, targets = null, n
 
 // Entries that no longer fit the plan: their target is gone, or they hold a
 // field it can't take (a note that changed kind). They stay in the file.
-export function staleAnswers(m, targets, entries) {
+export function staleAnswers(targets, entries) {
   const out = [];
   for (const e of entries) {
     try {
-      normalizeAnswer(m, targets, e);
+      normalizeAnswer(targets, e);
     } catch (err) {
       out.push({ entry: e, reason: err.message });
     }
@@ -269,10 +262,10 @@ export function staleAnswers(m, targets, entries) {
   return out;
 }
 
-export function staleQuestions(m, targets, questions) {
+export function staleQuestions(targets, questions) {
   return questions
     .filter((q) => isObject(q))
-    .map((q) => ({ q, found: findTarget(m, targets, { note: q.note, on: q.on, at: q.at }) }))
+    .map((q) => ({ q, found: findTarget(targets, { note: q.note, on: q.on, at: q.at }) }))
     .filter((x) => x.found.error)
     .map((x) => ({ id: x.q.id, reason: x.found.error }));
 }
@@ -284,28 +277,23 @@ export function nextQuestionId(questions) {
   return `q${n + 1}`;
 }
 
-export function newQuestion(m, targets, raw, questions, now = new Date()) {
+export function newQuestion(targets, raw, questions, now = new Date()) {
   if (!isObject(raw)) throw new FileError('a question must be a mapping');
   for (const k of Object.keys(raw)) if (!['note', 'on', 'at', 'text'].includes(k)) throw new FileError(`a question has no field ${k}`);
-  const found = findTarget(m, targets, raw);
+  const found = findTarget(targets, raw);
   if (found.error) throw new FileError(found.error);
   const text = cleanText(raw.text, 'text');
   if (!text) throw new FileError('a question needs text');
-  const q = { id: nextQuestionId(questions) };
-  if (found.kind === 'note') q.note = found.target.note;
-  else if (found.kind === 'item') q.on = found.target.on;
-  else q.at = found.target.at;
+  const q = { id: nextQuestionId(questions), ...addressOf(found) };
   Object.assign(q, { text, asked: now.toISOString(), status: 'open' });
   return { question: q, target: found };
 }
 
-// The one stdout line that wakes a watching agent.
+// The one stdout line that wakes a watching agent: the question's address,
+// what the target adds of itself (its info), its name and the text.
 export function questionLine(q, found) {
   const t = found.target;
-  const info = { id: q.id };
-  if (q.note) Object.assign(info, { note: q.note, kind: t.kind, ...(t.on ? { about: t.on } : {}) });
-  else if (q.on) info.on = q.on;
-  else Object.assign(info, { at: q.at, ...(t.section ? { section: t.section } : {}), ...(t.block ? { block: t.block } : {}) });
+  const info = { id: q.id, ...addressIn(q), ...(t.info ?? {}) };
   info.name = t.name;
   info.text = q.text;
   return `QUESTION ${JSON.stringify(info)}`;
@@ -338,16 +326,13 @@ export const PROPOSAL_FIELDS = ['verdict', 'answer', 'comment'];
 // (bidirectional overrides and isolates, the directional marks)
 const HIDDEN_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/;
 const hash16 = (s) => createHash('sha256').update(s).digest('base64url').slice(0, 16);
-const addressOf = (found) => (found.kind === 'note' ? { note: found.target.note } : found.kind === 'item' ? { on: found.target.on } : { at: found.target.at });
 const entryAt = (entries, id) => entries.find((e) => isObject(e) && targetId(e) === id);
 const addressIn = (x) => Object.fromEntries(['note', 'on', 'at'].filter((k) => x[k] !== undefined && x[k] !== null).map((k) => [k, x[k]]));
 
-// What a note says (its kind, text and alternative), so a proposal can tell
-// it was reworded since. Only notes have one.
-export function targetHash(m, found) {
-  if (found.kind !== 'note') return null;
-  const n = m.notes.find((x) => x.key === found.target.note);
-  return n ? hash16(JSON.stringify([n.kind, n.text, n.alternative ?? ''])) : null;
+// What the target says (its `wording`), so a proposal can tell it was
+// reworded since. Only targets with wording have one.
+export function targetHash(found) {
+  return found.target.wording !== undefined ? contentHash(found.target.wording) : null;
 }
 // What is recorded now in the fields a proposal would set
 const recordedOf = (entry, keys) => Object.fromEntries(keys.filter((k) => entry && typeof entry[k] === 'string' && entry[k]).map((k) => [k, entry[k]]));
@@ -358,10 +343,10 @@ export const recordedHash = (entry, keys) => hash16(JSON.stringify(recordedOf(en
 // target written canonically, the fields, and the two hashes that later tell
 // whether it is out of date. `raw` is { note?, verdict?, answer?, comment? };
 // without `note` the target is the question's own. Throws a FileError.
-export function checkProposal(m, targets, q, raw, answers) {
+export function checkProposal(targets, q, raw, answers) {
   if (!isObject(raw)) throw new FileError('a proposal must be a mapping');
   for (const k of Object.keys(raw)) if (!['note', ...PROPOSAL_FIELDS].includes(k)) throw new FileError(`a proposal has no field ${k}`);
-  const found = findTarget(m, targets, raw.note !== undefined && raw.note !== null ? { note: raw.note } : addressIn(q));
+  const found = findTarget(targets, raw.note !== undefined && raw.note !== null ? { note: raw.note } : addressIn(q));
   if (found.error) throw new FileError(`the proposal's target: ${found.error}`);
   const fields = {};
   for (const k of PROPOSAL_FIELDS) {
@@ -383,11 +368,11 @@ export function checkProposal(m, targets, q, raw, answers) {
   }
   const address = addressOf(found);
   try {
-    normalizeAnswer(m, targets, { ...address, ...fields });
+    normalizeAnswer(targets, { ...address, ...fields });
   } catch (e) {
     throw new FileError(`the proposal: ${e.message}`);
   }
-  const th = targetHash(m, found);
+  const th = targetHash(found);
   return { ...address, ...fields, ...(th ? { 'target-hash': th } : {}), 'recorded-hash': recordedHash(entryAt(answers, targetId(address)), keys) };
 }
 
@@ -401,18 +386,18 @@ export function checkProposal(m, targets, q, raw, answers) {
 //              says how, and `gone` that the target is no longer in the plan
 // `fp` is a fingerprint of the proposal, which a use must send back, so a
 // proposal replaced after the page showed it is never recorded unseen.
-export function proposalView(m, targets, answers, q) {
+export function proposalView(targets, answers, q) {
   const p = isObject(q) ? q.proposal : null;
   if (!isObject(p)) return null;
   const address = addressIn(p);
   const fields = Object.fromEntries(PROPOSAL_FIELDS.filter((k) => typeof p[k] === 'string' && p[k]).map((k) => [k, p[k]]));
   const keys = Object.keys(fields);
   const entry = entryAt(answers, targetId(address)) ?? {};
-  const found = findTarget(m, targets, address);
+  const found = findTarget(targets, address);
   const view = {
     fp: hash16(JSON.stringify([q.id, q.replied ?? '', address, fields])),
     target: address,
-    targetName: found.error ? targetId(address) : found.kind === 'note' ? `the note “${found.target.name}”` : found.kind === 'item' ? `${found.target.type} ${found.target.key}` : found.target.name,
+    targetName: found.error ? targetId(address) : found.kind === 'note' ? `the note “${found.target.name}”` : found.kind === 'item' ? found.target.label ?? found.target.name : found.target.name,
     elsewhere: targetId(address) !== targetId(addressIn(q)),
     fields,
     recorded: recordedOf(entry, keys),
@@ -423,11 +408,11 @@ export function proposalView(m, targets, answers, q) {
   const stale = (reason, gone = false) => ({ ...view, status: 'stale', reason, gone });
   if (found.error) return stale(`${found.kind === 'note' || address.note ? 'the note' : 'what'} it is on is no longer in the plan`, true);
   try {
-    normalizeAnswer(m, targets, { ...address, ...fields });
+    normalizeAnswer(targets, { ...address, ...fields });
   } catch (e) {
     return stale(`the target changed since: ${e.message}`, true);
   }
-  if (p['target-hash'] && p['target-hash'] !== targetHash(m, found)) return stale('the note has been reworded since');
+  if (p['target-hash'] && p['target-hash'] !== targetHash(found)) return stale('the note has been reworded since');
   if (p['recorded-hash'] !== recordedHash(entry, keys)) return stale('what is recorded there has changed since');
   return { ...view, status: 'open', replace: Object.keys(view.recorded).length > 0 };
 }
@@ -436,10 +421,10 @@ export function proposalView(m, targets, answers, q) {
 // restore (undo a dismiss). `fp` must be the fingerprint the page showed.
 // Returns { answers, questions, entry? } to write, or throws a FileError
 // (with .conflict when the proposal is out of date or has changed).
-export function actOnProposal(m, targets, answers, questions, { question, action, fp }, now = new Date()) {
+export function actOnProposal(targets, answers, questions, { question, action, fp }, now = new Date()) {
   const i = questions.findIndex((q) => isObject(q) && q.id === question);
   const q = i >= 0 ? questions[i] : null;
-  const view = q ? proposalView(m, targets, answers, q) : null;
+  const view = q ? proposalView(targets, answers, q) : null;
   if (!view) throw new FileError(`question ${question} has no proposed answer`);
   const conflict = (msg) => Object.assign(new FileError(msg), { conflict: true });
   if (fp !== view.fp) throw conflict('The proposed answer has changed since the page showed it. Read it again first');
@@ -456,7 +441,7 @@ export function actOnProposal(m, targets, answers, questions, { question, action
   if (view.status === 'dismissed') throw conflict('It was dismissed. Show it again first');
   if (view.status !== 'open') throw conflict(`It is out of date: ${view.reason ?? 'it was recorded, then changed'}. Use Edit first`);
   const old = entryAt(answers, targetId(view.target));
-  const entry = { ...stampReviewed(m, answers, carryOutcome(answers, normalizeAnswer(m, targets, { ...(old ?? view.target), ...view.fields }))), 'proposed-by': q.id };
+  const entry = { ...stampReviewed(targets, answers, carryOutcome(answers, normalizeAnswer(targets, { ...(old ?? view.target), ...view.fields }))), 'proposed-by': q.id };
   p.used = now.toISOString();
   const next = questions.slice();
   next[i] = { ...q, proposal: p };

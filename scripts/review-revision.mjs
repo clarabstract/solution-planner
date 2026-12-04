@@ -4,9 +4,10 @@
 //   node review-server.mjs revising <solution folder> [--minutes n]
 //   node review-server.mjs revised <solution folder>
 //
-// `revising` copies the files the page is built from (the spec, its draft,
-// the requirement files and the presentation, never the token, server.json,
-// answers or questions) to review/revising-snapshot/, then writes the mark,
+// `revising` copies the files the page is built from (the adapter's
+// files.snapshot: for the planner the spec, its draft, the requirement files
+// and the presentation; never the token, server.json, answers or questions)
+// to review/revising-snapshot/, then writes the mark,
 // review/revising.json. The server renders from the copy while the mark is
 // there and fresh, so a page loaded or a server restarted mid-revision still
 // shows the version from before it. Run again, it renews the mark and keeps
@@ -16,7 +17,7 @@
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { PRESENTATION_FILES, SPEC_FILES, fsReader } from './load.mjs';
+import { folderReader } from './readers.mjs';
 import { atomicWrite } from './review-files.mjs';
 
 export const MARK = 'revising.json';
@@ -39,14 +40,6 @@ const retry = (fn) => {
     }
   }
 };
-
-// The files a render reads, relative to the folder.
-function planFiles(dir) {
-  const reader = fsReader(dir);
-  const rels = [SPEC_FILES.draft, SPEC_FILES.approved, PRESENTATION_FILES.draft, PRESENTATION_FILES.approved].filter((r) => reader.exists(r));
-  for (const { group, file } of reader.requirementFiles()) rels.push(`spec/requirements/${group}/${file}`);
-  return rels;
-}
 
 // Where the mark stands at `now`:
 //   { status: 'none' }
@@ -74,14 +67,14 @@ export function revisionStatus(dir, now = Date.now()) {
   const base = { started: mark.started, touched: mark.touched };
   const expires = touched + minutes * 60000;
   if (now >= expires) return { status: 'unfinished', reason: `nothing renewed it for ${minutes} minutes`, ...base };
-  if (!existsSync(path.join(snapshotDir(dir), 'spec'))) return { status: 'unfinished', reason: 'its copy of the plan from before the revision is missing', ...base };
+  if (!existsSync(snapshotDir(dir))) return { status: 'unfinished', reason: 'its copy of the plan from before the revision is missing', ...base };
   return { status: 'holding', ...base, expires: new Date(expires).toISOString() };
 }
 
-// A reader (see load.mjs) over the copy, naming each file by its place in the
-// folder, so the page is the same as one rendered from those files.
+// A reader (see readers.mjs) over the copy, naming each file by its place in
+// the folder, so the page is the same as one rendered from those files.
 export function heldReader(dir) {
-  return { ...fsReader(snapshotDir(dir)), describe: (rel) => path.join(dir, rel) };
+  return folderReader(snapshotDir(dir), { describe: (rel) => path.join(dir, rel) });
 }
 
 // The reader for what the reviewer sees now: the copy while holding, else the disk.
@@ -96,10 +89,12 @@ function removeSnapshot(dir) {
 // Marks a revision as started, or renews the mark of one in progress.
 // Returns { how: 'started' | 'renewed' | 'restarted', status } ('restarted':
 // the mark had stopped holding, so the copy is taken again from the files).
-export function startRevision(dir, { minutes = DEFAULT_MINUTES, now = new Date() } = {}) {
+// The copy holds the adapter's files.snapshot.
+export function startRevision(dir, adapter, { minutes = DEFAULT_MINUTES, now = new Date() } = {}) {
   dir = path.resolve(dir);
   if (!(minutes > 0) || minutes > 24 * 60) throw new RevisionError('--minutes must be a number above 0, at most 1440');
-  if (!existsSync(path.join(dir, 'spec'))) throw new RevisionError(`${dir} has no spec/ folder`);
+  const wrong = adapter.check ? adapter.check(dir) : null;
+  if (wrong) throw new RevisionError(wrong);
   const reviewDir = path.join(dir, 'review');
   mkdirSync(reviewDir, { recursive: true });
   const before = revisionStatus(dir, now.getTime());
@@ -113,12 +108,12 @@ export function startRevision(dir, { minutes = DEFAULT_MINUTES, now = new Date()
   const tmp = path.join(reviewDir, `${SNAPSHOT}.tmp-${process.pid}`);
   rmSync(tmp, { recursive: true, force: true });
   try {
-    for (const rel of planFiles(dir)) {
+    for (const rel of adapter.files.snapshot(folderReader(dir))) {
       const to = path.join(tmp, rel);
       mkdirSync(path.dirname(to), { recursive: true });
       copyFileSync(path.join(dir, rel), to);
     }
-    mkdirSync(path.join(tmp, 'spec'), { recursive: true }); // a copy always has spec/, which is how a server knows it's there
+    mkdirSync(tmp, { recursive: true }); // an empty copy is still a copy
     retry(() => renameSync(tmp, snapshotDir(dir)));
   } catch (e) {
     rmSync(tmp, { recursive: true, force: true });
@@ -138,13 +133,17 @@ export function endRevision(dir) {
   return before;
 }
 
-// What an answering session is told while a revision is in progress, or null.
-export function revisionNote(dir) {
+// What an answering session is told while a revision is in progress, or
+// null. The adapter's answerer may word it for its own files: held(copy)
+// while the copy holds, `unfinished` after a revision that didn't end cleanly.
+export function revisionNote(dir, adapter = null) {
   const st = revisionStatus(path.resolve(dir));
+  const a = adapter?.answerer ?? {};
   if (st.status === 'holding') {
-    const fwd = (p) => p.replace(/\\/g, '/');
-    return `The planner is revising the plan right now, so the files in spec/ and review/presentation*.yaml may be half-edited. The reviewer sees the version from before the revision, and asks about that one. It is copied, with the same layout, to ${fwd(snapshotDir(path.resolve(dir)))}: read the spec, the requirement files and the presentation from there instead, and answer about that version. If the question touches something the revision may change, say so briefly.`;
+    const copy = snapshotDir(path.resolve(dir)).replace(/\\/g, '/');
+    if (a.held) return a.held(copy);
+    return `The files under review are being revised right now, so they may be half-edited. The reviewer sees the version from before the revision, and asks about that one. It is copied, with the same layout, to ${copy}: read the files from there instead, and answer about that version. If the question touches something the revision may change, say so briefly.`;
   }
-  if (st.status === 'unfinished') return "The planner's last revision of the plan didn't finish cleanly, so the files may be half-edited. If something in them looks inconsistent, say so rather than explaining it away.";
+  if (st.status === 'unfinished') return a.unfinished ?? "The last revision of the files under review didn't finish cleanly, so they may be half-edited. If something in them looks inconsistent, say so rather than explaining it away.";
   return null;
 }

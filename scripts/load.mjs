@@ -1,37 +1,36 @@
 // Reads a solution folder from disk: the spec, the requirement files and the
 // presentation. Nothing here interprets references.
 
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 import { AstBuilder, GherkinClassicTokenMatcher, Parser } from '@cucumber/gherkin';
 import { IdGenerator } from '@cucumber/messages';
+import { folderReader } from './readers.mjs';
 import { isObject } from './util.mjs';
 
 export class LoadError extends Error {}
 
 // A reader gives the loader a solution folder's files by path relative to the
 // folder ('spec/solution-spec.yaml'): describe(rel) names it in messages and
-// req.file, exists(rel), read(rel) returns the text, and requirementFiles()
-// lists [{ group, file }] under spec/requirements. fsReader reads the disk;
-// diff-sources.mjs builds one from a git commit.
-export function fsReader(dir) {
-  const reqDir = path.join(dir, 'spec', 'requirements');
+// req.file, exists(rel), read(rel) returns the text, list(rel) what is in a
+// folder (see readers.mjs), and requirementFiles() lists [{ group, file }]
+// under spec/requirements. fsReader reads the disk; the review server and
+// diff-sources.mjs give plannerReader one over a copy or a git commit.
+export function plannerReader(base) {
   return {
-    describe: (rel) => path.join(dir, rel),
-    exists: (rel) => existsSync(path.join(dir, rel)),
-    read: (rel) => readFileSync(path.join(dir, rel), 'utf8'),
+    ...base,
     requirementFiles() {
-      if (!existsSync(reqDir)) return [];
       const out = [];
-      for (const group of readdirSync(reqDir, { withFileTypes: true })) {
-        if (!group.isDirectory()) continue;
-        for (const file of readdirSync(path.join(reqDir, group.name))) out.push({ group: group.name, file });
+      for (const group of base.list('spec/requirements')) {
+        if (!group.dir) continue;
+        for (const file of base.list(`spec/requirements/${group.name}`)) out.push({ group: group.name, file: file.name });
       }
       return out;
     },
   };
 }
+
+export const fsReader = (dir) => plannerReader(folderReader(dir));
 
 function readYaml(reader, rel, what) {
   const file = reader.describe(rel);

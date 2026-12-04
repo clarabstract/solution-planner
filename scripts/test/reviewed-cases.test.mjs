@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { parse } from 'yaml';
-import { casesHash, casesState, stampReviewed } from '../review-files.mjs';
+import { casesState, stampReviewed } from '../review-files.mjs';
+import { casesHash, targetsOf } from '../review-targets.mjs';
 import { buildModel } from '../resolve.mjs';
 import { startServer } from '../review-server.mjs';
 import { FIXTURE, fixtureLoaded } from './helpers.mjs';
@@ -75,17 +76,18 @@ test('the hash follows the wording and the cases, not the level', () => {
 
 test('a fresh tick records the hash; other saves keep the one on file; no tick, no hash', () => {
   const m = buildModel(fixtureLoaded());
+  const T = targetsOf(m);
   const now = casesHash(m, ON);
-  const fresh = stampReviewed(m, [], { on: ON, cases: 'reviewed' }, { fresh: true });
+  const fresh = stampReviewed(T, [], { on: ON, cases: 'reviewed' }, { fresh: true });
   assert.equal(fresh['reviewed-hash'], now);
   const onFile = [{ on: ON, cases: 'reviewed', 'reviewed-hash': 'old-hash-0000000' }];
-  assert.equal(stampReviewed(m, onFile, { on: ON, cases: 'reviewed', comment: 'c' })['reviewed-hash'], 'old-hash-0000000');
-  assert.equal(stampReviewed(m, onFile, { on: ON, comment: 'c' })['reviewed-hash'], undefined);
-  assert.equal(stampReviewed(m, [], { on: ON, cases: 'reviewed', 'reviewed-hash': now })['reviewed-hash'], undefined, 'never taken from the page');
-  assert.equal(casesState(m, fresh), null);
-  assert.equal(casesState(m, onFile[0]), 'changed');
-  assert.equal(casesState(m, { on: ON, cases: 'reviewed' }), 'unrecorded');
-  assert.equal(casesState(m, { on: ON, comment: 'c' }), null);
+  assert.equal(stampReviewed(T, onFile, { on: ON, cases: 'reviewed', comment: 'c' })['reviewed-hash'], 'old-hash-0000000');
+  assert.equal(stampReviewed(T, onFile, { on: ON, comment: 'c' })['reviewed-hash'], undefined);
+  assert.equal(stampReviewed(T, [], { on: ON, cases: 'reviewed', 'reviewed-hash': now })['reviewed-hash'], undefined, 'never taken from the page');
+  assert.equal(casesState(T, fresh), null);
+  assert.equal(casesState(T, onFile[0]), 'changed');
+  assert.equal(casesState(T, { on: ON, cases: 'reviewed' }), 'unrecorded');
+  assert.equal(casesState(T, { on: ON, comment: 'c' }), null);
 });
 
 // ---- Through the server -------------------------------------------------------
