@@ -30,7 +30,7 @@
       }
     },
     "attention": {
-      "description": "Which spec items deserve more or less of the reviewer's attention than usual. The most specific entry that covers an item decides its level; everything else is normal.",
+      "description": "Single lines of a component's owns or does-not to flag. Item levels come from review/attention.json, not from this list, so every entry needs an item.",
       "type": "array",
       "items": {
         "$ref": "#/definitions/attentionEntry"
@@ -563,7 +563,8 @@
       "type": "object",
       "required": [
         "on",
-        "level"
+        "level",
+        "item"
       ],
       "additionalProperties": false,
       "properties": {

@@ -79,6 +79,7 @@ One entry per target, under `answers`. Each entry names its target with exactly 
 | A requirement | `cases` | `reviewed` once the reviewer has read its cases. The page asks this only of a `high` requirement; one already saved on another is kept and shown. It counts only while `reviewed-hash` matches the requirement as it is now; see [What a tick is for](#what-a-tick-is-for) |
 | | `missing` | Cases the reviewer thinks are missing, as a list of text. Added on the page only to a `high` requirement; saved ones show on any |
 | Anything | `comment` | Free text |
+| An item the attention-rater rated | `factors` | Corrections to the rater's factors, such as `factors: { impact: medium }`. Written from the page's factor popup. Logged by [`calibrate`](#calibrating) |
 | Anything, written by the planner | `outcome` | What was done about the entry. Written like a reply: the Markdown subset described under `reply` below |
 | | `resolved` | When the outcome was written, in ISO 8601 UTC |
 | A requirement, written by the server | `reviewed-hash` | A hash of the requirement's title, statement, background and cases as they were when the reviewer ticked `cases`. Never taken from the page |
@@ -104,6 +105,14 @@ node scripts/review-server.mjs outcome <solution folder> (--note <key> | --on <r
 It writes `outcome` and `resolved` on the entry with that address, replacing an earlier outcome. An address already in the file is used as it stands, so an entry whose item has since left the plan still takes one. Any other address is resolved against the plan, and if the entry doesn't exist yet it's added with only the outcome. It doesn't need the server to be running; a running server notices the change and shows the outcome under the comment, or under the note's verdict or answer. An entry with an outcome counts as settled.
 
 Only this command sets them. The page can't: a save from the page keeps the outcome already on file, and an entry that still has an outcome isn't removed when everything else in it is cleared.
+
+### Calibrating
+
+```
+node scripts/review-server.mjs calibrate <solution folder> --reviewers-root <root> --reviewer <name>
+```
+
+It logs every `factors` correction in the file to the reviewer's calibration log, through the attention-rater skill's log script. Run it before removing applied entries, because it reads them from the file. Like `reply` and `outcome`, it doesn't need the server to be running. The reviewers root and reviewer have no default.
 
 ## `questions.yaml`
 

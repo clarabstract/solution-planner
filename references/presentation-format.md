@@ -17,7 +17,7 @@ A revision outside version control drafts its changes as `presentation.draft.yam
 | `summary` | Yes | The plan in two or three sentences, for someone who reads nothing else |
 | `story` | Yes | The sections, in reading order. See [Story](#story) |
 | `notes` | No | What the reviewer has to weigh. See [Notes](#notes) |
-| `attention` | No | Which spec items deserve more or less of the reviewer's attention than usual. See [Attention](#attention) |
+| `attention` | No | Single lines of a component's `owns` or `does-not` to flag. Item levels come from `review/attention.json`. See [Attention](#attention) |
 
 ## Story
 
@@ -144,43 +144,35 @@ Write a note only when the person could reasonably decide differently, or would 
 
 ## Attention
 
-Every reviewable item has an attention level: `high`, `low`, or normal when nothing says otherwise. A note carries its own `level`. Spec items get theirs from the top-level `attention` list:
+Every reviewable item has an attention level. Item levels come from the ratings file, `review/attention.json`, written by the attention-rater skill (see its SKILL.md), not from this presentation. The page draws Review, Maybe and Skip as `high`, normal and `low`. Skip is the default: an item is only shown at a higher level because the rater found a reason. An item with no rating (the rater hasn't run yet, or the item was added since) shows at normal with no level pill. Each rated item shows a level pill and a popup with the factors behind it. The reviewer can correct "already decided", impact and reviewer leverage there, and the item is re-rated with the rater's rule. A note carries its own `level`.
+
+The `attention` list holds only single-line flags. They emphasise one line inside a component, not an item level:
 
 ```yaml
 attention:
-  - on: solution-spec.components.billing-service
-    level: high
-    why: It changes a service other things already depend on.
-  - on: requirements.report
-    level: low
-```
-
-Each entry has `on`, a reference, and `level`. A `high` entry also needs `why`, a few words the page shows beside the item. `on` covers the item and everything under it, so `requirements.report` covers every requirement in that activity, and the most specific entry wins. An entry can say `level: normal` to take one item back out of a wider `high` or `low`.
-
-One line of a component's `owns` or `does-not` can be rated without rating the component:
-
-```yaml
   - on: solution-spec.components.billing-service.does-not
     item: send anything to a client
     level: high
     why: Whoever sends has to be someone else.
 ```
 
-`item` is the line's exact text, and goes only with an `on` ending in `owns` or `does-not`. The level is `high` or `low`, never `normal`. A line that no longer matches is reported, since it was probably reworded, and so is a line given two entries; one rated both `high` and `low` shows as `high`.
+One line of a component's `owns` or `does-not` can be flagged without rating the component. An entry has `on`, a reference ending in `owns` or `does-not`, and `item`. An entry without `item` is not valid: a hand-set item level would bypass the rater's rule and the calibration log.
+
+`item` is the line's exact text. The level is `high` or `low`, never `normal`. A line that no longer matches is reported, since it was probably reworded, and so is a line given two entries; one rated both `high` and `low` shows as `high`.
 
 A `high` line needs `why`. The page marks it on the component's card and its reference entry, shows it without the card being opened, and lists it in the strip under its component. Flag a line when the ownership is surprising, or when a `does-not` decides who else must do something. Each flagged line counts as a high item below.
 
 A `low` line is a routine one, and `why` is optional. It keeps its place in the list, dimmed, and is read out as routine; it is never hidden or folded, in any view. A `why` shows only as the line's tooltip. A low line isn't in the strip, doesn't count towards the share rated high, and doesn't change the component's level or folding. Don't try to rate every line.
 
-| Level | When | The page |
+| Level (rating) | When | The page |
 | --- | --- | --- |
-| `high` | Getting it wrong is costly at these stakes, it's hard to reverse (a boundary, a contract, who owns data), you guessed with little to go on, or it's at odds with something the person said | Marks it, lists it first in a strip at the top, and shows its statement or purpose with the reason; its details and cases are still a click away |
-| normal | Everything else | Shows one line, with the rest a click away. A note is short already, so it's shown whole |
-| `low` | It's conventional, cheap to change later, or follows mechanically from something already reviewed, and nobody would overrule it | Folds it into a count, such as "12 routine items", that opens on demand |
+| `high` (Review) | Getting it wrong is costly at these stakes, it's hard to reverse (a boundary, a contract, who owns data), you guessed with little to go on, or it's at odds with something the person said | Marks it, lists it first in a strip at the top, and shows its statement or purpose with the reason; its details and cases are still a click away |
+| normal (Maybe) | Everything else | Shows one line, with the rest a click away. A note is short already, so it's shown whole |
+| `low` (Skip) | It's conventional, cheap to change later, or follows mechanically from something already reviewed, and nobody would overrule it | Folds it into a count, such as "12 routine items", that opens on demand |
 
-Rating a requirement `high` also asks the person to review its cases; no other cases are reviewed up front. So rate `high` any requirement where a case wrong in the lenient direction, which passes silently, would be serious, such as isolation or access control.
+A requirement rated `high` also asks the person to review its cases; no other cases are reviewed up front. If a requirement where a case wrong in the lenient direction, which passes silently, would be serious (isolation or access control, say) isn't rated `high`, say so in a note.
 
-Be strict in both directions. If a third of the plan is `high`, the mark means nothing, so keep it to roughly one item in seven. And rate `low` everything that honestly is, since each one is review time handed back. Hidden never means absent: the page says how many items it has folded away and where, the reference at the end is always complete, and one control shows everything.
+Skip is the default, and each Skip is review time handed back. Hidden never means absent: the page says how many items it has folded away and where, the reference at the end is always complete, and one control shows everything.
 
 ## What changed
 
@@ -208,5 +200,5 @@ The renderer reports these and still writes the page:
 - An `attention` entry that covers no component, requirement, constraint or no-go.
 - A note that is neither placed after its item nor collected by a `notes` block.
 - A note with no `key`, or with the same `key` as another; a section `key` that isn't kebab-case or is used twice.
-- A `high` attention entry with no `why`, and more than about one item in five rated `high`.
+- A `high` attention entry with no `why`.
 - A component, requirement, constraint or no-go that the story never shows.
