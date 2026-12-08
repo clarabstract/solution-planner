@@ -29,10 +29,13 @@ const hasNote = (logs, word) => logs.some((l) => l.startsWith('Token: ') && l.in
 test('a restart reuses the token, and says so', async () => {
   const dir = copy();
   const a = await start(dir);
-  assert.ok(hasNote(a.logs, 'new'));
   const first = a.s.token;
-  assert.equal(readFileSync(tokenFile(dir), 'utf8').trim(), first);
-  await a.s.close();
+  try {
+    assert.ok(hasNote(a.logs, 'new'), 'the fixture must not hold a token already (see fixture-clean.test.mjs)');
+    assert.equal(readFileSync(tokenFile(dir), 'utf8').trim(), first);
+  } finally {
+    await a.s.close();
+  }
   assert.ok(existsSync(tokenFile(dir)), 'the token survives a stop');
   assert.ok(!existsSync(path.join(dir, 'review', 'server.json')), 'the running-marker does not');
   const b = await start(dir);
