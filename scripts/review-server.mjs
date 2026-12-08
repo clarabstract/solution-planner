@@ -2,23 +2,28 @@
 // The plan's review server: the review viewer's server (the review-viewer
 // package) with the planner's adapter (review-adapter.mjs).
 //
-//   node review-server.mjs <solution folder> [--port n] [--allow-host <hostname>]... [--wake-command "<command line>"] [--wake-timeout <seconds>] [--session-id <id>] [--session-title <title>]
+//   node review-server.mjs <solution folder> [--port n] [--allow-host <hostname>]... [--wake-command "<command line>"] [--wake-timeout <seconds>] [--session-id <id>] [--session-title <title>] [--token <value> | --new-token] [--reviewers-root <dir>] [--reviewer <name>]
 //   node review-server.mjs watch <solution folder>
 //   node review-server.mjs reply <solution folder> <id> (--text "..." | --file <path>) [--propose-...]
-//   node review-server.mjs outcome <solution folder> (--note <key> | --on <ref> | --at <address>) (--text "..." | --file <path>)
+//   node review-server.mjs outcome <solution folder> (--note <key> | --on <ref> | --at <address> | --finding <id>) (--text "..." | --file <path>)
 //   node review-server.mjs revising <solution folder> [--minutes n]
 //   node review-server.mjs revised <solution folder>
+//   node review-server.mjs calibrate <solution folder> [--reviewers-root <dir>] [--reviewer <name>]
+//   node review-server.mjs reviewer [--reviewers-root <dir>] [--reviewer <name>]
 //   node review-server.mjs stamp-ticks <solution folder> --as-of <commit>[,<commit>...] [--dry-run]
 //
 // The first serves the review page, rendered fresh from the files on each
 // request, tells the page when spec/ or the presentation changes, and keeps
 // the reviewer's answers and questions in review/answers.yaml and
 // review/questions.yaml. The second waits for the page's questions, the
-// third writes the planner's reply to one, the fourth the planner's outcome
+// third writes the planner's reply to one (a find-decision question's reply
+// proposes a quote with --propose-quote), the fourth the planner's outcome
 // on an answer. The next two mark a revision in progress, during which the
-// server keeps showing the plan as it was before it. The last records what
-// was reviewed for "cases reviewed" ticks saved before that was recorded
-// (stamp-ticks.mjs). See references/review-answers-format.md.
+// server keeps showing the plan as it was before it. calibrate logs the
+// reviewer's factor corrections; reviewer prints the reviewers root and
+// reviewer it would use. The last records what was reviewed for "cases
+// reviewed" ticks saved before that was recorded (stamp-ticks.mjs). See
+// references/review-answers-format.md.
 //
 // The functions are the package's, with the planner's adapter unless another
 // is passed.
