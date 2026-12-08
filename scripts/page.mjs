@@ -5,6 +5,7 @@ import { anchorHref, entryLink, peekAttr, peekId, rich, richParagraphs } from '.
 import { layoutMap, renderFlow, renderMap } from './diagrams.mjs';
 import { countsOf } from './resolve.mjs';
 import { CSS, SCRIPT } from './style.mjs';
+import { MENU_BAR, MENU_DIALOG, MENU_SCRIPT } from 'review-viewer/menu.mjs';
 import { itemMarkers, targetsOf, walkMarkers } from './review-targets.mjs';
 import { esc, paragraphs, plain, plural, toList } from './util.mjs';
 
@@ -293,10 +294,6 @@ function countLine(m) {
   ].join(' · ');
 }
 
-// The phone menu: a button pinned at the top left and a modal panel the page script fills with the contents nav (see page-script.js). Without the script neither shows.
-const MENU_BUTTON = '<button type="button" class="menu-btn" aria-label="Menu" aria-haspopup="dialog" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" focusable="false"><path d="M3 6h16M3 11h16M3 16h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>';
-const MENU_DIALOG = '<dialog class="menu-dialog" aria-label="Menu"><div class="menu-head"><span class="menu-title">Menu</span><button type="button" class="menu-close" aria-label="Close menu">×</button><p class="menu-effect" aria-live="polite"></p></div><div class="menu-body"></div></dialog>';
-
 const VIEW = `<div class="view-ctl" role="radiogroup" aria-label="Detail" hidden><button type="button" role="radio" aria-checked="false" data-view="high">High only</button><button type="button" role="radio" aria-checked="true" data-view="default">Default</button><button type="button" role="radio" aria-checked="false" data-view="all">Everything</button></div>`;
 
 // Leaves the model as it found it, so one model can be rendered any number
@@ -317,7 +314,7 @@ export function renderPage(model, { bodyEnd = '' } = {}) {
     .join('\n');
 
   const toc = `<nav class="toc-nav" aria-label="Contents">${VIEW}<details class="toc" open><summary>Contents</summary><ol>
-${m.sections.map((s, i) => `<li><a href="#section-${i + 1}"><span class="num">${i + 1}.</span>${esc(s.title)}</a></li>`).join('\n')}
+${m.sections.map((s, i) => `<li><a href="#section-${i + 1}"><span class="num">${i + 1}.</span> ${esc(s.title)}</a></li>`).join('\n')}
 </ol><p class="group">Reference</p><ul>
 <li><a href="#reference-components">Components</a></li><li><a href="#reference-requirements">Requirements</a></li><li><a href="#reference-connections">Connections</a></li><li><a href="#reference-constraints">Constraints</a></li><li><a href="#reference-no-gos">No-gos</a></li>
 </ul><p class="group">Checks</p><ul><li><a href="#checks">Check results</a></li></ul></details></nav>`;
@@ -333,7 +330,7 @@ ${m.sections.map((s, i) => `<li><a href="#section-${i + 1}"><span class="num">${
 </head>
 <body>
 <div class="page" id="top">
-${MENU_BUTTON}
+${MENU_BAR}
 <header class="top">
 <h1><code>${esc(m.name)}</code> ${status}</h1>
 ${m.presentationDraft ? '<p class="counts presentation-draft"><strong>Presentation draft</strong> (presentation.draft.yaml)</p>' : ''}
@@ -355,7 +352,8 @@ ${MENU_DIALOG}
 <div hidden>
 ${peekTemplates(m)}
 </div>
-<script>${SCRIPT}</script>${bodyEnd}
+<script>${SCRIPT}</script>
+<script>${MENU_SCRIPT}</script>${bodyEnd}
 </body>
 </html>
 `;

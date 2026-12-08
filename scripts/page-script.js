@@ -643,100 +643,23 @@
   window.addEventListener('load', function () { setTimeout(offerReturn, 60); });
 
   // ---- The menu (below 61em, where the sidebar is not a sidebar) ------------------
-  // The contents nav (attention control, Changes control, contents) is one element.
-  // On a narrow screen it moves into a modal panel opened by a button pinned at the
-  // top left; on a wide one it goes back to the sidebar. So there is one set of
-  // controls: their state, saved settings and URL handling are the same in both.
-  var menuBtn = document.querySelector('.menu-btn');
-  var menuDlg = document.querySelector('dialog.menu-dialog');
-  var navEl = document.querySelector('nav.toc-nav');
-  var menuReopen = false;
-  if (menuBtn && menuDlg && navEl && navEl.parentNode && typeof menuDlg.showModal === 'function') (function () {
+  // The shared phone menu (review-viewer's menu.mjs, run after this script) moves the one
+  // contents nav into a panel. These hooks tidy the page as it opens and say what its
+  // controls did: the attention view, and the comparison if there is one.
+  window.reviewPage.beforeMenu = function () {
+    hidePop();
+    follow(); // the highlight is where the reader is now
+  };
+  window.reviewPage.menuEffect = function () {
     var root = document.documentElement;
-    var home = navEl.parentNode;
-    var body = menuDlg.querySelector('.menu-body');
-    var effect = menuDlg.querySelector('.menu-effect');
-    var side = window.matchMedia ? window.matchMedia('(min-width: 61em)') : { matches: true };
-    var REOPEN = 'review-menu-reopen:' + location.pathname + ':' + document.title;
-    function placeNav() {
-      if (!side.matches) {
-        if (navEl.parentNode !== body) body.appendChild(navEl);
-        var t = navEl.querySelector('details.toc');
-        if (t) t.open = true;
-      } else {
-        closeMenu();
-        if (navEl.parentNode !== home) home.insertBefore(navEl, home.firstChild);
-      }
-    }
-    // what the controls did, in a line: the attention view, and the comparison if there is one
-    function showEffect() {
-      var v = root.getAttribute('data-view') || 'default';
-      var n = document.querySelector('.first .count');
-      var out = [v === 'high' ? 'High only' + (n ? ': ' + n.textContent.trim() + ' to look at first' : '') : v === 'all' ? 'Everything shown' : 'Default detail'];
-      var c = document.querySelector('.chg-strip .chg-counts');
-      if (c && !root.classList.contains('chg-off')) out.push('Changes: ' + c.textContent.trim().replace(/^(.{70}).{3,}$/, '$1...') + (root.classList.contains('chg-only') ? ' (changed only)' : ''));
-      effect.textContent = out.join(' · ');
-    }
-    // with the on-screen keyboard up the panel shrinks to what is left, so its text boxes stay in reach
-    function sizeMenu() {
-      var vv = window.visualViewport;
-      var keyboard = vv && vv.scale <= 1.01 && window.innerHeight - vv.height > 120;
-      if (keyboard) menuDlg.style.setProperty('--menu-h', Math.round(vv.height) + 'px'); else menuDlg.style.removeProperty('--menu-h');
-    }
-    function tidy() {
-      if (!root.classList.contains('menu-open')) return;
-      root.classList.remove('menu-open');
-      menuBtn.setAttribute('aria-expanded', 'false');
-      if (menuBtn.offsetParent !== null || getComputedStyle(menuBtn).display !== 'none') menuBtn.focus({ preventScroll: true });
-    }
-    function closeMenu() { if (menuDlg.open) menuDlg.close(); tidy(); }
-    function openMenu() {
-      if (side.matches || menuDlg.open) return;
-      hidePop();
-      follow(); // the highlight is where the reader is now
-      showEffect();
-      sizeMenu();
-      root.classList.add('menu-open');
-      menuBtn.setAttribute('aria-expanded', 'true');
-      menuDlg.showModal();
-      menuDlg.querySelector('.menu-close').focus({ preventScroll: true });
-      var cur = navEl.querySelector('a[aria-current]');
-      if (cur) body.scrollTop += cur.getBoundingClientRect().top - body.getBoundingClientRect().top - (body.clientHeight - cur.offsetHeight) / 2;
-    }
-    root.classList.add('menu-on');
-    placeNav();
-    if (side.addEventListener) side.addEventListener('change', placeNav);
-    menuBtn.addEventListener('click', openMenu);
-    menuDlg.addEventListener('close', tidy); // Escape
-    menuDlg.addEventListener('click', function (e) {
-      if (e.target === menuDlg) { // the backdrop, or the panel's own padding
-        var r = menuDlg.getBoundingClientRect();
-        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeMenu();
-        return;
-      }
-      if (e.target.closest('.menu-close')) return closeMenu();
-      // a contents entry: close first, so the page can scroll; the link handler above then makes the jump
-      var a = e.target.closest('a[href^="#"]');
-      if (a && !a.getAttribute('target')) closeMenu();
-    });
-    // a control used in the panel leaves it open and says what happened
-    body.addEventListener('click', function () { setTimeout(showEffect, 0); });
-    body.addEventListener('change', function () { setTimeout(showEffect, 0); });
-    window.addEventListener('popstate', closeMenu);
-    window.addEventListener('load', function () { if (menuDlg.open) showEffect(); }); // the comparison's counts are added after this script
-    if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { if (menuDlg.open) sizeMenu(); });
-    // choosing a comparison reloads the page: the panel comes back open
-    window.reviewPage.keepMenu = function () { if (menuDlg.open) try { sessionStorage.setItem(REOPEN, String(Date.now())); } catch (e) {} };
-    try {
-      var at = Number(sessionStorage.getItem(REOPEN));
-      sessionStorage.removeItem(REOPEN);
-      menuReopen = Boolean(at) && Date.now() - at < 15000;
-    } catch (e) {}
-    window.reviewPage.openMenu = openMenu;
-    window.reviewPage.closeMenu = closeMenu;
-  })();
+    var v = root.getAttribute('data-view') || 'default';
+    var n = document.querySelector('.first .count');
+    var out = [v === 'high' ? 'High only' + (n ? ': ' + n.textContent.trim() + ' to look at first' : '') : v === 'all' ? 'Everything shown' : 'Default detail'];
+    var c = document.querySelector('.chg-strip .chg-counts');
+    if (c && !root.classList.contains('chg-off')) out.push('Changes: ' + c.textContent.trim().replace(/^(.{70}).{3,}$/, '$1...') + (root.classList.contains('chg-only') ? ' (changed only)' : ''));
+    return out.join(' · ');
+  };
 
   if (!restorePlace()) openTarget();
   update();
-  if (menuReopen && window.reviewPage.openMenu) window.reviewPage.openMenu();
 })();

@@ -58,7 +58,7 @@ test('story sections are numbered, in order, and in the table of contents', () =
     const at = html.indexOf(`<span class="num">${i + 1}.</span> ${t}</h2>`);
     assert.ok(at > last, t);
     last = at;
-    assert.match(html, new RegExp(`href="#section-${i + 1}"><span class="num">${i + 1}\\.</span>${t}`));
+    assert.match(html, new RegExp(`href="#section-${i + 1}"><span class="num">${i + 1}\\.</span> ${t}`));
   });
   assert.ok(html.indexOf('id="reference"') > last);
   assert.ok(html.indexOf('id="checks"') > html.indexOf('id="reference"'));

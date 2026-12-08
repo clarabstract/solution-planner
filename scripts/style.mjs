@@ -1,6 +1,7 @@
 // The page's inline stylesheet and script. No external resources.
 
 import { readFileSync } from 'node:fs';
+import { MENU_CSS } from 'review-viewer/menu.mjs';
 
 export const CSS = `
 :root {
@@ -126,7 +127,7 @@ html[data-view="high"] .fold-quiet > summary { display: block; }
 .toc a { display: block; padding: 0.15rem 0.5rem; text-decoration: none; }
 .toc a:hover { text-decoration: underline; }
 .toc a[aria-current] { font-weight: 600; background: var(--accent-tint); box-shadow: inset 3px 0 0 var(--accent); }
-.toc .num { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 0.35rem; }
+.toc .num { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 0.1rem; }
 .toc .group { margin: 0.7rem 0 0; padding-left: 0.5rem; color: var(--muted); font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; }
 @media (min-width: 61em) {
   .layout { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 2.5rem; align-items: start; }
@@ -372,35 +373,15 @@ ul.plain > li { padding: 0.6rem 0; border-bottom: 1px solid var(--rule); }
 }
 article:target, li:target { outline: 2px solid var(--accent); outline-offset: 3px; }
 
-/* the phone menu: where the sidebar is not a sidebar (below 61em) a button pinned top left opens
-   the contents nav as a panel (page-script.js moves the nav into it). Only with the script
-   (html.menu-on); wide screens never show either. */
-.menu-btn, .menu-dialog:not([open]) { display: none; }
-html.menu-open { overflow: hidden; scrollbar-gutter: stable; }
+/* the phone menu (review-viewer's menu.mjs): below 61em a bar pinned at the top opens the contents
+   nav as a panel. The bar takes the pinned section heading's place, so item headings pin under it. */
+${MENU_CSS}
 @media not all and (min-width: 61em) {
-  html.menu-on { --bar1: 44px; }
-  html.menu-on .page { padding-top: calc(44px + 0.5rem); }
-  /* under the connection banner (--conn-h), over the pinned headings, under everything that opens over the page */
-  html.menu-on .menu-btn { display: flex; align-items: center; justify-content: center; position: fixed; z-index: 5; top: var(--conn-h, 0px); left: 0; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background: var(--bg); color: var(--fg); cursor: pointer; }
-  html.menu-on main h2, html.menu-on .part > h3 { padding-left: 36px; }
-  html.menu-on main section.reference > h2, html.menu-on main .chg-strip h2 { padding-left: 0; }
-  .menu-dialog[open] { display: flex; flex-direction: column; position: fixed; inset: 0 auto auto 0; box-sizing: border-box; width: min(22rem, 88vw); max-width: none; height: 100vh; height: var(--menu-h, 100dvh); max-height: none; margin: 0; padding: 0; border: 0; border-right: 1px solid var(--accent); background: var(--bg); color: var(--fg); box-shadow: 4px 0 24px rgba(0, 0, 0, 0.35); overscroll-behavior: contain; animation: menu-in 0.2s ease-out; }
-  .menu-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
-  .menu-head { display: flex; flex-wrap: wrap; align-items: center; padding: 0 0 0 1rem; border-bottom: 1px solid var(--rule); }
-  .menu-title { flex: 1; font-weight: 700; }
-  .menu-close { min-width: 44px; min-height: 44px; border: 0; background: none; color: var(--fg); font: inherit; font-size: 1.6rem; line-height: 1; cursor: pointer; }
-  .menu-effect { flex-basis: 100%; margin: 0; padding: 0 1rem 0.5rem 0; color: var(--muted); font-size: 0.85rem; }
-  .menu-effect:empty { display: none; }
-  .menu-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.75rem 1rem 1.5rem; }
-  .menu-body .toc { border: 0; background: transparent; padding: 0; margin: 0; }
-  .menu-body .toc summary { display: none; }
-  .menu-body .toc a { display: flex; align-items: baseline; min-height: 44px; align-content: center; padding-top: 0.6rem; padding-bottom: 0.6rem; box-sizing: border-box; }
-  .menu-body .view-ctl button, .menu-body .chg-ctl select, .menu-body .chg-ctl input, .menu-body .chg-ctl button { min-height: 44px; }
-  .menu-body .chg-ctl input, .menu-body .chg-ctl select { font-size: 16px; }
-  .menu-btn:focus-visible, .menu-close:focus-visible { outline-offset: -3px; }
+  html.menu-on main h2, html.menu-on .part > h3 { position: static; }
+  html.menu-on [id] { scroll-margin-top: calc(var(--bar1) + var(--bar2) + 0.75rem); }
+  html.menu-on section.story[id], html.menu-on section.checks[id], html.menu-on .part > h3[id], html.menu-on #top { scroll-margin-top: var(--bar1); }
+  html.menu-on article[id], html.menu-on li[id], html.menu-on h4[id], html.menu-on .group[id] { scroll-margin-top: calc(var(--bar1) + 0.25rem); }
 }
-@keyframes menu-in { from { transform: translateX(-100%); } to { transform: none; } }
-@media (prefers-reduced-motion: reduce) { .menu-dialog[open] { animation: none; } }
 `;
 
 // The page's script is a file of its own (page-script.js), inlined here so
