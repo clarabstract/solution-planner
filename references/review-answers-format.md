@@ -80,6 +80,7 @@ One entry per target, under `answers`. Each entry names its target with exactly 
 | | `missing` | Cases the reviewer thinks are missing, as a list of text. Added on the page only to a `high` requirement; saved ones show on any |
 | Anything | `comment` | Free text |
 | An item the attention-rater rated | `factors` | Corrections to the rater's factors, such as `factors: { impact: medium }`. Written from the page's factor popup. Logged by [`calibrate`](#calibrating) |
+| | `decision` | A decision the reviewer says they already made, recorded from the popup: `{ quote, date, how: found | typed, question? }`. The server has already written it into `review/provenance.yaml` as `told` and corrected `decided` to yes; see [Already decided](#already-decided-find-where-i-said-it). Nothing to apply but keeping the provenance change |
 | Anything, written by the planner | `outcome` | What was done about the entry. Written like a reply: the Markdown subset described under `reply` below |
 | | `resolved` | When the outcome was written, in ISO 8601 UTC |
 | A requirement, written by the server | `reviewed-hash` | A hash of the requirement's title, statement, background and cases as they were when the reviewer ticked `cases`. Never taken from the page |
@@ -109,10 +110,10 @@ Only this command sets them. The page can't: a save from the page keeps the outc
 ### Calibrating
 
 ```
-node scripts/review-server.mjs calibrate <solution folder> --reviewers-root <root> --reviewer <name>
+node scripts/review-server.mjs calibrate <solution folder> [--reviewers-root <root>] [--reviewer <name>]
 ```
 
-It logs every `factors` correction in the file to the reviewer's calibration log, through the attention-rater skill's log script. Run it before removing applied entries, because it reads them from the file. Like `reply` and `outcome`, it doesn't need the server to be running. The reviewers root and reviewer have no default.
+It logs every `factors` correction in the file to the reviewer's calibration log, through the attention-rater skill's log script. Run it before removing applied entries, because it reads them from the file. Like `reply` and `outcome`, it doesn't need the server to be running. The reviewers root and reviewer come from the flags, else `REVIEWERS_ROOT` / `REVIEWER`, else the review-viewer settings file the page's **Reviewer settings** writes, else (reviewer only) the ratings file. `node scripts/review-server.mjs reviewer` prints what they come to.
 
 ## `questions.yaml`
 
@@ -178,6 +179,16 @@ node scripts/review-server.mjs reply <solution folder> <id> --text "..." --propo
 node scripts/review-server.mjs reply <solution folder> <id> --text "..." --propose-verdict accept|overrule [--propose-comment "..."] [--propose-on-note <key>]
 node scripts/review-server.mjs reply <solution folder> <id> --text "..." --propose-comment "..." [--propose-on-note <key>]
 ```
+
+### Already decided: find where I said it
+
+When the reviewer sets "already decided" to yes in the attention popup, the server asks a question with `kind: find-decision` on the item (its QUESTION line carries `"kind": "find-decision"`). Answer it by finding the reviewer's own words that decide the item, in your conversation with them or in files you may read, never your own summary of them, and never words that decide less than the item says. If you find them, say where in the reply and propose the quote:
+
+```
+node scripts/review-server.mjs reply <solution folder> <id> --text "You said it while we discussed bookings, 2 Dec." --propose-quote "no double booking" [--propose-date 2026-12-02]
+```
+
+The quote is their exact words, one paragraph, at most 400 characters. If you find nothing, say what you looked through, propose nothing, and ask where they think they said it. The reviewer confirms the quote with one click, or types the decision themselves; either way the server writes the `told` entry in `review/provenance.yaml` and corrects `decided` to yes. Don't write that entry yourself.
 
 A reply carries at most one proposal: a verdict with or without a comment, an answer (an `unresolved` note only), or a comment alone (anything). It is on what the question was asked about, unless `--propose-on-note` names another note. The command checks it like reviewer input: the target exists, the fields fit it as in [`answers.yaml`](#answersyaml), each text is at most 8000 characters and holds no control or text-direction characters (they would show other than stored). A proposal that fails is refused with the reason and nothing is written; `--drop-invalid-proposal` writes the reply without it instead and keeps the reason in `proposal-dropped`. The text is recorded exactly as written, without Markdown, so say what you propose and why in the reply itself.
 
