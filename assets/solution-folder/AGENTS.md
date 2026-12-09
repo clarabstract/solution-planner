@@ -25,7 +25,7 @@ It reads only approved files and never a case. Run it again whenever the plan ch
 Unless you're the solution-planner skill or editing cases at the user's request:
 
 - Don't open or search files under `spec/requirements/`, `review/` or `acceptance/`. The review page shows the same cases, and `acceptance/` holds the tests that run them.
-- Specialist reviewers, such as a security reviewer, don't work in this folder. Whoever starts one hands it a bundle of copies kept elsewhere: the spec, the requirement statements and `review/attention.json`, which holds no cases. If you're one and you're reading this, stop and say so, unless the user set you to review the test cases themselves.
+- Specialist reviewers, such as a security reviewer, are barred from this whole folder, with no exception for any file. They work from a bundle of copies handed to them elsewhere. (A reviewer whose job is the test cases themselves isn't covered by this.) If you're a barred one and you're reading this, stop and say so.
 - To get the requirement statements, run the script for your system from this folder. It prints all of them at once, without the cases.
   - Windows: `powershell -ExecutionPolicy Bypass -File scripts\list-requirement-statements.ps1`
   - macOS or Linux: `sh scripts/list-requirement-statements.sh`
