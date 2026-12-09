@@ -20,26 +20,33 @@ For a complete spec, see [the example](example-solution-spec.yaml).
 
 ## The solution folder
 
-Everything approved is under `spec/`. Working files and the files that protect the cases stay at the root.
+Everything approved is under `spec/`, and only that: it's what later stages read and build from. The review's own files are under `review/`. Working files and the files that protect the cases stay at the root.
 
 ```
 <solution folder>/
-  spec/
-    solution-spec.yaml
+  spec/                          approved record
+    solution-spec.yaml           solution-spec.draft.yaml while in review
     requirements/
       AGENTS.md
-      <activity>/<name>.feature
-  findings/
+      <activity>/<name>.feature  <name>.draft.feature in a revision
+    model-providers/             only when a service needs a model provider
   review/
-    presentation.yaml
-    index.html
+    presentation.yaml            presentation.draft.yaml in a revision
+    provenance.yaml
+    attention.json
+    answers.yaml                 working file
+    questions.yaml               working file
+    index.html                   generated
+    server.json, server-token    while the review server runs
+    revising.json, revising-snapshot/   while a revision is in progress
+  findings/
   scripts/
   AGENTS.md
   .ignore
   .gitignore
 ```
 
-`findings/` exists only while a finding is open. `review/` holds the [presentation](presentation-format.md), which says how to walk a person through the plan, and the page generated from it. The presentation is part of the record and changes with the spec. The page is generated, so it isn't. For the rest of the root, see [Keeping cases out of later work](#keeping-cases-out-of-later-work).
+`findings/` exists only while a finding is open. `review/` holds the [presentation](presentation-format.md), which says how to walk a person through the plan, the provenance record and the attention-rater's ratings (formats in the attention-rater skill), and the review server's working files (see [review-answers-format.md](review-answers-format.md)). The presentation, the provenance record and the ratings are part of the record and change with the spec. Everything else in `review/` is generated or working state, so `.gitignore` keeps it out of version control. For the rest of the root, see [Keeping cases out of later work](#keeping-cases-out-of-later-work).
 
 ## Top-level fields
 
@@ -181,7 +188,7 @@ A later chat that loads the cases could overfit to them without meaning to. The 
 | `scripts/slice-component.ps1` and `.sh` | Write one component's slice of the plan into its package, so the package never needs this folder. See [Slices](#slices) |
 | `AGENTS.md` | Says the folder belongs to the planner except `findings/`, how to raise a finding and where to get the skill, and asks agents to leave `spec/requirements/` alone unless they're planning the solution or editing cases at the user's request |
 | `.ignore` | Keeps cases, and the review page that shows them, out of searches by tools that honour it, such as ripgrep. It doesn't stop direct reads |
-| `.gitignore` | Keeps `findings/` and the generated `review/index.html` out of version control. Findings are working files, and the spec diff shows what changed |
+| `.gitignore` | Keeps `findings/`, the generated `review/index.html` and the review server's working files (answers, questions, server and revision files) out of version control. Findings are working files, and the spec diff shows what changed |
 | `spec/requirements/AGENTS.md` | Tells an agent that has opened a case to stop and tell the user |
 
 Later stages should start in a new session and repeat the request in their own instructions, because not every agent or subagent loads `AGENTS.md`.
