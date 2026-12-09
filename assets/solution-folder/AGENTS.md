@@ -24,7 +24,7 @@ It reads only approved files and never a case. Run it again whenever the plan ch
 
 Unless you're the solution-planner skill or editing cases at the user's request:
 
-- Don't open or search files under `spec/requirements/` or `review/`. The review page shows the same cases.
+- Don't open or search files under `spec/requirements/` or `review/`. The review page shows the same cases. A specialist reviewer may read one file there, `review/attention.json`, which holds no cases.
 - To get the requirement statements, run the script for your system from this folder. It prints all of them at once, without the cases.
   - Windows: `powershell -ExecutionPolicy Bypass -File scripts\list-requirement-statements.ps1`
   - macOS or Linux: `sh scripts/list-requirement-statements.sh`
