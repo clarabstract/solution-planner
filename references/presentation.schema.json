@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://raw.githubusercontent.com/clarabstract/solution-planner/v0.3/references/presentation.schema.json",
+  "$id": "https://raw.githubusercontent.com/clarabstract/solution-planner/v0.4/references/presentation.schema.json",
   "title": "Presentation",
   "description": "How the review page walks a person through a plan: the order to read things in, which diagrams to draw, and the notes a reviewer needs. This covers the shape of the file. Whether references resolve, and the other checks, are listed in the format reference.",
   "type": "object",
