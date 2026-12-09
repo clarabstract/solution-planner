@@ -27,11 +27,19 @@ const itemAccepts = (type) => (type === 'requirement' ? ['cases', 'missing', 'co
 //   data-target       the address: note:<key>, on:<reference> or at:<address>
 //   data-accepts      what an answer on it can hold, space-separated
 //   data-attention    its level (high, normal or low), when it has one
+//   data-about        on a note: the address of the item it is on
+//   data-level-mark   on a label that says the level; the viewer hides it where
+//                     its own rating pill says it, else makes it a button
 //   data-target-head  on the element the actions go in: itself, or a child;
 //                     "flex" or "row" says how they sit there
 const markers = (target, accepts, attention) =>
   ` data-target="${esc(target)}" data-accepts="${esc(accepts.join(' '))}"${attention ? ` data-attention="${esc(attention)}"` : ''}`;
-export const noteMarkers = (n) => (n.key ? markers(`note:${n.key}`, noteAccepts(n.kind), n.lvl ?? 'normal') : '');
+export const noteMarkers = (n) => (n.key ? markers(`note:${n.key}`, noteAccepts(n.kind), n.lvl ?? 'normal') + aboutOf(n) : '');
+// the item a note is on, by the address its rating has
+function aboutOf(n) {
+  const a = n.on?.anchor;
+  return a && ITEM_TYPES[a.type] && a.key !== undefined ? ` data-about="${esc(`on:${ITEM_TYPES[a.type](a.key)}`)}"` : '';
+}
 export const itemMarkers = (type, key, lvl = null) => markers(`on:${ITEM_TYPES[type](key)}`, itemAccepts(type), lvl);
 export const walkMarkers = (at) => markers(`at:${at}`, ['comment'], null);
 

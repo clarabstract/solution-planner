@@ -39,3 +39,13 @@ test('attention is on notes always and on items when rated; cases are counted on
   assert.match(html, /data-cases-fold/);
   assert.match(html, /<p class="counts" data-progress-after>/);
 });
+
+test('a level on a note is marked for the viewer, with the item its rating would be on', () => {
+  const l = fixtureLoaded();
+  const n = l.presentation.notes.find((x) => x.on === 'solution-spec.components.billing-service');
+  n.level = 'high';
+  const page = renderPage(buildModel(l));
+  const card = page.slice(page.indexOf(`data-target="note:${n.key}"`)).split('</aside>')[0];
+  assert.match(card, /^[^>]* data-about="on:solution-spec\.components\.billing-service"/);
+  assert.match(card, /<span class="lvl-mark" data-level-mark>High<\/span>/);
+});

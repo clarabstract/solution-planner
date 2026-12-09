@@ -91,7 +91,7 @@ const casesSummary = (req) => (req.error ? 'cases unavailable' : plural(countCas
 // High items show in full with the reason, normal ones as one line with the
 // rest a click away, low ones folded into a count that opens in place.
 
-export const levelPill = (x) => (x.lvl === 'high' ? ' <span class="lvl-mark">High</span>' : '');
+export const levelPill = (x) => (x.lvl === 'high' ? ' <span class="lvl-mark" data-level-mark>High</span>' : '');
 export const whyLine = (m, x) => (x.lvl === 'high' && x.why ? `<p class="why">${rich(m, x.why)}</p>` : '');
 
 // A component with a flagged line is never folded away, whatever its level.
