@@ -91,7 +91,7 @@ const casesSummary = (req) => (req.error ? 'cases unavailable' : plural(countCas
 // High items show in full with the reason, normal ones as one line with the
 // rest a click away, low ones folded into a count that opens in place.
 
-export const levelPill = (x) => (x.lvl === 'high' ? ' <span class="lvl-mark" data-level-mark>High</span>' : '');
+export const levelPill = (x) => (x.lvl === 'high' ? ' <span class="lvl-mark" data-level-mark>Review</span>' : '');
 export const whyLine = (m, x) => (x.lvl === 'high' && x.why ? `<p class="why">${rich(m, x.why)}</p>` : '');
 
 // A component with a flagged line is never folded away, whatever its level.
@@ -116,13 +116,13 @@ export function levelGroups(items, { render, noun, wrap = (h) => h, foldLabel })
   let out = high.length ? rows(high) : '';
   if (normal.length) {
     // With nothing high or low beside them, normal items still sit in a
-    // fold, a quiet one whose summary only shows in the High only view, so
+    // fold, a quiet one whose summary only shows in the Review only view, so
     // that view can hide them like any other.
     out += high.length || low.length
-      ? `<details class="fold" data-fold="normal" open><summary>${normal.length}${high.length ? ' more' : ''} ${esc(word(normal.length))}${high.length ? ' at normal attention' : ''}</summary><div class="fold-body">${rows(normal)}</div></details>`
+      ? `<details class="fold" data-fold="normal" open><summary>${normal.length}${high.length ? ' more' : ''} ${esc(word(normal.length))}</summary><div class="fold-body">${rows(normal)}</div></details>`
       : `<details class="fold fold-quiet" data-fold="normal" open><summary>${normal.length} ${esc(word(normal.length))}</summary><div class="quiet-body">${rows(normal)}</div></details>`;
   }
-  if (low.length) out += `<details class="fold" data-fold="low"><summary>${esc(foldLabel ? foldLabel(low.length) : `${low.length} routine ${word(low.length)}`)}</summary><div class="fold-body">${rows(low)}</div></details>`;
+  if (low.length) out += `<details class="fold" data-fold="low"><summary>${esc(foldLabel ? foldLabel(low.length) : `${low.length} ${word(low.length)} rated Skip`)}</summary><div class="fold-body">${rows(low)}</div></details>`;
   return out;
 }
 

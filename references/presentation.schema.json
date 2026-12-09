@@ -531,7 +531,7 @@
           "$ref": "#/definitions/prose"
         },
         "level": {
-          "description": "high or low. See attention. A high note is listed first, in the strip at the top; a low one is folded into a count.",
+          "description": "Leave out: a note's level comes from the attention-rater's ratings (review/attention.json, under notes.<key>). Used only until the note is rated, and reported.",
           "enum": [
             "high",
             "low"

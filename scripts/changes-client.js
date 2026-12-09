@@ -623,7 +623,7 @@
       var main = rows.filter(function (r) { return r.level !== 'low'; });
       var low = rows.filter(function (r) { return r.level === 'low'; });
       if (main.length) s.appendChild(el('ul', {}, main.map(rowHtml)));
-      if (low.length) s.appendChild(el('details', {}, [el('summary', { text: low.length + ' change' + (low.length === 1 ? '' : 's') + ' to routine items' }), el('ul', {}, low.map(rowHtml))]));
+      if (low.length) s.appendChild(el('details', {}, [el('summary', { text: low.length + ' change' + (low.length === 1 ? '' : 's') + ' to items rated Skip' }), el('ul', {}, low.map(rowHtml))]));
     });
     var settled = cmp.rows.filter(function (r) { return r.settled; });
     if (settled.length) {
@@ -646,7 +646,7 @@
     var link = el('a', { cls: 'ref', href: r.href || '#changes' }, [words ? r.label : el('code', { text: r.label })]);
     if (peek) link.setAttribute('data-peek', peek);
     var li = el('li', {}, [el('span', { cls: 'chg-type', text: NOUN[r.type] || r.type }), tag(r.change, (r.type === 'story' ? 'story' : r.type) + ':' + r.key), link]);
-    if (r.level === 'high') li.appendChild(el('span', { cls: 'lvl-mark', text: 'High' }));
+    if (r.level === 'high') li.appendChild(el('span', { cls: 'lvl-mark', text: 'Review' }));
     if (r.summary && r.summary !== r.change) li.appendChild(el('span', { cls: 'chg-sum', text: ' ' + r.summary }));
     if (r.level === 'high' && r.why) li.appendChild(el('span', { cls: 'first-why', text: r.why }));
     return li;

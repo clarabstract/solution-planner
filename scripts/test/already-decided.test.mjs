@@ -96,6 +96,27 @@ test('a plan item rated by the stand-in rater can be corrected', async () => {
   }
 });
 
+test('a rated note gets its level from the rater, and can be corrected', async () => {
+  const dir = folder();
+  const file = path.join(dir, 'review', 'attention.json');
+  const r = JSON.parse(readFileSync(file, 'utf8'));
+  r.items['notes.week-is-seven-days'] = { factors: factors('high'), specialist: null, level: 'review', route: 'reviewer', step: 4 };
+  writeFileSync(file, JSON.stringify(r));
+  const s = await serve(dir);
+  try {
+    const target = 'note:week-is-seven-days';
+    const { body } = await s.api('GET', '/api/state');
+    assert.equal(body.attention.items[target].level, 'review');
+    assert.equal(body.notes.find((n) => n.note === 'week-is-seven-days').level, 'high');
+    const c = await s.api('POST', '/api/factors', { target, factor: 'impact', value: 'low' });
+    assert.equal(c.status, 200, JSON.stringify(c.body));
+    assert.equal(c.body.attention.level, 'maybe');
+    assert.deepEqual(answersOf(dir), [{ note: 'week-is-seven-days', factors: { impact: 'low' } }]);
+  } finally {
+    await s.close();
+  }
+});
+
 test('find where I said it: the planner\'s reply command proposes the quote, and using it records told', async () => {
   const dir = folder();
   const s = await serve(dir);

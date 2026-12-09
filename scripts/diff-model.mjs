@@ -170,6 +170,9 @@ export function compareCases(oldReq, newReq) {
 
 // ---- Items -------------------------------------------------------------------------
 
+// a level as the page says it: the rater's word for it
+export const LEVEL_NAME = { high: 'Review', normal: 'Maybe', low: 'Skip' };
+
 const TYPE_ORDER = ['field', 'component', 'requirement', 'connection', 'constraint', 'no-go', 'note', 'attention', 'story'];
 const NOUN = { field: 'top-level field', component: 'component', requirement: 'requirement', connection: 'connection', constraint: 'constraint', 'no-go': 'no-go', note: 'note', story: 'story part', attention: 'attention level' };
 // 1 added/removed, 2 statement and boundary, 3 cases, 4 presentation only
@@ -216,7 +219,7 @@ function fieldsOf(type, a, b, mo, mn) {
       add(valueField('on', 'on', a.onRef, b.onRef), 4);
       add(textField('text', 'text', a.text, b.text), 4);
       add(textField('alternative', 'closest alternative', a.alternative, b.alternative), 4);
-      add(valueField('level', 'level', a.lvl, b.lvl), 4);
+      if (a.lvl !== b.lvl) out.push({ field: 'attention', label: 'attention', kind: 'value', old: a.lvl, new: b.lvl, group: 4 });
       break;
     default:
       add(textField('statement', 'statement', a.statement, b.statement), 2);
@@ -271,7 +274,7 @@ function summaryOf(row) {
     } else if (f.kind === 'list' && !f.reordered) {
       const bits = [f.added.length && `+${f.added.length}`, f.removed.length && `−${f.removed.length}`].filter(Boolean).join(' ');
       parts.push(`${f.label} ${bits}`);
-    } else if (f.kind === 'value' && f.field === 'attention') parts.push(`attention ${f.old} → ${f.new}`);
+    } else if (f.kind === 'value' && f.field === 'attention') parts.push(`attention ${LEVEL_NAME[f.old] ?? f.old} → ${LEVEL_NAME[f.new] ?? f.new}`);
     else if (f.kind === 'value' && f.field === 'on') { const on = (v) => (!v || v === 'solution-spec' ? 'the whole plan' : shortRef(v)); parts.push(`on ${on(f.old)} → ${on(f.new)}`); }
     else if (f.kind === 'value') parts.push(`${f.label} ${f.old || 'none'} → ${f.new || 'none'}`);
     else parts.push(`${f.label} ${f.kind === 'list' ? 'reordered' : 'changed'}`);

@@ -84,7 +84,7 @@ export function resolveRef(ref, index, { local = false } = {}) {
 export const LEVELS = ['high', 'normal', 'low'];
 // the lists of a component whose single lines can be flagged
 export const LINE_FIELDS = ['owns', 'does-not'];
-// a note says high or low; normal is what it is when it says nothing
+// the level a note may still carry until the rater rates it
 export const NOTE_LEVELS = LEVELS.filter((l) => l !== 'normal');
 
 // The reference path of a reviewable item, for matching attention entries.
@@ -94,6 +94,7 @@ export function itemPath(type, key) {
     case 'constraint': return ['solution-spec', 'constraints', key];
     case 'no-go': return ['solution-spec', 'no-gos', key];
     case 'requirement': return ['requirements', ...key.split('.')];
+    case 'note': return ['notes', key];
     default: return ['solution-spec', key];
   }
 }
@@ -304,7 +305,11 @@ function resolvePresentation(model, pres, tryRef, ratings = null) {
   for (const c of model.constraints) Object.assign(c, levelOf('constraint', c.key));
   for (const c of model.noGos) Object.assign(c, levelOf('no-go', c.key));
   for (const n of model.notes) {
-    n.lvl = NOTE_LEVELS.includes(n.level) ? n.level : 'normal';
+    // a note takes the rater's level like any item; one the presentation
+    // gives is used only until the rater has rated it
+    const rated = n.key && ratings?.items?.[itemPath('note', n.key).join('.')];
+    n.lvl = PAGE_LEVEL[rated?.level] ?? (NOTE_LEVELS.includes(n.level) ? n.level : 'normal');
+    if (n.level !== undefined) problems.attention.push(`notes: ${n.key || n.id}'s level comes from review/attention.json (${itemPath('note', n.key).join('.')}), not the presentation; ${rated ? 'remove it' : 'have the rater rate it, then remove it'}`);
     if (n.level !== undefined && !NOTE_LEVELS.includes(n.level)) other(`notes: ${n.id} has level "${n.level}" (high or low)`);
   }
   {
@@ -314,7 +319,7 @@ function resolvePresentation(model, pres, tryRef, ratings = null) {
     const high = all.filter((x) => x.lvl === 'high').length + lines;
     if (all.length && high > all.length / 5) {
       const counted = lines ? ` (counting ${lines} flagged ${lines === 1 ? 'line' : 'lines'})` : '';
-      problems.attention.push(`${high} of ${all.length} items are rated high, more than one in five; aim for about one in seven${counted}`);
+      problems.attention.push(`${high} of ${all.length} items are rated Review, more than one in five; aim for about one in seven${counted}`);
     }
   }
 

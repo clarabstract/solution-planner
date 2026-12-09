@@ -47,7 +47,7 @@ test('top: name, draft status, summary with code, counts', () => {
   assert.match(top, /invoice-reminders/);
   assert.match(top, /status draft">Draft/);
   assert.match(top, /<a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders<\/code><\/a> script asks/);
-  assert.match(top, /5 components · 5 requirements, 7 cases · 11 notes · 4 high/);
+  assert.match(top, /5 components · 5 requirements, 7 cases · 11 notes · 4 to review/);
   assert.match(page((l) => (l.isDraft = false)), /class="status">Approved/);
 });
 
@@ -554,8 +554,8 @@ test('strip: every high item, spec items and notes, under the summary, with its 
   assert.ok(html.indexOf('<section class="first"') > html.indexOf('<div class="summary">') && html.indexOf('<section class="first"') < html.indexOf('<p class="counts">'));
   assert.equal(highItems(model).length, 4);
   // the count line stays one short line
-  assert.match(html, /<p class="counts">5 components · 5 requirements, 7 cases · 11 notes · 4 high · <a href="#folded">\d+ routine items folded<\/a><\/p>/);
-  assert.match(html, /<p class="folded-line" id="folded">Folded as routine: /);
+  assert.match(html, /<p class="counts">5 components · 5 requirements, 7 cases · 11 notes · 4 to review · <a href="#folded">\d+ items rated Skip, folded<\/a><\/p>/);
+  assert.match(html, /<p class="folded-line" id="folded">Folded because they’re rated Skip: /);
   // nothing high, no strip
   const none = page((l) => { l.ratings = null; l.presentation.notes.forEach((n) => delete n.level); });
   assert.doesNotMatch(none, /class="first"/);
@@ -565,7 +565,7 @@ test('high: a mark that is not only a colour, the reason, and shown open', () =>
   const ref = html.slice(html.indexOf('id="reference"'));
   const from = ref.slice(ref.indexOf('id="component-billing-service"'));
   const card = from.slice(0, from.indexOf('</article>'));
-  assert.match(card, /<span class="lvl-mark">High<\/span>/);
+  assert.match(card, /<span class="lvl-mark">Review<\/span>/);
   assert.match(card, /<details class="card-more" data-body="high" open>/);
   assert.match(css, /\.lvl-mark \{[^}]*text-transform: uppercase/);
   assert.match(css, /\.why \{[^}]*border-left: 3px solid/);
@@ -573,17 +573,17 @@ test('high: a mark that is not only a colour, the reason, and shown open', () =>
   const s5 = between(html, 'id="section-5"', 'id="section-6"');
   assert.match(s5, /<details class="req-more lazy" data-req="remind.at-most-weekly">/);
   // and a high component is drawn with the flag on the map
-  assert.match(html, /<g class="high-flag"><title>High attention<\/title>/);
+  assert.match(html, /<g class="high-flag"><title>Rated Review<\/title>/);
   assert.match(html, /<a href="#component-billing-service" class="box lvl-high"/);
 });
 
 test('normal: one line, the rest a click away; low: folded into a count that opens in place', () => {
   const s4 = between(html, 'id="section-4"', 'id="section-5"');
-  assert.match(s4, /<details class="fold" data-fold="low"><summary>1 routine component<\/summary>/);
-  assert.match(s4, /<details class="fold" data-fold="normal" open><summary>3 more components at normal attention<\/summary>/);
+  assert.match(s4, /<details class="fold" data-fold="low"><summary>1 component rated Skip<\/summary>/);
+  assert.match(s4, /<details class="fold" data-fold="normal" open><summary>3 more components<\/summary>/);
   const s5 = between(html, 'id="section-5"', 'id="section-6"');
-  assert.match(s5, /<details class="fold" data-fold="normal" open><summary>3 more requirements at normal attention<\/summary>/);
-  assert.match(s5, /<details class="fold" data-fold="low"><summary>1 routine requirement<\/summary>/);
+  assert.match(s5, /<details class="fold" data-fold="normal" open><summary>3 more requirements<\/summary>/);
+  assert.match(s5, /<details class="fold" data-fold="low"><summary>1 requirement rated Skip<\/summary>/);
   // the high one comes first, outside any fold
   assert.ok(s5.indexOf('remind.at-most-weekly') < s5.indexOf('data-fold="normal"'));
   assert.match(s5.slice(s5.indexOf('data-fold="low"')), /gentler-for-long-standing/);
@@ -599,7 +599,7 @@ test('notes block: high first, then the rest, the minor ones folded into a count
   const minor = s8.indexOf('data-fold="low"');
   assert.ok(fold > -1 && fold < minor);
   assert.match(s8, /<summary>3 notes<\/summary>/);
-  assert.match(s8, /<summary>2 minor notes<\/summary>/);
+  assert.match(s8, /<summary>2 notes rated Skip<\/summary>/);
   const low = s8.slice(minor);
   assert.equal((low.match(/<aside class="note /g) ?? []).length, 2);
   assert.match(low, /lvl-low/);
@@ -607,13 +607,13 @@ test('notes block: high first, then the rest, the minor ones folded into a count
   const placed = between(html, 'id="s4-b2-notes"', 'id="s4-b3"');
   const high = placed.indexOf('note-choice lvl-high');
   assert.ok(high > -1 && high < placed.indexOf('data-fold="normal"'));
-  assert.match(placed, /<summary>3 more notes at normal attention<\/summary>/);
+  assert.match(placed, /<summary>3 more notes<\/summary>/);
 });
 
-test('the detail control: High only, Default, Everything; remembered; opens and closes only', () => {
+test('the detail control: Review only, Default, Everything; remembered; opens and closes only', () => {
   assert.match(html, /<div class="view-ctl" role="radiogroup" aria-label="Detail" hidden>/);
   for (const v of ['high', 'default', 'all']) assert.match(html, new RegExp(`<button type="button" role="radio" aria-checked="(?:true|false)" data-view="${v}">`));
-  assert.match(between(html, '<nav class="toc-nav"', '<details class="toc"'), /High only<\/button><button[^>]*>Default<\/button><button[^>]*>Everything/);
+  assert.match(between(html, '<nav class="toc-nav"', '<details class="toc"'), /Review only<\/button><button[^>]*>Default<\/button><button[^>]*>Everything/);
   // remembered, wrapped in try/catch
   assert.match(script, /try \{ var v = localStorage\.getItem\('review-view'\);[^}]*\} catch \(e\) \{\}/);
   assert.match(script, /try \{ localStorage\.setItem\('review-view', v\); \} catch \(err\) \{\}/);
@@ -632,7 +632,7 @@ test('the detail control: High only, Default, Everything; remembered; opens and 
 test('checks: how many items are folded, so hidden is never silent', () => {
   assert.deepEqual(foldedCounts(buildModel(fixtureLoaded())), [['component', 1], ['requirement', 1], ['no-go', 1], ['note', 2]]);
   const checks = html.slice(html.indexOf('id="checks"'));
-  assert.match(checks, /Folded as routine: 1 component, 1 requirement, 1 no-go, 2 notes\./);
+  assert.match(checks, /Folded because they’re rated Skip: 1 component, 1 requirement, 1 no-go, 2 notes\./);
   assert.doesNotMatch(checks, /None\./);
 });
 
@@ -653,7 +653,7 @@ const legendOf = (out, id) => {
 
 test('legend: names each encoding the map uses, and only those', () => {
   // the fixture's first map: build, modify, reuse, external, an outside name, a high component, a low one, notes
-  assert.deepEqual(legendOf(html, 's2-b1'), ['calls: from the caller to what it calls', 'group: an arrow to or from the frame goes to or from every box in it', 'build', 'modify', 'reuse', 'external', 'outside the plan', 'high attention', 'low attention', 'has notes']);
+  assert.deepEqual(legendOf(html, 's2-b1'), ['calls: from the caller to what it calls', 'group: an arrow to or from the frame goes to or from every box in it', 'build', 'modify', 'reuse', 'external', 'outside the plan', 'rated Review', 'rated Skip', 'has notes']);
   // the second map shows only build and modify, highlights one thing, and has no outside name
   const second = legendOf(html, 's4-b1');
   assert.ok(second.includes('build') && second.includes('modify'));

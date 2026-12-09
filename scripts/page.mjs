@@ -31,8 +31,8 @@ function legend(use) {
     use.external && [sample('shape-external'), 'external'],
     use.outside && [sample('shape-plain').replace('rx="2"', 'rx="7"'), 'outside the plan'],
     use.states && [sample('shape-plain shape-state').replace('rx="2"', 'rx="7"'), 'a state'],
-    use.high && [dot('legend-flag', '<text x="9" y="13" text-anchor="middle">!</text>'), 'high attention'],
-    use.low && [sample('shape-build', '', ' class="legend-low"'), 'low attention'],
+    use.high && [dot('legend-flag', '<text x="9" y="13" text-anchor="middle">!</text>'), 'rated Review'],
+    use.low && [sample('shape-build', '', ' class="legend-low"'), 'rated Skip'],
     use.notes && [dot('legend-note'), 'has notes'],
     use.dim && [sample('shape-build', '', ' class="legend-dim"'), 'not in focus'],
   ].filter(Boolean);
@@ -117,7 +117,7 @@ function facts(m, b) {
 
 function notesBlock(m, notes, id) {
   const render = (n) => noteCard(m, n, { anchor: m.noteHome.get(n.id) === id });
-  return levelGroups(notes, { render, noun: 'notes', foldLabel: (n) => `${n} minor ${n === 1 ? 'note' : 'notes'}` });
+  return levelGroups(notes, { render, noun: 'notes', foldLabel: (n) => `${n} ${n === 1 ? 'note' : 'notes'} rated Skip` });
 }
 
 // The notes placed after the block that first shows their item in full: an
@@ -276,7 +276,7 @@ function checks(m) {
   ].join('');
   const folded = foldedCounts(m);
   const foldedLine = folded.length
-    ? `<p class="folded-line" id="folded">Folded as routine: ${folded.map(([k, c]) => plural(c, k)).join(', ')}.</p>`
+    ? `<p class="folded-line" id="folded">Folded because they’re rated Skip: ${folded.map(([k, c]) => plural(c, k)).join(', ')}.</p>`
     : '';
   return `<section class="checks" id="checks"><h2>Check results</h2>${body || '<p>No problems.</p>'}${foldedLine}</section>`;
 }
@@ -290,11 +290,11 @@ function countLine(m) {
     plural(m.components.length, 'component'),
     `${plural(m.requirements.length, 'requirement')}, ${plural(c.cases, 'case')}`,
     plural(m.notes.length, 'note'),
-    ...(high ? [`${high} high`] : []),
+    ...(high ? [`${high} to review`] : []),
   ].join(' · ');
 }
 
-const VIEW = `<div class="view-ctl" role="radiogroup" aria-label="Detail" hidden><button type="button" role="radio" aria-checked="false" data-view="high">High only</button><button type="button" role="radio" aria-checked="true" data-view="default">Default</button><button type="button" role="radio" aria-checked="false" data-view="all">Everything</button></div>`;
+const VIEW = `<div class="view-ctl" role="radiogroup" aria-label="Detail" hidden><button type="button" role="radio" aria-checked="false" data-view="high">Review only</button><button type="button" role="radio" aria-checked="true" data-view="default">Default</button><button type="button" role="radio" aria-checked="false" data-view="all">Everything</button></div>`;
 
 // Leaves the model as it found it, so one model can be rendered any number
 // of times. `bodyEnd` is markup put just before </body> (the review server's
@@ -336,7 +336,7 @@ ${MENU_BAR}
 ${m.presentationDraft ? '<p class="counts presentation-draft"><strong>Presentation draft</strong> (presentation.draft.yaml)</p>' : ''}
 <div class="summary"${walkMarkers('summary')} data-target-head>${richParagraphs(m, m.summary)}</div>
 ${strip(m)}
-<p class="counts" data-progress-after>${esc(countLine(m))}${foldedTotal(m) ? ` · <a href="#folded">${plural(foldedTotal(m), 'routine item')} folded</a>` : ''}</p>
+<p class="counts" data-progress-after>${esc(countLine(m))}${foldedTotal(m) ? ` · <a href="#folded">${plural(foldedTotal(m), 'item')} rated Skip, folded</a>` : ''}</p>
 ${marker(m, { type: 'spec' }, { about: 'on the whole plan' })}
 </header>
 <div class="layout">

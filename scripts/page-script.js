@@ -55,7 +55,7 @@
   }, true);
   [].forEach.call(document.querySelectorAll('details.lazy'), fillLazy);
 
-  // The detail control: High only, Default, Everything. It only opens and
+  // The detail control: Review only, Default, Everything. It only opens and
   // closes things; nothing leaves the page.
   var ctl = document.querySelector('.view-ctl');
   function savedView() {
@@ -654,7 +654,7 @@
     var root = document.documentElement;
     var v = root.getAttribute('data-view') || 'default';
     var n = document.querySelector('.first .count');
-    var out = [v === 'high' ? 'High only' + (n ? ': ' + n.textContent.trim() + ' to look at first' : '') : v === 'all' ? 'Everything shown' : 'Default detail'];
+    var out = [v === 'high' ? 'Review only' + (n ? ': ' + n.textContent.trim() + ' to look at first' : '') : v === 'all' ? 'Everything shown' : 'Default detail'];
     var c = document.querySelector('.chg-strip .chg-counts');
     if (c && !root.classList.contains('chg-off')) out.push('Changes: ' + c.textContent.trim().replace(/^(.{70}).{3,}$/, '$1...') + (root.classList.contains('chg-only') ? ' (changed only)' : ''));
     return out.join(' · ');

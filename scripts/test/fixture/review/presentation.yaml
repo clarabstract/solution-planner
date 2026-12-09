@@ -136,7 +136,6 @@ story:
 notes:
   - key: wording-is-a-skill
     kind: choice
-    level: high
     on: solution-spec.components.write-reminder
     text: >
       The wording is a skill rather than a template in the script, so
@@ -161,7 +160,6 @@ notes:
     text: Reminders by SMS were mentioned once and are not planned.
   - key: one-contact-per-client
     kind: left-out
-    level: low
     on: solution-spec.no-gos.multiple-contacts
     text: Some clients do have two accounts contacts; they are out.
   - key: not-breaking
@@ -170,7 +168,6 @@ notes:
     text: The `breaking` flag is false unless the export reads history.
   - key: small-enough
     kind: inferred
-    level: low
     on: solution-spec.components
     text: Four of five components are small enough to need no split.
   - key: budget-unconfirmed

@@ -124,7 +124,6 @@ Approval settles some notes. Once a plan is approved, its `inferred` and `provis
 | `on` | No | A reference to the item it's about. Left out, the note is about the whole plan |
 | `text` | Yes | The note |
 | `alternative` | For `choice` | The closest alternative, and what would make it the better one |
-| `level` | No | `high` or `low`. See [Attention](#attention) |
 
 | Kind | Means |
 | --- | --- |
@@ -144,7 +143,7 @@ Write a note only when the person could reasonably decide differently, or would 
 
 ## Attention
 
-Every reviewable item has an attention level. Item levels come from the ratings file, `review/attention.json`, written by the attention-rater skill (see its SKILL.md), not from this presentation. The page draws Review, Maybe and Skip as `high`, normal and `low`. Skip is the default: an item is only shown at a higher level because the rater found a reason. An item with no rating (the rater hasn't run yet, or the item was added since) shows at normal with no level pill. Each rated item shows a level pill and a popup with the factors behind it. The reviewer can correct "already decided", impact and reviewer leverage there, and the item is re-rated with the rater's rule. A note carries its own `level`.
+Every reviewable item has an attention level. Item levels come from the ratings file, `review/attention.json`, written by the attention-rater skill (see its SKILL.md), not from this presentation. The page says Review, Maybe and Skip; in its markup and in line flags they are `high`, normal and `low`. Skip is the default: an item is only shown at a higher level because the rater found a reason. An item with no rating (the rater hasn't run yet, or the item was added since) shows at normal with no level pill. Each rated item shows a level pill and a popup with the factors behind it. The reviewer can correct "already decided", impact and reviewer leverage there, and the item is re-rated with the rater's rule. Notes are rated too, under `notes.<key>`. A `level` written on a note is used only until the rater has rated it, and is reported.
 
 The `attention` list holds only single-line flags. They emphasise one line inside a component, not an item level:
 

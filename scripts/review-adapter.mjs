@@ -33,8 +33,11 @@ export default {
   // Why `dir` can't be reviewed at all, or null.
   check: (dir) => (existsSync(path.join(dir, 'spec')) ? null : `${dir} has no spec/ folder`),
 
-  // Item levels come from review/attention.json; the target ids are the default on:<ref>.
-  attention: { rater: () => loadRater([process.env.ATTENTION_RATER_DIR, path.join(SKILLS_DIR, 'attention-rater')]) },
+  // Levels come from review/attention.json. A rated ref is an item's reference, or notes.<key>.
+  attention: {
+    targetOf: (ref) => (ref.startsWith('notes.') ? `note:${ref.slice('notes.'.length)}` : `on:${ref}`),
+    rater: () => loadRater([process.env.ATTENTION_RATER_DIR, path.join(SKILLS_DIR, 'attention-rater')]),
+  },
 
   // Which files make the plan (globs and rules relative to the folder).
   files: PLAN_FILES,

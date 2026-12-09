@@ -18,6 +18,15 @@
     "solution-spec.no-gos.taking-payment": {
       "level": "review"
     },
+    "notes.wording-is-a-skill": {
+      "level": "review"
+    },
+    "notes.one-contact-per-client": {
+      "level": "skip"
+    },
+    "notes.small-enough": {
+      "level": "skip"
+    },
     "solution-spec.no-gos.multiple-contacts": {
       "level": "skip"
     }

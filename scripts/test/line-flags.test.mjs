@@ -43,7 +43,7 @@ test('line flag: the card and the reference entry mark it in words, with the why
   assert.match(card, /<\/details><ul class="card-flags"><li class="line-flag"><span class="lvl-mark">Check<\/span> <span class="line-list">Does not:<\/span> <span class="line-text">write the wording<\/span> <span class="line-why">Someone else has to write it; see <a class="ref" href="#component-write-reminder"/);
   // and in the list itself
   assert.match(card, /<h5>Does not<\/h5><ul><li class="line-flag"><span class="lvl-mark">Check<\/span> <span class="line-text">write the wording<\/span>[\s\S]*?<li>store history<\/li>/);
-  assert.doesNotMatch(card, /<span class="lvl-mark">High<\/span>[\s\S]*<details class="card-more/);
+  assert.doesNotMatch(card, /<span class="lvl-mark">Review<\/span>[\s\S]*<details class="card-more/);
   // the story's card has the flags too, without being opened
   assert.match(between(html, 'id="section-4"', 'id="section-5"'), /<ul class="card-flags">/);
   assert.match(CSS, /\.card-more\[open\]\[data-filled\] \+ \.card-flags, \.card-more\[open\]:not\(\.lazy\) \+ \.card-flags \{ display: none; \}/);
@@ -81,7 +81,7 @@ test('line flag: it keeps a low component out of the folds, so High only still s
   const html = renderPage(m);
   const part = between(html, 'id="reference-components"', 'id="reference-requirements"');
   const at = part.indexOf('id="component-client-directory"');
-  const fold = part.search(/<summary>\d+ (more|routine) components?( at normal attention)?<\/summary>/);
+  const fold = part.search(/<summary>\d+ (more components?|components? rated Skip)<\/summary>/);
   assert.ok(at > -1 && fold > -1 && at < fold, 'before any fold of components');
   assert.ok(foldedCounts(buildModel(fixtureLoaded())).some(([k]) => k === 'component'));
   assert.ok(!foldedCounts(m).some(([k]) => k === 'component'), 'it is no longer counted as folded');
@@ -116,7 +116,7 @@ test('line flag check: item anywhere else, a level other than high, no why, and 
 
 test('line flag check: flagged lines count towards too much rated high', () => {
   assert.deepEqual(buildModel(fixtureLoaded()).problems.attention, []);
-  assert.match(attention(), /^5 of 24 items are rated high, more than one in five; aim for about one in seven \(counting 1 flagged line\)$/);
+  assert.match(attention(), /^5 of 24 items are rated Review, more than one in five; aim for about one in seven \(counting 1 flagged line\)$/);
 });
 
 test('line flag: the line and why are escaped', () => {
