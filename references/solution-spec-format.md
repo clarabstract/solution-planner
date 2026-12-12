@@ -36,6 +36,7 @@ Everything approved is under `spec/`, and only that: it's what later stages read
     attention.json
     answers.yaml                 working file
     questions.yaml               working file
+    seen.yaml                    which replies each reviewer has read; kept, never applied
     index.html                   generated
     server.json, server-token    while the review server runs
     revising.json, revising-snapshot/   while a revision is in progress

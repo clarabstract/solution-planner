@@ -31,10 +31,12 @@ test('the served page has the progress widget after the client; the static expor
     assert.ok(html.indexOf("The review server's client script") < html.search(WIDGET), 'widget comes after review-client.js');
     // the question index: its tab, and item-actions' hooks it uses to open a thread and share "new"
     assert.match(html, /id: 'pw-tab-qs'/);
-    assert.match(html, /window\.itemActions = \{ open: openThread, isNew: isNew, markAllSeen: markAllSeen \}/);
-    // "Mark all as read": shown only while something is new, and only with item-actions to do it
-    assert.match(html, /cls: 'pw-filter pw-allread', hidden: '', text: 'Mark all as read'/);
-    assert.match(html, /allRead\.hidden = !nNew \|\| !\(window\.itemActions && window\.itemActions\.markAllSeen\);/);
+    assert.match(html, /window\.itemActions = \{ open: openThread, isNew: isNew, newOutcomes: newOutcomes, markAllSeen: markAllSeen \}/);
+    // "Mark all as read": under the panel's "more" menu, shown only while something is new, and only with item-actions to do it
+    assert.match(html, /cls: 'pw-menuitem pw-allread', role: 'menuitem', text: 'Mark all as read'/);
+    assert.match(html, /var canClear = Boolean\(nFresh && window\.itemActions && window\.itemActions\.markAllSeen\);/);
+    // read marks are the server's (state.seen), not this browser's
+    assert.doesNotMatch(html, /localStorage\.getItem\('review-ia-seen/);
     assert.match(html, /new CustomEvent\('itemactions:seen'\)/);
     assert.doesNotMatch(render(dir).html, WIDGET);
   } finally {

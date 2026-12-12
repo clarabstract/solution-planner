@@ -249,4 +249,4 @@ A section without a `key` is addressed by its title, so retitling it orphans its
 
 ## What the server refuses
 
-It writes only the files above and `review/server.json`, and refuses any request without the token, from another host or origin, over 64 KB, or naming a target that doesn't resolve. The [server reference](https://github.com/clarabstract/review-viewer/blob/v0.1.1/docs/server.md#what-the-server-refuses) has the full list.
+It writes only the files above, `review/seen.yaml` (which replies and outcomes each reviewer has opened, so the page's "new" badges agree across their devices; the planner neither applies nor deletes it) and `review/server.json`, and refuses any request without the token, from another host or origin, over 64 KB, or naming a target that doesn't resolve. The [server reference](https://github.com/clarabstract/review-viewer/blob/v0.1.1/docs/server.md#what-the-server-refuses) has the full list.
