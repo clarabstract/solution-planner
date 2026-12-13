@@ -1,0 +1,13 @@
+format: https://github.com/clarabstract/solution-planner/blob/v0.3/references/solution-spec-format.md
+solution: tiny-solution
+problem: Someone has a small problem.
+budget: An hour
+stakes: Nothing much
+components:
+  only-script:
+    kind: script
+    action: reuse
+    purpose: Does the one thing
+    owns: [one thing]
+    does-not: [anything else]
+    location: somewhere

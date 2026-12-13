@@ -1,7 +1,7 @@
 // The fixtures are copied whole into each server test's temp folder, so anything a
 // review server leaves in a fixture's review/ folder leaks into every test. That
 // happens when someone runs review-server.mjs on a fixture by hand and it is killed
-// before it can clean up: server.json stays, and server-token always does.
+// before it can clean up: server.json stays (server-token is from before the page token went away).
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import path from 'node:path';

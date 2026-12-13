@@ -8,6 +8,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
+import { query } from './gql.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(HERE, 'fixture');
@@ -69,17 +70,28 @@ function makeRepo() {
   return { repo, sol };
 }
 
-async function serve(dir) {
-  const s = await startServer(dir, { out: () => {}, log: () => {}, watchFiles: false });
-  const base = `http://127.0.0.1:${s.port}`;
-  const get = async (p, headers = {}) => {
-    const r = await fetch(base + p, { headers });
+// Pages are fetched from the server's readable URL; the what-changed data
+// comes through GraphQL (changeSources, changes(source)).
+const wrap = (s) => {
+  const get = async (p) => {
+    const r = await fetch(new URL(p, s.url));
     const t = await r.text();
-    let body = null;
-    try { body = JSON.parse(t); } catch {}
-    return { status: r.status, body, text: t };
+    return { status: r.status, text: t };
   };
-  return { ...s, base, get };
+  const sources = async () => {
+    const r = await query(s, '{ changeSources { repo custom note sources { id label detail } } }');
+    assert.equal(r.errors, null, JSON.stringify(r.errors));
+    return r.data.changeSources;
+  };
+  const changes = async (source) => {
+    const r = await query(s, 'query($source: String!) { changes(source: $source) }', { source });
+    assert.equal(r.errors, null, JSON.stringify(r.errors));
+    return r.data.changes;
+  };
+  return { ...s, get, sources, changes };
+};
+async function serve(dir) {
+  return wrap(await startServer(dir, { out: () => {}, log: () => {}, watchFiles: false }));
 }
 const pageData = (html) => JSON.parse(/<script type="application\/json" id="changes-data">(.*?)<\/script>/s.exec(html)[1]);
 
@@ -87,12 +99,11 @@ test('git: sources, the comparison as JSON, and the page with it baked in', asyn
   const { sol } = makeRepo();
   const s = await serve(sol);
   try {
-    const src = await s.get('/api/changes/sources');
-    assert.equal(src.status, 200);
-    assert.ok(src.body.sources.some((x) => x.id === 'last-commit'));
-    assert.equal(src.body.custom, true);
+    const src = await s.sources();
+    assert.ok(src.sources.some((x) => x.id === 'last-commit'));
+    assert.equal(src.custom, true);
 
-    const c = (await s.get('/api/changes?source=last-commit')).body;
+    const c = await s.changes('last-commit');
     const row = (type, key) => c.rows.find((r) => r.type === type && r.key === key);
     assert.equal(row('component', 'client-directory').change, 'removed');
     assert.equal(row('connection', 'wording-reads-billing').change, 'added');
@@ -114,18 +125,18 @@ test('git: sources, the comparison as JSON, and the page with it baked in', asyn
     assert.deepEqual(c.rows.map((r) => r.group), [...c.rows.map((r) => r.group)].sort());
 
     // a range and a single ref give the same answer here
-    const range = (await s.get('/api/changes?source=git:HEAD~1..HEAD')).body;
+    const range = await s.changes('git:HEAD~1..HEAD');
     assert.equal(range.counts, c.counts);
-    const single = (await s.get('/api/changes?source=git:HEAD~1')).body;
+    const single = await s.changes('git:HEAD~1');
     assert.equal(single.counts, c.counts);
 
     // the page: off by default (only the control), on with ?changes=
-    const plain = await s.get('/', {});
+    const plain = await s.get('');
     assert.equal(pageData(plain.text).comparison, null);
-    const on = await s.get('/?changes=last-commit', {});
+    const on = await s.get('?changes=last-commit');
     assert.equal(on.status, 200);
     assert.equal(pageData(on.text).comparison.counts, c.counts);
-    const bad = await s.get('/?changes=git:--output=x', {});
+    const bad = await s.get('?changes=git:--output=x');
     assert.equal(bad.status, 200);
     assert.match(pageData(bad.text).error, /\S/);
     assert.equal(pageData(bad.text).comparison, null);
@@ -140,25 +151,23 @@ test('git: uncommitted changes against HEAD', async () => {
   writeFileSync(f, readFileSync(f, 'utf8').replace(/^(Feature: .*\n\n)(.*)$/m, '$1Rewritten statement entirely.'));
   const s = await serve(sol);
   try {
-    assert.ok((await s.get('/api/changes/sources')).body.sources.some((x) => x.id === 'uncommitted'));
-    const c = (await s.get('/api/changes?source=uncommitted')).body;
+    assert.ok((await s.sources()).sources.some((x) => x.id === 'uncommitted'));
+    const c = await s.changes('uncommitted');
     assert.deepEqual(c.rows.map((r) => `${r.type}:${r.key}:${r.change}`), ['requirement:report.what-went-out:changed']);
   } finally {
     await s.close();
   }
 });
 
-test('the changes routes refuse hostile or unknown refs', async () => {
+test('the changes query refuses hostile or unknown refs', async () => {
   const { sol } = makeRepo();
   const s = await serve(sol);
   try {
     for (const src of ['git:--output=x', 'git:-p', 'git:HEAD:../../etc', 'git:HEAD;rm -rf', 'git:$(whoami)', 'git:a b', 'git:HEAD...main', 'git:..HEAD', 'git:no-such-branch', 'nonsense', '', `git:${'a'.repeat(300)}`, 'git:..\\..\\x']) {
-      const r = await s.get(`/api/changes?source=${encodeURIComponent(src)}`);
-      assert.equal(r.status, 400, src);
-      assert.ok(r.body.error, src);
+      const r = await query(s, 'query($source: String!) { changes(source: $source) }', { source: src });
+      assert.equal(r.errors?.[0]?.extensions?.code, 'BAD_INPUT', src);
+      assert.ok(r.errors[0].message, src);
     }
-    const r = await fetch(`${s.base}/api/changes?source=last-commit`, { method: 'POST', headers: {} });
-    assert.equal(r.status, 405);
   } finally {
     await s.close();
   }
@@ -169,10 +178,10 @@ test('drafts beside approved files, with no git', async () => {
   cpSync(FIXTURE, dir, { recursive: true });
   const s = await serve(dir);
   try {
-    const src = (await s.get('/api/changes/sources')).body;
+    const src = await s.sources();
     assert.equal(src.repo, false);
     assert.equal(src.sources[0].id, 'draft');
-    const c = (await s.get('/api/changes?source=draft')).body;
+    const c = await s.changes('draft');
     const r = c.rows.find((x) => x.key === 'remind.gentler-for-long-standing');
     assert.equal(r.change, 'changed');
     assert.match(r.fields.find((f) => f.field === 'statement').new, /reach the bookkeeper/);
@@ -190,7 +199,7 @@ test('no drafts and no repository: the control says so and offers nothing', asyn
   rmSync(path.join(dir, 'spec', 'requirements', 'remind', 'gentler-for-long-standing.draft.feature'));
   const s = await serve(dir);
   try {
-    const src = (await s.get('/api/changes/sources')).body;
+    const src = await s.sources();
     assert.deepEqual(src.sources, []);
     assert.equal(src.custom, false);
     assert.ok(src.note);
@@ -224,24 +233,13 @@ test('the static export bakes the comparison in with --diff, and is unchanged wi
 // ---- The doc page (--doc-page): the same comparisons in review-viewer's shape ----
 
 const { default: docAdapter } = await import('../review-adapter-doc.mjs');
-const serveDoc = async (dir) => {
-  const s = await startServer(dir, { adapter: docAdapter, out: () => {}, log: () => {}, watchFiles: false });
-  const base = `http://127.0.0.1:${s.port}`;
-  const get = async (p, headers = { 'X-Review-Token': s.token }) => {
-    const r = await fetch(base + p, { headers });
-    const t = await r.text();
-    let body = null;
-    try { body = JSON.parse(t); } catch {}
-    return { status: r.status, body, text: t };
-  };
-  return { ...s, base, get };
-};
+const serveDoc = async (dir) => wrap(await startServer(dir, { adapter: docAdapter, out: () => {}, log: () => {}, watchFiles: false }));
 
 test('doc page, git: the comparison as review-viewer draws it, and the page with it baked in and no planner client', async () => {
   const { sol } = makeRepo();
   const s = await serveDoc(sol);
   try {
-    const c = (await s.get('/api/changes?source=last-commit')).body;
+    const c = await s.changes('last-commit');
     const item = (key) => c.items.find((r) => r.key === key);
     assert.deepEqual(c.gone.map((r) => r.key).sort(), ['component:client-directory', 'connection:script-reads-clients']);
     assert.equal(item('connection:wording-reads-billing').change, 'added');
@@ -261,7 +259,7 @@ test('doc page, git: the comparison as review-viewer draws it, and the page with
     assert.ok(Object.entries(c.maps).some(([dom, svg]) => /^s\d+-b\d+$/.test(dom) && svg.includes('href="#component-client-directory"')));
     // the story blocks that changed are rows of their own, on blocks the page has
     assert.ok(c.blocks.length);
-    const on = await s.get(`/?token=${s.token}&changes=last-commit`, {});
+    const on = await s.get('?changes=last-commit');
     assert.equal(on.status, 200);
     const cfg = pageData(on.text);
     assert.equal(cfg.kind, 'doc');
@@ -269,10 +267,10 @@ test('doc page, git: the comparison as review-viewer draws it, and the page with
     for (const r of [...cfg.comparison.items, ...cfg.comparison.blocks.filter((b) => b.dom), ...cfg.comparison.sections.filter((x) => x.dom)]) assert.match(on.text, new RegExp(`id="${r.dom.replace(/\./g, '\\.')}"`), r.dom);
     for (const dom of Object.keys(cfg.comparison.maps)) assert.match(on.text, new RegExp(`id="${dom}"`));
     assert.doesNotMatch(on.text, /changes-client/);
-    const plain = await s.get(`/?token=${s.token}`, {});
+    const plain = await s.get('');
     assert.equal(pageData(plain.text).kind, 'doc');
     assert.equal(pageData(plain.text).comparison, null);
-    const bad = await s.get(`/?token=${s.token}&changes=git:--output=x`, {});
+    const bad = await s.get('?changes=git:--output=x');
     assert.match(pageData(bad.text).error, /\S/);
   } finally {
     await s.close();
@@ -284,7 +282,7 @@ test('doc page: drafts beside approved files, and the static export with --doc-p
   cpSync(FIXTURE, dir, { recursive: true });
   const s = await serveDoc(dir);
   try {
-    const c = (await s.get('/api/changes?source=draft')).body;
+    const c = await s.changes('draft');
     const r = c.items.find((x) => x.key === 'requirement:remind.gentler-for-long-standing');
     assert.equal(r.change, 'changed');
     assert.ok(r.fields.some((f) => f.words?.some(([op, t]) => op === '+' && /reach the bookkeeper/.test(t))));

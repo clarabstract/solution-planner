@@ -12,6 +12,7 @@ import { parse } from 'yaml';
 import { startServer } from '../review-server.mjs';
 import { splitCommandLine } from 'review-viewer/review-wake.mjs';
 import { FIXTURE } from './helpers.mjs';
+import { query } from './gql.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.join(HERE, '..', 'review-server.mjs');
@@ -59,11 +60,15 @@ async function serve({ mode = null, delay = 0, ...opts } = {}) {
     return { status: r.status, body: await r.json().catch(() => null) };
   };
   const ask = async (text) => {
-    const r = await api('POST', '/api/question', { on: ON, text });
-    assert.equal(r.status, 200, JSON.stringify(r.body));
-    return r.body.question.id;
+    const r = await query(s, 'mutation($t: ID!, $x: String!) { ask(target: $t, text: $x) { id } }', { t: `on:${ON}`, x: text });
+    assert.equal(r.errors, null, JSON.stringify(r.errors));
+    return r.data.ask.id;
   };
-  const state = async () => (await api('GET', '/api/state')).body;
+  const state = async () => {
+    const r = await query(s, '{ review { questions { id status answering wakeFailed reply } } }');
+    assert.equal(r.errors, null, JSON.stringify(r.errors));
+    return r.data.review;
+  };
   const question = async (id) => (await state()).questions.find((q) => q.id === id);
   const onDisk = (id) => parse(readFileSync(path.join(dir, 'review', 'questions.yaml'), 'utf8')).questions.find((q) => q.id === id);
   const runs = () => (existsSync(logFile) ? readFileSync(logFile, 'utf8').trim().split('\n') : []);
@@ -395,8 +400,8 @@ async function wakeWith(mode, extra) {
   const claude = fakeClaude(mode).replace(/"/g, '\\"');
   const t = await startServer(dir, { out: () => {}, log: () => {}, watchFiles: false, wakeCommand: `"${process.execPath}" "${WAKE_CC}" --fork --claude "${claude}" ${extra}`, wakeEnv: { REVIEW_SESSION_ID: ID } });
   try {
-    const r = await fetch(`http://127.0.0.1:${t.port}/api/question`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: ON, text: 'Why?' }) });
-    assert.equal(r.status, 200);
+    const r = await query(t, 'mutation($t: ID!) { ask(target: $t, text: "Why?") { id } }', { t: `on:${ON}` });
+    assert.equal(r.errors, null, JSON.stringify(r.errors));
     const file = path.join(dir, 'review', 'questions.yaml');
     return await until(() => parse(readFileSync(file, 'utf8')).questions[0].reply, 'the reply', 20000);
   } finally {

@@ -12,6 +12,7 @@ import { startServer } from '../review-server.mjs';
 import { killTree } from 'review-viewer/review-wake.mjs';
 import { alive, answerWarm } from 'review-viewer/warm-claude-code.mjs';
 import { FIXTURE } from './helpers.mjs';
+import { query } from './gql.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SERVER = path.join(HERE, '..', 'review-server.mjs');
@@ -87,9 +88,10 @@ async function serve(script, flags, opts = {}) {
     return { status: r.status, body: await r.json().catch(() => null) };
   };
   const ask = async (text, target = { on: ON }) => {
-    const r = await api('POST', '/api/question', { ...target, text });
-    assert.equal(r.status, 200, JSON.stringify(r.body));
-    return r.body.question.id;
+    const [kind, key] = Object.entries(target)[0];
+    const r = await query(s, 'mutation($t: ID!, $x: String!) { ask(target: $t, text: $x) { id } }', { t: `${kind}:${key}`, x: text });
+    assert.equal(r.errors, null, JSON.stringify(r.errors));
+    return r.data.ask.id;
   };
   const onDisk = (id) => parse(readFileSync(path.join(t.dir, 'review', 'questions.yaml'), 'utf8')).questions.find((q) => q.id === id);
   const answered = (id) => until(() => onDisk(id)?.status === 'answered' && onDisk(id), `the reply to ${id}`);
@@ -417,8 +419,8 @@ test('no orphans: a server process killed outright takes the warm answerer and i
     server.stdout.on('data', (c) => (out += c));
     server.stderr.resume();
     const url = await until(() => /SERVING (\S+)/.exec(out)?.[1], 'the server');
-    const r = await fetch(new URL('api/question', url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: ON, text: 'Why?' }) });
-    assert.equal(r.status, 200);
+    const r = await query({ url }, 'mutation($t: ID!) { ask(target: $t, text: "Why?") { id } }', { t: `on:${ON}` });
+    assert.equal(r.errors, null, JSON.stringify(r.errors));
     await until(() => {
       try { return parse(readFileSync(path.join(t.dir, 'review', 'questions.yaml'), 'utf8')).questions[0].status === 'answered'; } catch { return false; }
     }, 'the reply');

@@ -2,7 +2,6 @@
 // `revising` ran, until `revised`, or until the mark expires.
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
-import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -12,6 +11,7 @@ import { MARK, SNAPSHOT, endRevision, revisionNote, revisionStatus, startRevisio
 import { turnMessage } from 'review-viewer/warm-claude-code.mjs';
 import adapter from '../review-adapter.mjs';
 import { FIXTURE } from './helpers.mjs';
+import { query, subscribe } from './gql.mjs';
 
 const temps = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });
@@ -27,49 +27,44 @@ function copyFixture() {
 async function serve(dir = copyFixture(), opts = {}) {
   const log = [];
   const s = await startServer(dir, { out: () => {}, log: (l) => log.push(l), revisionPollMs: 50, ...opts });
-  const base = `http://127.0.0.1:${s.port}`;
-  const api = async (method, p, body) => {
-    const r = await fetch(base + p, {
-      method,
-      headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return { status: r.status, body: await r.json().catch(() => null) };
-  };
   const page = async () => (await fetch(s.url)).text();
-  return { ...s, dir, log, api, page };
+  return { ...s, dir, log, page };
 }
 
-// Collects server-sent events until `until` matches one.
+const REVIEW = `{ review {
+  version
+  revision { status started reason newChecks }
+  items { on }
+  answers { target note outcomeHtml }
+  stale { answers { entry reason } questions { id reason } }
+} }`;
+const state = async (s) => {
+  const r = await query(s, REVIEW);
+  assert.equal(r.errors, null, JSON.stringify(r.errors));
+  return r.data.review;
+};
+const answer = (s, input) => query(s, 'mutation($input: AnswerInput!) { answer(input: $input) { target } }', { input });
+const ask = (s, target, text) => query(s, 'mutation($target: ID!, $text: String!) { ask(target: $target, text: $text) { id } }', { target, text });
+const changeSources = async (s) => {
+  const r = await query(s, '{ changeSources { repo custom sources { id } } }');
+  assert.equal(r.errors, null, JSON.stringify(r.errors));
+  return r.data.changeSources;
+};
+
+// The events subscription: `opened` once the first event has come; `done`
+// resolves with the first event that `until` matches, as { event, data }
+// ('state' with the review, 'reload' for FilesChanged).
 function events(s, until, ms = 4000) {
-  let ready;
-  const opened = new Promise((r) => { ready = r; });
-  const done = new Promise((resolve, reject) => {
-    const seen = [];
-    const req = http.get({ host: '127.0.0.1', port: s.port, path: '/api/events', headers: {} }, (res) => {
-      ready();
-      let buf = '';
-      res.on('data', (c) => {
-        buf += c;
-        let i;
-        while ((i = buf.indexOf('\n\n')) >= 0) {
-          const chunk = buf.slice(0, i);
-          buf = buf.slice(i + 2);
-          const ev = /^event: (.*)$/m.exec(chunk)?.[1];
-          if (!ev) continue;
-          const data = /^data: (.*)$/m.exec(chunk)?.[1];
-          seen.push({ event: ev, data: data ? JSON.parse(data) : null });
-          if (until(seen.at(-1))) {
-            clearTimeout(timer);
-            req.destroy();
-            resolve(seen);
-          }
-        }
-      });
-    });
-    req.on('error', () => {});
-    const timer = setTimeout(() => { req.destroy(); reject(new Error(`timed out; saw ${JSON.stringify(seen.map((e) => e.event))}`)); }, ms);
-  });
+  const sub = subscribe(s, 'subscription { events { __typename ... on StateChanged { review { version revision { status reason newChecks } } } ... on FilesChanged { unreadable } } }');
+  const opened = (async () => {
+    const stop = Date.now() + ms;
+    while (!sub.received.length && Date.now() < stop) await new Promise((r) => setTimeout(r, 10));
+  })();
+  const shaped = (v) => {
+    const e = v.data?.events;
+    return e?.__typename === 'StateChanged' ? { event: 'state', data: e.review } : { event: 'reload', data: e };
+  };
+  const done = sub.next((v) => until(shaped(v)), ms).then(shaped).finally(() => sub.close());
   return { opened, done };
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -83,7 +78,7 @@ const hasItem = (st, on) => st.items.some((i) => i.on === on);
 test('hold: the page and its state stay at the version from before the revision, with the banner', async () => {
   const s = await serve();
   try {
-    const before = (await s.api('GET', '/api/state')).body;
+    const before = (await state(s));
     assert.equal(before.revision, null);
     const { opened, done } = events(s, (e) => e.event === 'state' && e.data.revision?.status === 'holding');
     await opened;
@@ -91,7 +86,7 @@ test('hold: the page and its state stay at the version from before the revision,
     await done; // the open page learns of it without a reload, and shows the banner
     retitle(s.dir, 'Half-edited order');
     await wait(400);
-    const held = (await s.api('GET', '/api/state')).body;
+    const held = (await state(s));
     assert.equal(held.version, before.version);
     assert.equal(held.revision.status, 'holding');
     const html = await s.page();
@@ -114,19 +109,19 @@ test('save during hold: checked against the held version, so a target the files 
     writeFileSync(pres(s.dir), readFileSync(pres(s.dir), 'utf8').replace('key: no-sms', 'key: no-sms-renamed'));
     unlinkSync(reqFile(s.dir, 'report', 'what-went-out'));
     await wait(300);
-    const a = await s.api('POST', '/api/answer', { note: 'no-sms', verdict: 'overrule', comment: 'keep it' });
-    assert.equal(a.status, 200, JSON.stringify(a.body));
-    const q = await s.api('POST', '/api/question', { on: 'requirements.report.what-went-out', text: 'Still needed?' });
-    assert.equal(q.status, 200, JSON.stringify(q.body));
+    const a = await answer(s, { target: 'note:no-sms', verdict: 'overrule', comment: 'keep it' });
+    assert.equal(a.errors, null, JSON.stringify(a.errors));
+    const q = await ask(s, 'on:requirements.report.what-went-out', 'Still needed?');
+    assert.equal(q.errors, null, JSON.stringify(q.errors));
     // a target only the half-edited files have is not in the held version
-    assert.equal((await s.api('POST', '/api/answer', { note: 'no-sms-renamed', verdict: 'accept' })).status, 400);
-    const st = (await s.api('GET', '/api/state')).body;
+    assert.equal((await answer(s, { target: 'note:no-sms-renamed', verdict: 'accept' })).errors[0].extensions.code, 'BAD_INPUT');
+    const st = (await state(s));
     assert.deepEqual(st.stale.answers, []);
     // outcomes written meanwhile show up at once
     outcome(s.dir, { note: 'no-sms' }, 'Kept, as you asked.');
     await wait(400);
-    const after = (await s.api('GET', '/api/state')).body;
-    assert.match(after.answers.find((x) => x.note === 'no-sms').outcomeHtml, /Kept, as you asked/);
+    const after = (await state(s));
+    assert.match(after.answers.find((x) => x.target === 'note:no-sms').outcomeHtml, /Kept, as you asked/);
   } finally {
     await s.close();
   }
@@ -135,13 +130,13 @@ test('save during hold: checked against the held version, so a target the files 
 test('restart during hold: a new server, and a page loaded then, still show the held version', async () => {
   const dir = copyFixture();
   const s1 = await serve(dir);
-  const v0 = (await s1.api('GET', '/api/state')).body.version;
+  const v0 = (await state(s1)).version;
   startRevision(dir, adapter);
   retitle(dir, 'Half-edited order');
   await s1.close();
   const s2 = await serve(dir);
   try {
-    const st = (await s2.api('GET', '/api/state')).body;
+    const st = (await state(s2));
     assert.equal(st.version, v0);
     assert.equal(st.revision.status, 'holding');
     assert.doesNotMatch(await s2.page(), /Half-edited order/);
@@ -154,24 +149,24 @@ test('restart during hold: a new server, and a page loaded then, still show the 
 test('new and deleted requirement files during hold show only once it ends; the end sends the usual reload', async () => {
   const s = await serve();
   try {
-    const v0 = (await s.api('GET', '/api/state')).body.version;
+    const v0 = (await state(s)).version;
     startRevision(s.dir, adapter);
     unlinkSync(reqFile(s.dir, 'report', 'what-went-out'));
     writeFileSync(reqFile(s.dir, 'report', 'new-thing'), NEW_REQ);
     await wait(300);
-    const held = (await s.api('GET', '/api/state')).body;
+    const held = (await state(s));
     assert.ok(hasItem(held, 'requirements.report.what-went-out'));
     assert.ok(!hasItem(held, 'requirements.report.new-thing'));
     assert.doesNotMatch(await s.page(), /A new requirement/);
     // the changes view is the held version's too
-    const sources = (await s.api('GET', '/api/changes/sources')).body;
+    const sources = await changeSources(s);
     assert.ok(sources.sources.some((x) => x.id === 'draft'));
 
     const { opened, done } = events(s, (e) => e.event === 'reload');
     await opened;
     assert.equal(markRevised(s.dir, { err: () => {} }), 0);
     await done;
-    const now = (await s.api('GET', '/api/state')).body;
+    const now = (await state(s));
     assert.notEqual(now.version, v0); // the page compares, and says "The plan has changed."
     assert.ok(!hasItem(now, 'requirements.report.what-went-out'));
     assert.ok(hasItem(now, 'requirements.report.new-thing'));
@@ -187,15 +182,15 @@ test('new and deleted requirement files during hold show only once it ends; the 
 test('end with new check results: the state lists only the ones the held version did not have', async () => {
   const s = await serve();
   try {
-    const before = (await s.api('GET', '/api/state')).body;
+    const before = (await state(s));
     startRevision(s.dir, adapter);
-    await s.api('GET', '/api/state');
+    await state(s);
     // a component now names a requirement that has no file
     const spec = path.join(s.dir, 'spec', 'solution-spec.draft.yaml');
     writeFileSync(spec, readFileSync(spec, 'utf8').replace('      - requirements.remind.after-a-week', '      - requirements.remind.after-a-week\n      - requirements.remind.no-such-file'));
     endRevision(s.dir);
     await wait(400);
-    const st = (await s.api('GET', '/api/state')).body;
+    const st = (await state(s));
     assert.notEqual(st.version, before.version);
     assert.equal(st.revision.status, 'finished');
     assert.equal(st.revision.newChecks.length, 1, JSON.stringify(st.revision.newChecks));
@@ -211,14 +206,14 @@ test('broken files at end: the state says why the plan can\'t be read, and revis
     startRevision(s.dir, adapter);
     writeFileSync(path.join(s.dir, 'spec', 'solution-spec.draft.yaml'), 'components: [unclosed\n');
     await wait(300);
-    assert.equal((await s.api('GET', '/api/state')).status, 200); // still held
+    assert.equal((await query(s, REVIEW)).errors, null); // still held
     const lines = [];
     assert.equal(markRevised(s.dir, { err: (l) => lines.push(l) }), 1);
     assert.ok(lines.some((l) => /can't be read/.test(l)));
     await wait(300);
-    const r = await s.api('GET', '/api/state');
-    assert.equal(r.status, 503);
-    assert.match(r.body.error, /can't be read/);
+    const r = await query(s, REVIEW);
+    assert.equal(r.errors[0].extensions.code, 'UNAVAILABLE');
+    assert.match(r.errors[0].message, /can't be read/);
   } finally {
     await s.close();
   }
@@ -230,18 +225,18 @@ test('expiry: a forgotten mark stops holding; the page says the revision did not
     startRevision(s.dir, adapter, { minutes: 0.02 }); // 1.2 seconds
     retitle(s.dir, 'Half-edited order');
     await wait(300);
-    assert.equal((await s.api('GET', '/api/state')).body.revision.status, 'holding');
+    assert.equal((await state(s)).revision.status, 'holding');
     const { opened, done } = events(s, (e) => e.event === 'reload', 5000);
     await opened;
     await done;
-    const st = (await s.api('GET', '/api/state')).body;
+    const st = (await state(s));
     assert.equal(st.revision.status, 'unfinished');
     assert.match(st.revision.reason, /nothing renewed it/);
     assert.match(await s.page(), /Half-edited order/);
     // revising again after expiry takes a new copy, of the files as they are now
     startRevision(s.dir, adapter);
     await wait(300);
-    assert.equal((await s.api('GET', '/api/state')).body.revision.status, 'holding');
+    assert.equal((await state(s)).revision.status, 'holding');
     assert.match(await s.page(), /Half-edited order/);
   } finally {
     await s.close();

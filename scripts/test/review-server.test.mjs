@@ -10,7 +10,8 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { render } from '../render-review.mjs';
-import { MAX_BODY, startServer } from '../review-server.mjs';
+import { GRAPHQL_MAX_BODY, startServer } from '../review-server.mjs';
+import { query, subscribe } from './gql.mjs';
 import { FIXTURE } from './helpers.mjs';
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'review-server.mjs');
@@ -56,38 +57,26 @@ function raw({ port, method = 'GET', path: p = '/', headers = {}, body }) {
   });
 }
 
-// Collects server-sent events until `until` matches one or the time runs out.
+// The events subscription until `until` matches one or the time runs out;
+// resolves with every event seen, as { event: 'state' | 'reload', data }
+// ('reload' is FilesChanged).
+const events_doc = () => `subscription { events { __typename ... on StateChanged { review { version notes { note } items { on dom } walkthrough answers { ${ANSWER_FIELDS} } questions { id status reply replyHtml } } } ... on FilesChanged { unreadable } } }`;
 function events(s, until, ms = 4000) {
-  return new Promise((resolve, reject) => {
-    const seen = [];
-    const req = http.get({ host: '127.0.0.1', port: s.port, path: '/api/events', headers: {} }, (res) => {
-      let buf = '';
-      res.on('data', (c) => {
-        buf += c;
-        let i;
-        while ((i = buf.indexOf('\n\n')) >= 0) {
-          const chunk = buf.slice(0, i);
-          buf = buf.slice(i + 2);
-          const ev = /^event: (.*)$/m.exec(chunk)?.[1];
-          if (!ev) continue;
-          const data = /^data: (.*)$/m.exec(chunk)?.[1];
-          const e = { event: ev, data: data ? JSON.parse(data) : null };
-          seen.push(e);
-          if (until(e)) {
-            clearTimeout(timer);
-            req.destroy();
-            resolve(seen);
-          }
-        }
-      });
-    });
-    req.on('error', () => {});
-    const timer = setTimeout(() => {
-      req.destroy();
-      reject(new Error(`timed out; saw ${JSON.stringify(seen.map((e) => e.event))}`));
-    }, ms);
-    events.ready = new Promise((r) => req.on('response', r));
-  });
+  const sub = subscribe(s, events_doc());
+  events.ready = (async () => { while (!sub.received.length) await new Promise((r) => setTimeout(r, 10)); })();
+  const shaped = (v) => {
+    const e = v.data?.events;
+    return e?.__typename === 'StateChanged' ? { event: 'state', data: { ...e.review, answers: e.review.answers.map(entry) } }
+      : e?.__typename === 'FilesChanged' ? { event: 'reload', data: e } : { event: 'heartbeat', data: e };
+  };
+  const seen = [];
+  return sub
+    .next((v) => {
+      seen.push(shaped(v));
+      return until(seen.at(-1));
+    }, ms)
+    .then(() => seen)
+    .finally(() => sub.close());
 }
 const connected = async () => {
   await events.ready;
@@ -97,6 +86,24 @@ const connected = async () => {
 const answersFile = (s) => path.join(s.dir, 'review', 'answers.yaml');
 const questionsFile = (s) => path.join(s.dir, 'review', 'questions.yaml');
 const yamlOf = (f) => parse(readFileSync(f, 'utf8'));
+
+// the review as the page reads it; answers as the file holds them (no nulls, no target)
+const ANSWER_FIELDS = 'target note on at finding verdict answer comment cases missing casesChanged';
+const REVIEW = `{ review { version notes { note } items { on dom } walkthrough answers { ${ANSWER_FIELDS} } questions { id status reply replyHtml } stale { answers { reason } questions { id reason } } } }`;
+const entry = ({ target, ...a }) => Object.fromEntries(Object.entries(a).filter(([, x]) => x != null));
+async function state(s) {
+  const r = await query(s, REVIEW);
+  assert.equal(r.errors, null, JSON.stringify(r.errors));
+  return { ...r.data.review, answers: r.data.review.answers.map(entry) };
+}
+const ANSWER = `mutation($input: AnswerInput!, $seen: String) { answer(input: $input, seenVersion: $seen) { ${ANSWER_FIELDS} } }`;
+const answer = (s, input, seen) => query(s, ANSWER, { input, ...(seen ? { seen } : {}) });
+const askAbout = (s, target, text) => query(s, 'mutation($t: ID!, $x: String!) { ask(target: $t, text: $x) { id } }', { t: target, x: text });
+const answerBody = (input) => JSON.stringify({ query: ANSWER, variables: { input } });
+const askBody = (target, text) => JSON.stringify({ query: 'mutation($t: ID!, $x: String!) { ask(target: $t, text: $x) { id } }', variables: { t: target, x: text } });
+// the old body shape ({ note | on | at | finding, ...fields }) as a mutation's input
+const asInput = ({ note, on, at, finding, ...rest }) => ({ target: note ? `note:${note}` : on ? `on:${on}` : at ? `at:${at}` : `finding:${finding}`, ...rest });
+const codeOf = (r) => r.errors?.[0]?.extensions?.code;
 
 // ---- The page ------------------------------------------------------------------
 
@@ -163,7 +170,7 @@ test('security: --allow-host lets a Tailscale name through, and nothing else', a
     for (const host of ['evil.example', 'review.example.ts.net.evil.example', 'xreview.example.ts.net', 'review.example.ts.net:443:1', 'example.ts.net']) {
       assert.equal((await get(host)).status, 421, host);
     }
-    const post = (origin) => raw({ port: s.port, method: 'POST', path: '/api/answer', headers: { Host: 'review.example.ts.net', Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ note: 'no-sms', verdict: 'accept' }) });
+    const post = (origin) => raw({ port: s.port, method: 'POST', path: '/graphql', headers: { Host: 'review.example.ts.net', Origin: origin, 'Content-Type': 'application/json' }, body: answerBody({ target: 'note:no-sms', verdict: 'accept' }) });
     assert.equal((await post('https://review.example.ts.net')).status, 200);
     assert.equal((await post('http://review.example.ts.net')).status, 403, 'only https from tailscale serve');
     assert.equal((await post('https://evil.example')).status, 403);
@@ -178,9 +185,11 @@ test('security: the page and its API need no token, at / and at the plan\'s path
   try {
     assert.equal((await fetch(s.base + '/')).status, 200);
     assert.equal((await fetch(s.url)).status, 200);
-    assert.equal((await fetch(`${s.url}api/state`)).status, 200);
+    assert.equal((await fetch(s.base + '/api/state')).status, 404, 'the REST state is gone');
+    assert.equal((await fetch(`${s.url}graphql?query=%7Breview%7Bversion%7D%7D`)).status, 200);
     assert.equal((await fetch(s.base + '/nope')).status, 404);
     assert.equal((await fetch(s.base + '/api/watch/presence')).status, 403);
+    assert.equal((await fetch(s.base + '/api/watch/presence', { headers: { 'X-Review-Secret': 'x'.repeat(32) } })).status, 403, 'a wrong secret');
     assert.equal((await fetch(s.base + '/api/watch/presence', { headers: { 'X-Review-Secret': s.secret } })).status, 200);
   } finally {
     await s.close();
@@ -190,16 +199,16 @@ test('security: the page and its API need no token, at / and at the plan\'s path
 test('security: a cross-origin POST writes nothing', async () => {
   const s = await serve();
   try {
-    const body = JSON.stringify({ note: 'no-sms', verdict: 'overrule' });
+    const body = answerBody({ target: 'note:no-sms', verdict: 'overrule' });
     for (const type of ['application/json', 'text/plain']) {
-      const r = await raw({ port: s.port, method: 'POST', path: '/api/answer', headers: { Host: `127.0.0.1:${s.port}`, Origin: 'http://evil.example', 'Content-Type': type, 'Content-Length': Buffer.byteLength(body) }, body });
+      const r = await raw({ port: s.port, method: 'POST', path: '/graphql', headers: { Host: `127.0.0.1:${s.port}`, Origin: 'http://evil.example', 'Content-Type': type, 'Content-Length': Buffer.byteLength(body) }, body });
       assert.equal(r.status, type === 'text/plain' ? 415 : 403, type);
     }
     // nor through fetch from another origin
-    const r = await s.api('POST', '/api/answer', { note: 'no-sms', verdict: 'overrule' }, { Origin: 'http://evil.example' });
+    const r = await s.api('POST', '/graphql', { query: ANSWER, variables: { input: { target: 'note:no-sms', verdict: 'overrule' } } }, { Origin: 'http://evil.example' });
     assert.equal(r.status, 403);
     // a same-origin one is fine
-    assert.equal((await s.api('POST', '/api/answer', { note: 'no-sms', verdict: 'accept' }, { Origin: `http://localhost:${s.port}` })).status, 200);
+    assert.equal((await s.api('POST', '/graphql', { query: ANSWER, variables: { input: { target: 'note:no-sms', verdict: 'accept' } } }, { Origin: `http://localhost:${s.port}` })).status, 200);
     assert.deepEqual(yamlOf(answersFile(s)).answers, [{ note: 'no-sms', verdict: 'accept' }]);
   } finally {
     await s.close();
@@ -210,15 +219,18 @@ test('security: a write must be JSON; no CORS headers anywhere; OPTIONS is not a
   const s = await serve();
   try {
     for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x', 'application/jsonx']) {
-      const r = await s.api('POST', '/api/answer', JSON.stringify({ note: 'no-sms', verdict: 'accept' }), { 'Content-Type': type });
+      const r = await s.api('POST', '/graphql', answerBody({ target: 'note:no-sms', verdict: 'accept' }), { 'Content-Type': type });
       assert.equal(r.status, 415, type);
     }
-    assert.equal((await s.api('POST', '/api/answer', '{not json')).status, 400);
+    assert.equal((await s.api('POST', '/graphql', '{not json')).status, 400);
+    // a mutation over GET is refused, and writes nothing
+    const viaGet = await fetch(`${s.url}graphql?query=${encodeURIComponent('mutation { answer(input: { target: "note:no-sms", verdict: "accept" }) { target } }')}`);
+    assert.equal(viaGet.status, 405);
     assert.ok(!existsSync(answersFile(s)));
-    const opt = await raw({ port: s.port, method: 'OPTIONS', path: '/api/answer', headers: { Host: `127.0.0.1:${s.port}`, Origin: 'http://evil.example', 'Access-Control-Request-Method': 'POST'} });
+    const opt = await raw({ port: s.port, method: 'OPTIONS', path: '/graphql', headers: { Host: `127.0.0.1:${s.port}`, Origin: 'http://evil.example', 'Access-Control-Request-Method': 'POST'} });
     assert.equal(opt.status, 405);
     const all = [opt, await raw({ port: s.port, path: '/', headers: { Host: `127.0.0.1:${s.port}`, Origin: 'http://evil.example' } })];
-    all.push(await raw({ port: s.port, path: '/api/state', headers: { Host: `127.0.0.1:${s.port}`} }));
+    all.push(await raw({ port: s.port, path: '/graphql?query=%7Breview%7Bversion%7D%7D', headers: { Host: `127.0.0.1:${s.port}`} }));
     for (const r of all) assert.deepEqual(Object.keys(r.headers).filter((h) => h.startsWith('access-control')), []);
     assert.match(all[1].headers['content-security-policy'], /frame-ancestors 'none'/);
     assert.equal(all[1].headers['referrer-policy'], 'no-referrer');
@@ -227,29 +239,30 @@ test('security: a write must be JSON; no CORS headers anywhere; OPTIONS is not a
   }
 });
 
-test('security: a body over 64 KB is refused, by its length or as it streams', async () => {
+test('security: a body over 1 MB is refused, by its length or as it streams', async () => {
   const s = await serve();
   try {
-    const big = JSON.stringify({ note: 'no-sms', verdict: 'accept', comment: 'x'.repeat(MAX_BODY) });
-    const r1 = await s.api('POST', '/api/answer', big);
+    const big = answerBody({ target: 'note:no-sms', verdict: 'accept', comment: 'x'.repeat(GRAPHQL_MAX_BODY) });
+    const r1 = await s.api('POST', '/graphql', big);
     assert.equal(r1.status, 413);
     // chunked, with no length up front
     const r2 = await new Promise((resolve) => {
-      const req = http.request({ host: '127.0.0.1', port: s.port, method: 'POST', path: '/api/question', headers: { 'Content-Type': 'application/json', 'Transfer-Encoding': 'chunked' } }, (res) => {
+      const req = http.request({ host: '127.0.0.1', port: s.port, method: 'POST', path: '/graphql', headers: { 'Content-Type': 'application/json', 'Transfer-Encoding': 'chunked' } }, (res) => {
         res.resume();
         resolve(res.statusCode);
       });
       req.on('error', () => resolve('reset'));
-      const chunk = 'x'.repeat(16 * 1024);
-      for (let i = 0; i < 8; i++) req.write(chunk);
+      const chunk = 'x'.repeat(64 * 1024);
+      for (let i = 0; i < Math.ceil(GRAPHQL_MAX_BODY / chunk.length) + 1; i++) req.write(chunk);
       req.end();
     });
     assert.equal(r2, 413);
     assert.ok(!existsSync(answersFile(s)));
     assert.ok(!existsSync(questionsFile(s)));
     // just under the cap is fine
-    const ok = await s.api('POST', '/api/answer', { note: 'no-sms', verdict: 'accept', comment: 'y'.repeat(7000) });
+    const ok = await s.api('POST', '/graphql', answerBody({ target: 'note:no-sms', verdict: 'accept', comment: 'y'.repeat(7000) }));
     assert.equal(ok.status, 200);
+    assert.equal(ok.body.errors, undefined);
   } finally {
     await s.close();
   }
@@ -258,7 +271,7 @@ test('security: a body over 64 KB is refused, by its length or as it streams', a
 test('security: nothing is served or written from a path in the request', async () => {
   const s = await serve();
   try {
-    await s.api('POST', '/api/answer', { note: 'no-sms', verdict: 'accept' });
+    await s.api('POST', '/graphql', answerBody({ target: 'note:no-sms', verdict: 'accept' }));
     const host = { Host: `127.0.0.1:${s.port}`};
     for (const p of ['/../spec/solution-spec.draft.yaml', '/%2e%2e/review/presentation.yaml', '/api/../review/answers.yaml', '/review/answers.yaml', '/spec/solution-spec.draft.yaml', '//api/state', '/api/state/../../spec', '/index.html', '/..%5c..%5cspec%5csolution-spec.draft.yaml', `/../../../../Windows/win.ini`]) {
       const r = await raw({ port: s.port, path: p, headers: host });
@@ -267,11 +280,15 @@ test('security: nothing is served or written from a path in the request', async 
     }
     // a target that isn't a reference is refused, and only the two files are ever written
     for (const on of ['../../etc/passwd', '..\\..\\x', 'solution-spec.components.../x', 'C:/Windows/win.ini']) {
-      assert.equal((await s.api('POST', '/api/answer', { on, comment: 'x' })).status, 400, on);
-      assert.equal((await s.api('POST', '/api/question', { on, text: 'x' })).status, 400, on);
+      const a = await s.api('POST', '/graphql', answerBody({ target: `on:${on}`, comment: 'x' }));
+      assert.equal(a.body.errors[0].extensions.code, 'BAD_INPUT', on);
+      const q = await s.api('POST', '/graphql', askBody(`on:${on}`, 'x'));
+      assert.equal(q.body.errors[0].extensions.code, 'BAD_INPUT', on);
     }
-    assert.equal((await s.api('POST', '/api/answer', { at: '../answers', comment: 'x' })).status, 400);
-    assert.equal((await s.api('POST', '/api/answer', { note: '../../x', verdict: 'accept' })).status, 400);
+    for (const target of ['at:../answers', 'note:../../x']) {
+      const r = await s.api('POST', '/graphql', answerBody({ target, verdict: 'accept', comment: 'x' }));
+      assert.equal(r.body.errors[0].extensions.code, 'BAD_INPUT', target);
+    }
     assert.deepEqual(readdirSync(path.join(s.dir, 'review')).sort(), ['answers.yaml', 'attention.json', 'presentation.yaml']);
   } finally {
     await s.close();
@@ -285,9 +302,9 @@ test('answers: each kind of target round-trips through the file and survives a r
   let s = await serve(dir);
   try {
     const ok = async (body) => {
-      const r = await s.api('POST', '/api/answer', body);
-      assert.equal(r.status, 200, JSON.stringify(r.body));
-      return r.body.entry;
+      const r = await answer(s, asInput(body));
+      assert.equal(r.errors, null, JSON.stringify(r.errors));
+      return entry(r.data.answer);
     };
     await ok({ note: 'wording-is-a-skill', verdict: 'overrule', comment: '  Use a template.  ' });
     await ok({ note: 'billing-roadmap-owner', answer: 'The billing team.' });
@@ -320,10 +337,10 @@ test('answers: each kind of target round-trips through the file and survives a r
     assert.match(readFileSync(answersFile(s), 'utf8'), /^# .*\n# Working file: the planner applies it and deletes it/);
     // a tick sent without the page version it was made on records nothing of what was read, so the page asks again
     const shown = expected.map((e) => (e.cases ? { ...e, casesChanged: 'unrecorded' } : e));
-    assert.deepEqual((await s.api('GET', '/api/state')).body.answers, shown);
+    assert.deepEqual((await state(s)).answers, shown);
     await s.close();
     s = await serve(dir);
-    assert.deepEqual((await s.api('GET', '/api/state')).body.answers, shown, 'loaded on start');
+    assert.deepEqual((await state(s)).answers, shown, 'loaded on start');
   } finally {
     await s.close();
   }
@@ -333,24 +350,21 @@ test('answers: what each target can hold', async () => {
   const s = await serve();
   try {
     const bad = async (body, pattern) => {
-      const r = await s.api('POST', '/api/answer', body);
-      assert.equal(r.status, 400, JSON.stringify(body));
-      assert.match(r.body.error, pattern);
+      const r = await answer(s, asInput(body));
+      assert.equal(codeOf(r), 'BAD_INPUT', JSON.stringify(body));
+      assert.match(r.errors[0].message, pattern);
     };
     await bad({ note: 'billing-roadmap-owner', verdict: 'accept' }, /verdict is not something an answer on a unresolved note/);
     await bad({ note: 'wording-is-a-skill', answer: 'x' }, /answer is not something/);
     await bad({ note: 'wording-is-a-skill', verdict: 'maybe' }, /accept or overrule/);
     await bad({ on: 'solution-spec.components.send-reminders', cases: 'reviewed' }, /cases is not something an answer on a component/);
     await bad({ on: 'requirements.remind.after-a-week', cases: 'done' }, /cases can only be reviewed/);
-    await bad({ on: 'requirements.remind.after-a-week', missing: 'one' }, /missing must be a list/);
     await bad({ at: 'story.whole-shape.map-1', verdict: 'accept' }, /verdict is not something an answer on part of the walkthrough/);
     await bad({ note: 'gone', verdict: 'accept' }, /there is no note "gone"/);
     await bad({ on: 'requirements.remind', comment: 'x' }, /is not a component, requirement/);
     await bad({ on: 'solution-spec.components.gone', comment: 'x' }, /there is no component "gone"/);
     await bad({ at: 'story.nowhere', comment: 'x' }, /no part of the walkthrough/);
-    await bad({ note: 'no-sms', on: 'solution-spec', comment: 'x' }, /exactly one of note, on, at and finding/);
-    await bad({ comment: 'x' }, /exactly one of note, on, at and finding/);
-    await bad(['x'], /must be a mapping/);
+    await bad({ target: 'nothing:x', comment: 'x' }, /target/);
     assert.ok(!existsSync(answersFile(s)));
   } finally {
     await s.close();
@@ -362,15 +376,15 @@ test('answers: entries for things that no longer exist are kept and reported', a
   writeFileSync(path.join(dir, 'review', 'answers.yaml'), 'answers:\n  - note: gone-note\n    verdict: accept\n  - on: solution-spec.components.gone\n    comment: old\n  - note: no-sms\n    answer: wrong field for a left-out note\n');
   const s = await serve(dir);
   try {
-    const st = (await s.api('GET', '/api/state')).body;
+    const st = await state(s);
     assert.deepEqual(st.stale.answers.map((x) => x.reason), ['there is no note "gone-note"', 'solution-spec.components.gone: there is no component "gone"', 'answer is not something an answer on a left-out note can hold (it can hold verdict, comment)']);
     assert.ok(s.log.some((l) => /answers\.yaml: kept an entry .*gone-note/.test(l)));
-    await s.api('POST', '/api/answer', { note: 'wording-is-a-skill', verdict: 'accept' });
+    await answer(s, { target: 'note:wording-is-a-skill', verdict: 'accept' });
     const kept = yamlOf(answersFile(s)).answers;
     assert.equal(kept.length, 4);
     assert.deepEqual(kept[0], { note: 'gone-note', verdict: 'accept' });
     // and a new valid answer for the same note replaces the misfit
-    await s.api('POST', '/api/answer', { note: 'no-sms', verdict: 'accept' });
+    await answer(s, { target: 'note:no-sms', verdict: 'accept' });
     assert.deepEqual(yamlOf(answersFile(s)).answers[2], { note: 'no-sms', verdict: 'accept' });
   } finally {
     await s.close();
@@ -390,8 +404,8 @@ test('questions: stored as open, and one QUESTION line each on stdout', async ()
   const s = await serve();
   try {
     const ask = async (body) => {
-      const r = await s.api('POST', '/api/question', body);
-      assert.equal(r.status, 200, JSON.stringify(r.body));
+      const r = await askAbout(s, asInput({ ...body, text: undefined }).target, body.text);
+      assert.equal(r.errors, null, JSON.stringify(r.errors));
       return JSON.parse(s.out.at(-1).replace(/^QUESTION /, ''));
     };
     assert.deepEqual(await ask({ on: 'solution-spec.components.write-reminder', text: 'Why a skill?' }), { id: 'q1', on: 'solution-spec.components.write-reminder', name: 'write-reminder', text: 'Why a skill?' });
@@ -404,8 +418,7 @@ test('questions: stored as open, and one QUESTION line each on stdout', async ()
     const qs = yamlOf(questionsFile(s)).questions;
     assert.deepEqual(qs.map((q) => [q.id, q.status]), [['q1', 'open'], ['q2', 'open'], ['q3', 'open'], ['q4', 'open']]);
     assert.match(qs[0].asked, /^\d{4}-\d\d-\d\dT/);
-    assert.equal((await s.api('POST', '/api/question', { on: 'solution-spec.components.write-reminder', text: '  ' })).status, 400);
-    assert.equal((await s.api('POST', '/api/question', { on: 'solution-spec.components.write-reminder', text: 'x', status: 'answered' })).status, 400);
+    assert.equal(codeOf(await askAbout(s, 'on:solution-spec.components.write-reminder', '  ')), 'BAD_INPUT');
     assert.equal(s.out.filter((l) => l.startsWith('QUESTION ')).length, 4, 'a refused question prints nothing');
   } finally {
     await s.close();
@@ -415,8 +428,8 @@ test('questions: stored as open, and one QUESTION line each on stdout', async ()
 test('the reply command writes the reply, and the running server pushes it to the page', async () => {
   const s = await serve();
   try {
-    await s.api('POST', '/api/question', { on: 'solution-spec.components.write-reminder', text: 'Why a skill?' });
-    await s.api('POST', '/api/question', { at: 'summary', text: 'Shorter?' });
+    await askAbout(s, 'on:solution-spec.components.write-reminder', 'Why a skill?');
+    await askAbout(s, 'at:summary', 'Shorter?');
     const got = events(s, (e) => e.event === 'state' && e.data.questions[0].status === 'answered');
     await connected();
     const r = spawnSync(process.execPath, [SCRIPT, 'reply', s.dir, 'q1', '--text', 'Because tone needs judgement; see {solution-spec.components.send-reminders} and `tone`.'], { encoding: 'utf8' });
@@ -440,7 +453,7 @@ test('the reply command writes the reply, and the running server pushes it to th
     assert.match(unknown.stderr, /no question q9/);
     assert.equal(spawnSync(process.execPath, [SCRIPT, 'reply', s.dir, 'q1']).status, 2, 'needs --text or --file');
     // a question asked after a reply keeps the reply (the server re-reads the file)
-    await s.api('POST', '/api/question', { at: 'summary', text: 'Third.' });
+    await askAbout(s, 'at:summary', 'Third.');
     assert.deepEqual(yamlOf(questionsFile(s)).questions.map((x) => [x.id, x.status]), [['q1', 'answered'], ['q2', 'answered'], ['q3', 'open']]);
   } finally {
     await s.close();
@@ -493,9 +506,10 @@ test('reload: a render error shows an error page that also reloads, and fixing i
     assert.match(page, /can't be rendered/);
     assert.match(page, /Cannot parse the solution spec/);
     assert.match(page, /window\.REVIEW_SERVER = \{"error":true\}/);
-    assert.equal((await s.api('GET', '/api/state')).status, 503);
-    assert.equal((await s.api('POST', '/api/answer', { note: 'no-sms', verdict: 'accept' })).status, 503);
-    got = events(s, (e) => e.event === 'reload');
+    assert.equal(codeOf(await query(s, REVIEW)), 'UNAVAILABLE');
+    assert.equal(codeOf(await answer(s, { target: 'note:no-sms', verdict: 'accept' })), 'UNAVAILABLE');
+    // the stream starts with FilesChanged while the files can't be read; the fix is the one that says they can
+    got = events(s, (e) => e.event === 'reload' && e.data.unreadable == null);
     await connected();
     writeFileSync(spec, good);
     await got;
@@ -510,7 +524,7 @@ test('state events: an answer from one browser reaches another', async () => {
   try {
     const got = events(s, (e) => e.event === 'state' && e.data.answers.length === 1);
     await connected();
-    await s.api('POST', '/api/answer', { note: 'no-sms', verdict: 'accept' });
+    await answer(s, { target: 'note:no-sms', verdict: 'accept' });
     const st = (await got).at(-1).data;
     assert.deepEqual(st.answers, [{ note: 'no-sms', verdict: 'accept' }]);
     assert.equal(st.notes.length, 11);
@@ -518,14 +532,14 @@ test('state events: an answer from one browser reaches another', async () => {
     assert.ok(st.items.some((i) => i.on === 'requirements.remind.after-a-week' && i.dom === 'requirement-remind.after-a-week'));
     // the plan's version, which a page compares after reconnecting, changes only with the plan
     assert.match(st.version, /^[\w-]{16}$/);
-    const again = (await s.api('GET', '/api/state')).body;
+    const again = await state(s);
     assert.equal(again.version, st.version, 'an answer does not change it');
     const pres = path.join(s.dir, 'review', 'presentation.yaml');
     const got2 = events(s, (e) => e.event === 'reload');
     await connected();
     writeFileSync(pres, readFileSync(pres, 'utf8').replace('title: Build order', 'title: Build order, again'));
     await got2;
-    assert.notEqual((await s.api('GET', '/api/state')).body.version, st.version);
+    assert.notEqual((await state(s)).version, st.version);
   } finally {
     await s.close();
   }
@@ -568,8 +582,9 @@ test('as a process: prints the URL, then a QUESTION line, and stops when stdin c
     assert.equal(p.lines[0], first, 'the URL is the first line');
     const url = new URL(first.slice('SERVING '.length));
     assert.match(url.pathname, /^\/[a-z0-9-]+\/$/, 'the plan by its path');
-    const r = await fetch(new URL('api/question', url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: 'solution-spec.components.write-reminder', text: 'Why?' }) });
+    const r = await fetch(new URL('graphql', url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: askBody('on:solution-spec.components.write-reminder', 'Why?') });
     assert.equal(r.status, 200);
+    assert.equal((await r.json()).errors, undefined);
     const q = await p.line(/^QUESTION /);
     assert.deepEqual(JSON.parse(q.slice(9)), { id: 'q1', on: 'solution-spec.components.write-reminder', name: 'write-reminder', text: 'Why?' });
     assert.deepEqual(p.lines.filter((l) => l).map((l) => l.split(' ')[0]), ['SERVING', 'QUESTION'], 'nothing else on stdout');

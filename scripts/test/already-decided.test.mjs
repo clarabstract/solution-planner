@@ -15,6 +15,7 @@ import { parse } from 'yaml';
 import { proposalView, readQuestions } from 'review-viewer/review-files.mjs';
 import adapter from '../review-adapter.mjs';
 import { startServer } from '../review-server.mjs';
+import { query } from './gql.mjs';
 import { FIXTURE } from './helpers.mjs';
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'review-server.mjs');
@@ -71,11 +72,15 @@ function folder() {
 
 async function serve(dir) {
   const s = await startServer(dir, { out: () => {}, log: () => {}, watchFiles: false });
-  const api = async (method, p, body) => {
-    const r = await fetch(`http://127.0.0.1:${s.port}${p}`, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
-    return { status: r.status, body: await r.json().catch(() => null) };
-  };
-  return { ...s, api };
+  const ATTENTION = '{ review { attention { canCorrect items { target level } } notes { note level } } }';
+  const review = async () => (await query(s, ATTENTION)).data.review;
+  const levelOf = async (target) => (await review()).attention.items.find((r) => r.target === target)?.level;
+  const ask = (target, text) => query(s, 'mutation($target: ID!, $text: String!) { ask(target: $target, text: $text) { id } }', { target, text });
+  const factor = (target, f, value) => query(s, 'mutation($target: ID!, $f: String!, $value: String!) { setFactor(target: $target, factor: $f, value: $value) { answer { target } rating { level } } }', { target, f, value });
+  const find = (target, hint) => query(s, 'mutation($target: ID!, $hint: String) { findDecision(target: $target, hint: $hint) { on question { id kind text } } }', { target, hint });
+  const say = (target, text) => query(s, 'mutation($target: ID!, $text: String!) { sayDecision(target: $target, text: $text) { answer { target } rating { level } } }', { target, text });
+  const act = (v) => query(s, 'mutation($question: ID!, $action: ProposalAction!, $fp: String!) { actOnProposal(question: $question, action: $action, fp: $fp) { question { id proposalView { status } } answer { target } } }', v);
+  return { ...s, review, levelOf, ask, factor, find, say, act };
 }
 const replyCmd = (dir, ...args) => spawnSync(process.execPath, [SCRIPT, 'reply', dir, ...args], { encoding: 'utf8', env: process.env });
 const answersOf = (dir) => {
@@ -88,9 +93,9 @@ const viewOf = (dir, id) => proposalView(adapter.targets(adapter.load(dir).model
 test('a plan item rated by the stand-in rater can be corrected', async () => {
   const s = await serve(folder());
   try {
-    const { body } = await s.api('GET', '/api/state');
-    assert.equal(body.attention.canCorrect, true, 'the rater was found through ATTENTION_RATER_DIR');
-    assert.equal(body.attention.items[TARGET].level, 'review');
+    const { attention } = await s.review();
+    assert.equal(attention.canCorrect, true, 'the rater was found through ATTENTION_RATER_DIR');
+    assert.equal(await s.levelOf(TARGET), 'review');
   } finally {
     await s.close();
   }
@@ -105,12 +110,12 @@ test('a rated note gets its level from the rater, and can be corrected', async (
   const s = await serve(dir);
   try {
     const target = 'note:week-is-seven-days';
-    const { body } = await s.api('GET', '/api/state');
-    assert.equal(body.attention.items[target].level, 'review');
-    assert.equal(body.notes.find((n) => n.note === 'week-is-seven-days').level, 'high');
-    const c = await s.api('POST', '/api/factors', { target, factor: 'impact', value: 'low' });
-    assert.equal(c.status, 200, JSON.stringify(c.body));
-    assert.equal(c.body.attention.level, 'maybe');
+    const st = await s.review();
+    assert.equal(await s.levelOf(target), 'review');
+    assert.equal(st.notes.find((n) => n.note === 'week-is-seven-days').level, 'high');
+    const c = await s.factor(target, 'impact', 'low');
+    assert.equal(c.errors, null, JSON.stringify(c.errors));
+    assert.equal(c.data.setFactor.rating.level, 'maybe');
     assert.deepEqual(answersOf(dir), [{ note: 'week-is-seven-days', factors: { impact: 'low' } }]);
   } finally {
     await s.close();
@@ -121,11 +126,12 @@ test('find where I said it: the planner\'s reply command proposes the quote, and
   const dir = folder();
   const s = await serve(dir);
   try {
-    let r = await s.api('POST', '/api/decided', { target: TARGET, action: 'find', text: 'when we talked about invoices' });
-    assert.equal(r.status, 200, JSON.stringify(r.body));
-    const qid = r.body.question.id;
-    assert.equal(r.body.question.kind, 'find-decision');
-    assert.match(r.body.question.text, /Where I think I said it: when we talked about invoices/);
+    let r = await s.find(TARGET, 'when we talked about invoices');
+    assert.equal(r.errors, null, JSON.stringify(r.errors));
+    const asked = r.data.findDecision.question;
+    const qid = asked.id;
+    assert.equal(asked.kind, 'find-decision');
+    assert.match(asked.text, /Where I think I said it: when we talked about invoices/);
     // nothing is recorded until the reviewer uses the quote
     assert.doesNotMatch(provenanceOf(dir), /told/);
 
@@ -133,7 +139,7 @@ test('find where I said it: the planner\'s reply command proposes the quote, and
     const verdict = replyCmd(dir, qid, '--text', 'Found it.', '--propose-verdict', 'accept');
     assert.notEqual(verdict.status, 0);
     assert.match(verdict.stderr, /quote/);
-    const plain = (await s.api('POST', '/api/question', { on: 'solution-spec.components.client-directory', text: 'Why this one?' })).body.question.id;
+    const plain = (await s.ask('on:solution-spec.components.client-directory', 'Why this one?')).data.ask.id;
     const misplaced = replyCmd(dir, plain, '--text', 'x', '--propose-quote', 'y');
     assert.notEqual(misplaced.status, 0);
     assert.match(misplaced.stderr, /find-decision/);
@@ -148,15 +154,14 @@ test('find where I said it: the planner\'s reply command proposes the quote, and
     assert.equal(view.kind, 'decision');
     assert.equal(view.status, 'open');
 
-    r = await s.api('POST', '/api/proposal', { question: qid, action: 'use', fp: view.fp });
-    assert.equal(r.status, 200, JSON.stringify(r.body));
+    r = await s.act({ question: qid, action: 'use', fp: view.fp });
+    assert.equal(r.errors, null, JSON.stringify(r.errors));
     const prov = provenanceOf(dir);
     assert.match(prov, /# the planner's record/, 'the rest of the record is kept as written');
     assert.deepEqual(parse(prov)[ITEM], { origin: 'told', quote: 'billing stays the one place invoices live', date: '2026-12-02' });
     assert.deepEqual(parse(prov)['solution-spec.components.client-directory'], { origin: 'own' });
     assert.deepEqual(answersOf(dir).find((a) => a.on === ITEM), { on: ITEM, factors: { decided: 'yes' }, decision: { quote: 'billing stays the one place invoices live', date: '2026-12-02', how: 'found', question: qid } });
-    const st = (await s.api('GET', '/api/state')).body;
-    assert.equal(st.attention.items[TARGET].level, 'skip', 're-rated with decided corrected to yes');
+    assert.equal(await s.levelOf(TARGET), 'skip', 're-rated with decided corrected to yes');
     assert.equal(viewOf(dir, qid).status, 'used');
   } finally {
     await s.close();
@@ -167,15 +172,15 @@ test('the reviewer can type the decision on a plan item instead', async () => {
   const dir = folder();
   const s = await serve(dir);
   try {
-    assert.equal((await s.api('POST', '/api/decided', { target: 'on:solution-spec.components.nowhere', action: 'say', text: 'x' })).status, 400);
-    const r = await s.api('POST', '/api/decided', { target: TARGET, action: 'say', text: 'Invoices only ever live in billing' });
-    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal((await s.say('on:solution-spec.components.nowhere', 'x')).errors[0].extensions.code, 'BAD_INPUT');
+    const r = await s.say(TARGET, 'Invoices only ever live in billing');
+    assert.equal(r.errors, null, JSON.stringify(r.errors));
     const prov = parse(provenanceOf(dir))[ITEM];
     assert.equal(prov.origin, 'told');
     assert.equal(prov.quote, 'Invoices only ever live in billing');
     assert.match(prov.date, /^\d{4}-\d{2}-\d{2}$/);
     assert.equal(answersOf(dir).find((a) => a.on === ITEM).decision.how, 'typed');
-    assert.equal((await s.api('GET', '/api/state')).body.attention.items[TARGET].level, 'skip');
+    assert.equal(await s.levelOf(TARGET), 'skip');
   } finally {
     await s.close();
   }

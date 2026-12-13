@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { startServer } from '../review-server.mjs';
+import { query } from './gql.mjs';
 import { FIXTURE } from './helpers.mjs';
 
 test('build: editing a client file or a server module changes it; the plan alone does not', async () => {
@@ -41,7 +42,7 @@ test('state reports the build next to the plan version, and the page carries the
     cpSync(FIXTURE, dir, { recursive: true });
     const s = await startServer(dir, { out: () => {}, log: () => {}, watchFiles: false });
     try {
-      const st = await (await fetch(new URL('/api/state', s.url), { headers: {} })).json();
+      const st = (await query(s, '{ review { build version } }')).data.review;
       assert.match(st.build, /^[A-Za-z0-9_-]{16}$/);
       assert.ok(st.version);
       const html = await (await fetch(s.url)).text();
@@ -74,7 +75,7 @@ test('a client file edited while the server runs: the next page and the next sta
     try {
       const pair = async () => {
         const html = await (await fetch(s.url)).text();
-        const st = await (await fetch(new URL('/api/state', s.url), { headers: {} })).json();
+        const st = (await query(s, '{ review { build } }')).data.review;
         return { page: html.match(/"build":"([^"]+)"/)[1], state: st.build, html };
       };
       const one = await pair();
