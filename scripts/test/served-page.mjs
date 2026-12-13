@@ -29,7 +29,8 @@ export async function servedPage({ broken = false, docPage = false } = {}) {
     async close() {
       page.w.close();
       await server.close();
-      rmSync(dir, { recursive: true, force: true });
+      // Windows can hold a file the server just closed for a moment
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     },
   };
 }
