@@ -6,9 +6,9 @@ import path from 'node:path';
 import docAdapter from '../review-adapter-doc.mjs';
 import { startServer } from '../review-server.mjs';
 import { FIXTURE } from './helpers.mjs';
-import { loadPage, settle } from './jsdom-page.mjs';
+import { loadPage, settle, waitFor } from './jsdom-page.mjs';
 
-export { settle };
+export { settle, waitFor };
 
 // `broken`: a presentation.yaml that doesn't parse, so the server serves its
 // error page. `docPage`: the page drawn as a ReviewDoc (review-adapter-doc.mjs).

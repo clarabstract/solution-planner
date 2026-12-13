@@ -7,7 +7,7 @@ import { withoutMarkers } from './helpers.mjs';
 const renderPage = (...a) => withoutMarkers(renderMarked(...a));
 import { buildModel } from '../resolve.mjs';
 import { fixtureLoaded, rate } from './helpers.mjs';
-import { PAGES, servedPage, settle } from './served-page.mjs';
+import { PAGES, servedPage, waitFor } from './served-page.mjs';
 
 const html = renderPage(buildModel(fixtureLoaded()));
 const entries = [...html.matchAll(/<article class="req lvl-([a-z]+)" id="requirement-[^"]+">[\s\S]*?<\/article>/g)];
@@ -43,8 +43,9 @@ for (const { name, docPage } of PAGES) test(`${name}: "cases reviewed" and the m
     const routine = p.all(`${REQ}:not([data-attention="high"])`);
     assert.ok(routine.length > 0);
     for (const a of routine) {
-      assert.equal(a.querySelector('[data-rv-cases]'), null);
-      assert.equal(a.querySelector('.rv-add-case'), null);
+      // booleans, not nodes: see jsdom-page.mjs
+      assert.ok(!a.querySelector('[data-rv-cases]'), `no tick on ${a.id}`);
+      assert.ok(!a.querySelector('.rv-add-case'), `no missing-case box on ${a.id}`);
     }
     assert.ok(routine.some((a) => a.querySelector('[data-rv-reviewed]') && a.querySelector('[data-rv-missing]')), 'what was saved still shows');
   } finally {
@@ -62,13 +63,11 @@ for (const { name, docPage } of PAGES) test(`${name}: the widget counts and list
     const req = p.q('#requirement-remind\\.at-most-weekly');
     assert.equal(req.querySelector(':scope > [data-cases-fold]').open, false);
     item().click();
-    await settle(50);
-    assert.equal(req.querySelector(':scope > [data-cases-fold]').open, true, 'opens the cases');
+    await waitFor(() => req.querySelector(':scope > [data-cases-fold]').open, { message: 'the cases never opened' });
     // ticking them takes it off the list and off the count
     req.querySelector('[data-rv-cases]').click();
-    await settle(300);
-    assert.equal(item(), undefined);
-    assert.equal(count(), before - 1);
+    await waitFor(() => !item(), { message: 'the ticked requirement stayed on the list' });
+    await waitFor(() => count() === before - 1, { message: `the count stayed at ${count()}` });
   } finally {
     await p.close();
   }

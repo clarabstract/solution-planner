@@ -39,8 +39,8 @@ for (const { name, docPage } of PAGES) test(`${name}: the error page has no item
   const p = await servedPage({ broken: true, docPage });
   try {
     assert.match(p.html, /The page can't be rendered/);
-    assert.equal(p.q('.ia-acts'), null);
-    assert.equal(p.q('.ia-panel'), null);
+    assert.ok(!p.q('.ia-acts'), 'no item actions');
+    assert.ok(!p.q('.ia-panel'), 'no panel');
   } finally {
     await p.close();
   }

@@ -38,8 +38,8 @@ for (const { name, docPage } of PAGES) test(`${name}: the error page has the cli
   try {
     assert.match(p.html, /The page can't be rendered/);
     assert.equal((p.html.match(/<script data-review-client>/g) || []).length, 1);
-    assert.equal(p.q('.pw-pill'), null);
-    assert.equal(p.q('.pw-panel'), null);
+    assert.ok(!p.q('.pw-pill'), 'no pill');
+    assert.ok(!p.q('.pw-panel'), 'no panel');
   } finally {
     await p.close();
   }
