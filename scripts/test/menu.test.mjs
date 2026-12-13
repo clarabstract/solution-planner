@@ -54,3 +54,15 @@ test('below the sidebar breakpoint the bar takes the pinned section heading\'s p
   assert.match(narrow, /html\.menu-on main h2, html\.menu-on \.part > h3 \{ position: static; \}/);
   assert.match(narrow, /html\.menu-on section\.story\[id\][^{]*\{ scroll-margin-top: var\(--bar1\); \}/);
 });
+
+// The doc page's menu is review-viewer's (src/ui/Menu.jsx, tested there): the page only has to carry the bar and one nav.
+test('doc page: the shared menu bar comes first and the one contents nav stays in the layout', () => {
+  const doc = render(FIXTURE, { docPage: true }).html;
+  // the inline browser bundle is script, not markup
+  assert.deepEqual(balanceErrors(doc.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')), []);
+  assert.ok(doc.includes(MENU_BAR));
+  assert.equal((doc.match(/<nav class="toc-nav"/g) ?? []).length, 1);
+  assert.ok(doc.indexOf('class="menu-btn"') < doc.indexOf('<header class="top"'));
+  const ids = allIds(doc);
+  assert.equal(new Set(ids).size, ids.length);
+});

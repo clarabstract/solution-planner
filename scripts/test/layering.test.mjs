@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { servedPage } from './served-page.mjs';
+import { PAGES, servedPage } from './served-page.mjs';
 
-test('a preview opened from inside the thread panel sits above it', async () => {
-  const p = await servedPage();
+for (const { name, docPage } of PAGES) test(`${name}: a preview opened from inside the thread panel sits above it`, async () => {
+  const p = await servedPage({ docPage });
   try {
     const css = p.all('style').map((s) => s.textContent).join('\n');
     const z = (rule) => {
@@ -11,7 +11,8 @@ test('a preview opened from inside the thread panel sits above it', async () => 
       assert.ok(m, `${rule} has a z-index in the served page`);
       return Number(m[1]);
     };
-    assert.ok(z('.note-pop') > z('.ia-panel'));
+    // the classic page's own preview, or review-viewer's on the doc page
+    assert.ok(z(docPage ? '.rv-peek' : '.note-pop') > z('.ia-panel'));
   } finally {
     await p.close();
   }

@@ -125,3 +125,33 @@ test('links to a note land where its card first appears', () => {
   assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) ?? []).length, 1);
   assert.ok(between(html, 'id="s4-b2-notes"', 'id="s4-b3"').includes(`id="${id}"`));
 });
+
+// The doc page (doc-page.mjs) places them the same way, under the same ids.
+test('doc page: placed notes follow their block under the same id, high first, each note written out once where it first appears', async () => {
+  const { JSDOM } = await import('jsdom');
+  const { renderDocPage } = await import('../doc-page.mjs');
+  const m = build();
+  const html = renderDocPage(m);
+  const ids = allIds(html);
+  assert.equal(new Set(ids).size, ids.length, 'duplicate ids');
+  const d = new JSDOM(html).window.document;
+  const block = d.getElementById('s4-b2');
+  const placed = d.getElementById('s4-b2-notes');
+  assert.ok(placed && block.compareDocumentPosition(placed) & 4, 'after the block');
+  assert.equal(block.nextElementSibling, placed, 'directly after it');
+  for (const k of ['wording-is-a-skill', 'one-call-per-invoice', 'not-breaking', 'due-rule-in-script']) {
+    const n = m.notes.find((x) => x.key === k);
+    const el = d.getElementById(n.id);
+    assert.ok(el && placed.contains(el), k);
+    assert.equal(el.getAttribute('data-target'), `note:${k}`);
+  }
+  const high = placed.querySelector('[data-attention="high"]');
+  const fold = placed.querySelector('[data-fold="normal"]');
+  assert.ok(high && fold && high.compareDocumentPosition(fold) & 4, 'high first, the rest in the normal fold');
+  assert.equal(d.getElementById('s4-b1-notes'), null);
+  assert.equal(d.getElementById('s6-b1-notes'), null);
+  // links land where the note first appears
+  const id = m.notes.find((x) => x.key === 'wording-is-a-skill').id;
+  assert.ok(d.querySelector(`.doc-callout a[href="#${id}"]`), 'from Look at these first');
+  for (const k of ['one-contact-per-client', 'no-sms']) assert.ok(d.getElementById(m.notes.find((x) => x.key === k).id).closest(`#${m.noteHome.get(m.notes.find((x) => x.key === k).id)}`), k);
+});

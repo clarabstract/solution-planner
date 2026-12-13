@@ -7,7 +7,7 @@ import { withoutMarkers } from './helpers.mjs';
 const renderPage = (...a) => withoutMarkers(renderMarked(...a));
 import { buildModel } from '../resolve.mjs';
 import { fixtureLoaded, rate } from './helpers.mjs';
-import { servedPage, settle } from './served-page.mjs';
+import { PAGES, servedPage, settle } from './served-page.mjs';
 
 const html = renderPage(buildModel(fixtureLoaded()));
 const entries = [...html.matchAll(/<article class="req lvl-([a-z]+)" id="requirement-[^"]+">[\s\S]*?<\/article>/g)];
@@ -30,14 +30,17 @@ test('a requirement rated high through its group is high too: no mark', () => {
   for (const [entry] of grouped) assert.doesNotMatch(entry, /unreviewed/);
 });
 
-test('"cases reviewed" and the missing-case box are made only for a high requirement; saved ones still show elsewhere', async () => {
-  const p = await servedPage();
+// a requirement wherever it is drawn with its cases, found by its markers on either page
+const REQ = '[data-target^="on:requirements."][data-cases]';
+
+for (const { name, docPage } of PAGES) test(`${name}: "cases reviewed" and the missing-case box are made only for a high requirement; saved ones still show elsewhere`, async () => {
+  const p = await servedPage({ docPage });
   try {
     assert.deepEqual(p.errors, []);
-    const high = p.q('article.req[data-attention="high"][data-cases]');
+    const high = p.q(`${REQ}[data-attention="high"][id]`);
     assert.ok(high.querySelector('[data-rv-cases]'), 'a tick for a high requirement');
     assert.ok(high.querySelector('.rv-add-case'), 'and a box for a missing case');
-    const routine = p.all('article.req[data-cases]:not([data-attention="high"])');
+    const routine = p.all(`${REQ}:not([data-attention="high"])`);
     assert.ok(routine.length > 0);
     for (const a of routine) {
       assert.equal(a.querySelector('[data-rv-cases]'), null);
@@ -49,8 +52,8 @@ test('"cases reviewed" and the missing-case box are made only for a high require
   }
 });
 
-test('the widget counts and lists high requirements whose cases are not reviewed, and opens them', async () => {
-  const p = await servedPage();
+for (const { name, docPage } of PAGES) test(`${name}: the widget counts and lists high requirements whose cases are not reviewed, and opens them`, async () => {
+  const p = await servedPage({ docPage });
   try {
     const item = () => p.all('.pw-item').find((b) => /Read the 3 cases of remind\.at-most-weekly/.test(b.textContent));
     assert.ok(item(), 'listed');
