@@ -5,7 +5,7 @@
 // flow on its stub; these check the planner's wiring (the rater found through
 // ATTENTION_RATER_DIR, plan references as targets, the CLI's quote flags).
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -82,7 +82,14 @@ async function serve(dir) {
   const act = (v) => query(s, 'mutation($question: ID!, $action: ProposalAction!, $fp: String!) { actOnProposal(question: $question, action: $action, fp: $fp) { question { id proposalView { status } } answer { target } } }', v);
   return { ...s, review, levelOf, ask, factor, find, say, act };
 }
-const replyCmd = (dir, ...args) => spawnSync(process.execPath, [SCRIPT, 'reply', dir, ...args], { encoding: 'utf8', env: process.env });
+// run without blocking: the server under test is in this process, and a
+// blocked event loop lets its keep-alive timer drop a connection fetch is
+// about to reuse (ECONNRESET on the next request when the machine is busy)
+const replyCmd = (dir, ...args) => new Promise((resolve) => {
+  execFile(process.execPath, [SCRIPT, 'reply', dir, ...args], { encoding: 'utf8', env: process.env }, (error, stdout, stderr) => {
+    resolve({ status: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout, stderr });
+  });
+});
 const answersOf = (dir) => {
   const f = path.join(dir, 'review', 'answers.yaml');
   return existsSync(f) ? parse(readFileSync(f, 'utf8')).answers : [];
@@ -136,19 +143,19 @@ test('find where I said it: the planner\'s reply command proposes the quote, and
     assert.doesNotMatch(provenanceOf(dir), /told/);
 
     // a verdict is not an answer to a find-decision question, and a quote is not one to any other
-    const verdict = replyCmd(dir, qid, '--text', 'Found it.', '--propose-verdict', 'accept');
+    const verdict = await replyCmd(dir, qid, '--text', 'Found it.', '--propose-verdict', 'accept');
     assert.notEqual(verdict.status, 0);
     assert.match(verdict.stderr, /quote/);
     const plain = (await s.ask('on:solution-spec.components.client-directory', 'Why this one?')).data.ask.id;
-    const misplaced = replyCmd(dir, plain, '--text', 'x', '--propose-quote', 'y');
+    const misplaced = await replyCmd(dir, plain, '--text', 'x', '--propose-quote', 'y');
     assert.notEqual(misplaced.status, 0);
     assert.match(misplaced.stderr, /find-decision/);
     // a quote that is two paragraphs is refused, and nothing is written
-    const long = replyCmd(dir, qid, '--text', 'x', '--propose-quote', 'one\n\ntwo');
+    const long = await replyCmd(dir, qid, '--text', 'x', '--propose-quote', 'one\n\ntwo');
     assert.notEqual(long.status, 0);
     assert.match(long.stderr, /paragraph/);
 
-    const ok = replyCmd(dir, qid, '--text', 'You said it while we discussed invoices, 2 Dec.', '--propose-quote', 'billing stays the one place invoices live', '--propose-date', '2026-12-02');
+    const ok = await replyCmd(dir, qid, '--text', 'You said it while we discussed invoices, 2 Dec.', '--propose-quote', 'billing stays the one place invoices live', '--propose-date', '2026-12-02');
     assert.equal(ok.status, 0, ok.stderr);
     const view = viewOf(dir, qid);
     assert.equal(view.kind, 'decision');
