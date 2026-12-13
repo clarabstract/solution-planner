@@ -30,7 +30,7 @@ async function serve(dir = copyFixture(), opts = {}) {
   const log = [];
   const s = await startServer(dir, { out: (l) => out.push(l), log: (l) => log.push(l), ...opts });
   const base = `http://127.0.0.1:${s.port}`;
-  const headers = { 'X-Review-Token': s.token };
+  const headers = {};
   const api = async (method, p, body, extra = {}) => {
     const r = await fetch(base + p, {
       method,
@@ -60,7 +60,7 @@ function raw({ port, method = 'GET', path: p = '/', headers = {}, body }) {
 function events(s, until, ms = 4000) {
   return new Promise((resolve, reject) => {
     const seen = [];
-    const req = http.get({ host: '127.0.0.1', port: s.port, path: '/api/events', headers: { 'X-Review-Token': s.token } }, (res) => {
+    const req = http.get({ host: '127.0.0.1', port: s.port, path: '/api/events', headers: {} }, (res) => {
       let buf = '';
       res.on('data', (c) => {
         buf += c;
@@ -107,10 +107,10 @@ test('GET / renders the page fresh, with the client; the static export has none 
     assert.equal(r.status, 200);
     const html = await r.text();
     assert.match(html, /window\.REVIEW_SERVER/);
-    assert.match(html, /X-Review-Token/);
+    assert.doesNotMatch(html, /X-Review-Token|\?token=/, 'no token anywhere');
     assert.match(html, /data-note="wording-is-a-skill"/);
     assert.equal(s.out[0], `SERVING ${s.url}`);
-    assert.match(s.url, /^http:\/\/127\.0\.0\.1:\d+\/\?token=[\w-]{20,}$/);
+    assert.match(s.url, /^http:\/\/127\.0\.0\.1:\d+\/[a-z0-9-]+\/$/);
     const fixed = render(s.dir).html;
     assert.doesNotMatch(fixed, /REVIEW_SERVER|reviewServer|X-Review-Token/);
     // a change on disk shows on the next request, with no restart
@@ -134,72 +134,68 @@ test('a model renders the same twice (rendering leaves it alone)', () => {
 
 // ---- Locked down ---------------------------------------------------------------
 
-test('security: a Host other than 127.0.0.1 or localhost on this port is refused, token or not', async () => {
+test('security: a Host other than 127.0.0.1 or localhost on this port is refused', async () => {
   const s = await serve();
   try {
     for (const host of [`evil.example:${s.port}`, `127.0.0.1.nip.io:${s.port}`, `127.0.0.1:${s.port + 1}`, '127.0.0.1', `[::1]:${s.port}`]) {
-      const r = await raw({ port: s.port, path: `/?token=${s.token}`, headers: { Host: host } });
+      const r = await raw({ port: s.port, path: '/', headers: { Host: host } });
       assert.equal(r.status, 421, host);
       assert.doesNotMatch(r.body, /<html/);
     }
     // Node's parser refuses an HTTP/1.1 request with no Host itself (400)
-    const none = await raw({ port: s.port, path: `/?token=${s.token}` });
+    const none = await raw({ port: s.port, path: '/' });
     assert.ok([400, 421].includes(none.status), `no Host at all: ${none.status}`);
     for (const host of [`127.0.0.1:${s.port}`, `localhost:${s.port}`]) {
-      assert.equal((await raw({ port: s.port, path: `/?token=${s.token}`, headers: { Host: host } })).status, 200, host);
+      assert.equal((await raw({ port: s.port, path: '/', headers: { Host: host } })).status, 200, host);
     }
   } finally {
     await s.close();
   }
 });
 
-test('security: --allow-host lets a forwarding proxy\'s hostname through, and nothing else; the token is still needed', async () => {
-  const s = await serve(copyFixture(), { allowHosts: ['review.example.net'] });
+test('security: --allow-host lets a Tailscale name through, and nothing else', async () => {
+  const s = await serve(copyFixture(), { allowHosts: ['review.example.ts.net'] });
   try {
-    assert.ok(s.log.some((l) => /Also answering to review\.example\.net/.test(l)), 'printed at start-up');
-    const get = (host, withToken = true) => raw({ port: s.port, path: withToken ? `/?token=${s.token}` : '/', headers: { Host: host } });
-    assert.equal((await get('review.example.net')).status, 200);
-    assert.equal((await get('Review.Example.Net:443')).status, 200, 'any port, any case');
-    for (const host of ['evil.example', 'review.example.net.evil.example', 'xreview.example.net', 'review.example.net:443:1', 'example.net']) {
+    assert.ok(s.log.some((l) => /Also answering to review\.example\.ts\.net/.test(l)), 'printed at start-up');
+    const get = (host) => raw({ port: s.port, path: '/', headers: { Host: host } });
+    assert.equal((await get('review.example.ts.net')).status, 200);
+    assert.equal((await get('Review.Example.TS.Net:443')).status, 200, 'any port, any case');
+    for (const host of ['evil.example', 'review.example.ts.net.evil.example', 'xreview.example.ts.net', 'review.example.ts.net:443:1', 'example.ts.net']) {
       assert.equal((await get(host)).status, 421, host);
     }
-    assert.equal((await get('review.example.net', false)).status, 403, 'an allowed host without the token');
-    const post = (origin, token = s.token) => raw({ port: s.port, method: 'POST', path: '/api/answer', headers: { Host: 'review.example.net', Origin: origin, 'Content-Type': 'application/json', 'X-Review-Token': token }, body: JSON.stringify({ note: 'no-sms', verdict: 'accept' }) });
-    assert.equal((await post('https://review.example.net')).status, 200);
-    assert.equal((await post('http://review.example.net')).status, 403, 'only https from the proxy');
+    const post = (origin) => raw({ port: s.port, method: 'POST', path: '/api/answer', headers: { Host: 'review.example.ts.net', Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ note: 'no-sms', verdict: 'accept' }) });
+    assert.equal((await post('https://review.example.ts.net')).status, 200);
+    assert.equal((await post('http://review.example.ts.net')).status, 403, 'only https from tailscale serve');
     assert.equal((await post('https://evil.example')).status, 403);
-    assert.equal((await post('https://review.example.net', 'wrong')).status, 403);
   } finally {
     await s.close();
   }
-  await assert.rejects(() => startServer(copyFixture(), { allowHosts: ['http://x/'], out: () => {}, log: () => {} }), /takes a hostname/);
+  for (const h of ['http://x/', 'review.example.net']) await assert.rejects(() => startServer(copyFixture(), { allowHosts: [h], out: () => {}, log: () => {} }), /only takes a Tailscale name/);
 });
 
-test('security: the token is needed on every request, in the URL only for the page', async () => {
+test('security: the page and its API need no token, at / and at the plan\'s path; watching needs the secret', async () => {
   const s = await serve();
   try {
-    assert.equal((await fetch(s.base + '/')).status, 403);
-    assert.equal((await fetch(s.base + '/?token=wrong')).status, 403);
-    assert.equal((await fetch(`${s.base}/?token=${s.token}x`)).status, 403);
-    assert.equal((await fetch(`${s.base}/api/state?token=${s.token}`)).status, 403, 'not in the URL for the API');
-    assert.equal((await fetch(s.base + '/api/state')).status, 403);
-    assert.equal((await fetch(s.base + '/api/events')).status, 403);
-    assert.equal((await fetch(s.base + '/api/state', { headers: s.headers })).status, 200);
-    assert.equal((await fetch(s.base + '/nope')).status, 403, 'even an unknown path asks for the token first');
+    assert.equal((await fetch(s.base + '/')).status, 200);
+    assert.equal((await fetch(s.url)).status, 200);
+    assert.equal((await fetch(`${s.url}api/state`)).status, 200);
+    assert.equal((await fetch(s.base + '/nope')).status, 404);
+    assert.equal((await fetch(s.base + '/api/watch/presence')).status, 403);
+    assert.equal((await fetch(s.base + '/api/watch/presence', { headers: { 'X-Review-Secret': s.secret } })).status, 200);
   } finally {
     await s.close();
   }
 });
 
-test('security: a cross-origin POST without the token writes nothing', async () => {
+test('security: a cross-origin POST writes nothing', async () => {
   const s = await serve();
   try {
     const body = JSON.stringify({ note: 'no-sms', verdict: 'overrule' });
     for (const type of ['application/json', 'text/plain']) {
       const r = await raw({ port: s.port, method: 'POST', path: '/api/answer', headers: { Host: `127.0.0.1:${s.port}`, Origin: 'http://evil.example', 'Content-Type': type, 'Content-Length': Buffer.byteLength(body) }, body });
-      assert.equal(r.status, 403);
+      assert.equal(r.status, type === 'text/plain' ? 415 : 403, type);
     }
-    // and with the token but from another origin, also refused
+    // nor through fetch from another origin
     const r = await s.api('POST', '/api/answer', { note: 'no-sms', verdict: 'overrule' }, { Origin: 'http://evil.example' });
     assert.equal(r.status, 403);
     // a same-origin one is fine
@@ -219,10 +215,10 @@ test('security: a write must be JSON; no CORS headers anywhere; OPTIONS is not a
     }
     assert.equal((await s.api('POST', '/api/answer', '{not json')).status, 400);
     assert.ok(!existsSync(answersFile(s)));
-    const opt = await raw({ port: s.port, method: 'OPTIONS', path: '/api/answer', headers: { Host: `127.0.0.1:${s.port}`, Origin: 'http://evil.example', 'Access-Control-Request-Method': 'POST', 'X-Review-Token': s.token } });
+    const opt = await raw({ port: s.port, method: 'OPTIONS', path: '/api/answer', headers: { Host: `127.0.0.1:${s.port}`, Origin: 'http://evil.example', 'Access-Control-Request-Method': 'POST'} });
     assert.equal(opt.status, 405);
-    const all = [opt, await raw({ port: s.port, path: `/?token=${s.token}`, headers: { Host: `127.0.0.1:${s.port}`, Origin: 'http://evil.example' } })];
-    all.push(await raw({ port: s.port, path: '/api/state', headers: { Host: `127.0.0.1:${s.port}`, 'X-Review-Token': s.token } }));
+    const all = [opt, await raw({ port: s.port, path: '/', headers: { Host: `127.0.0.1:${s.port}`, Origin: 'http://evil.example' } })];
+    all.push(await raw({ port: s.port, path: '/api/state', headers: { Host: `127.0.0.1:${s.port}`} }));
     for (const r of all) assert.deepEqual(Object.keys(r.headers).filter((h) => h.startsWith('access-control')), []);
     assert.match(all[1].headers['content-security-policy'], /frame-ancestors 'none'/);
     assert.equal(all[1].headers['referrer-policy'], 'no-referrer');
@@ -239,7 +235,7 @@ test('security: a body over 64 KB is refused, by its length or as it streams', a
     assert.equal(r1.status, 413);
     // chunked, with no length up front
     const r2 = await new Promise((resolve) => {
-      const req = http.request({ host: '127.0.0.1', port: s.port, method: 'POST', path: '/api/question', headers: { 'X-Review-Token': s.token, 'Content-Type': 'application/json', 'Transfer-Encoding': 'chunked' } }, (res) => {
+      const req = http.request({ host: '127.0.0.1', port: s.port, method: 'POST', path: '/api/question', headers: { 'Content-Type': 'application/json', 'Transfer-Encoding': 'chunked' } }, (res) => {
         res.resume();
         resolve(res.statusCode);
       });
@@ -263,7 +259,7 @@ test('security: nothing is served or written from a path in the request', async 
   const s = await serve();
   try {
     await s.api('POST', '/api/answer', { note: 'no-sms', verdict: 'accept' });
-    const host = { Host: `127.0.0.1:${s.port}`, 'X-Review-Token': s.token };
+    const host = { Host: `127.0.0.1:${s.port}`};
     for (const p of ['/../spec/solution-spec.draft.yaml', '/%2e%2e/review/presentation.yaml', '/api/../review/answers.yaml', '/review/answers.yaml', '/spec/solution-spec.draft.yaml', '//api/state', '/api/state/../../spec', '/index.html', '/..%5c..%5cspec%5csolution-spec.draft.yaml', `/../../../../Windows/win.ini`]) {
       const r = await raw({ port: s.port, path: p, headers: host });
       assert.equal(r.status, 404, p);
@@ -571,8 +567,8 @@ test('as a process: prints the URL, then a QUESTION line, and stops when stdin c
     const first = await p.line(/^SERVING /);
     assert.equal(p.lines[0], first, 'the URL is the first line');
     const url = new URL(first.slice('SERVING '.length));
-    const token = url.searchParams.get('token');
-    const r = await fetch(new URL('/api/question', url), { method: 'POST', headers: { 'X-Review-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify({ on: 'solution-spec.components.write-reminder', text: 'Why?' }) });
+    assert.match(url.pathname, /^\/[a-z0-9-]+\/$/, 'the plan by its path');
+    const r = await fetch(new URL('api/question', url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: 'solution-spec.components.write-reminder', text: 'Why?' }) });
     assert.equal(r.status, 200);
     const q = await p.line(/^QUESTION /);
     assert.deepEqual(JSON.parse(q.slice(9)), { id: 'q1', on: 'solution-spec.components.write-reminder', name: 'write-reminder', text: 'Why?' });

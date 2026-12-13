@@ -82,12 +82,12 @@ test('outcome command: refuses a bad target, a missing address and empty text; r
 test('round trip: the command writes, a running server pushes it, and a save from the page keeps it', async () => {
   const dir = copyFixture();
   const s = await startServer(dir, { out: () => {}, log: () => {} });
-  const api = (method, p, body) => fetch(`http://127.0.0.1:${s.port}${p}`, { method, headers: { 'X-Review-Token': s.token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
+  const api = (method, p, body) => fetch(`http://127.0.0.1:${s.port}${p}`, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
   try {
     assert.equal((await api('POST', '/api/answer', { note: 'no-sms', verdict: 'overrule', comment: 'SMS is cheap.' })).status, 200);
     // the page listens for state on the event stream
     const ctl = new AbortController();
-    const res = await fetch(`http://127.0.0.1:${s.port}/api/events`, { headers: { 'X-Review-Token': s.token }, signal: ctl.signal });
+    const res = await fetch(`http://127.0.0.1:${s.port}/api/events`, { headers: {}, signal: ctl.signal });
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     const pushed = (async () => {

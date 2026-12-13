@@ -183,8 +183,8 @@
       show.addEventListener('click', submit);
       custom.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submit(); } });
       sel.addEventListener('change', function () { go(sel.value, false); });
-      var token = params.get('token') || '';
-      fetch('/api/changes/sources', { headers: { 'X-Review-Token': token } }).then(function (r) { return r.json(); }).then(function (s) {
+      // under the page's own path: /<name>/ on the shared review server
+      fetch('api/changes/sources').then(function (r) { return r.json(); }).then(function (s) {
         (s.sources || []).forEach(function (src, i) {
           sel.appendChild(el('option', { value: src.id, text: src.label + (i === 0 ? ' (default)' : ''), title: src.detail || '' }));
         });

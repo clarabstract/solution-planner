@@ -31,7 +31,7 @@ async function serve(dir) {
   const api = async (method, p, body) => {
     const r = await fetch(`http://127.0.0.1:${s.port}${p}`, {
       method,
-      headers: { 'X-Review-Token': s.token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
     return { status: r.status, body: await r.json().catch(() => null) };

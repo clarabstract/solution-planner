@@ -41,7 +41,7 @@ test('state reports the build next to the plan version, and the page carries the
     cpSync(FIXTURE, dir, { recursive: true });
     const s = await startServer(dir, { out: () => {}, log: () => {}, watchFiles: false });
     try {
-      const st = await (await fetch(new URL('/api/state', s.url), { headers: { 'X-Review-Token': s.token } })).json();
+      const st = await (await fetch(new URL('/api/state', s.url), { headers: {} })).json();
       assert.match(st.build, /^[A-Za-z0-9_-]{16}$/);
       assert.ok(st.version);
       const html = await (await fetch(s.url)).text();
@@ -74,7 +74,7 @@ test('a client file edited while the server runs: the next page and the next sta
     try {
       const pair = async () => {
         const html = await (await fetch(s.url)).text();
-        const st = await (await fetch(new URL('/api/state', s.url), { headers: { 'X-Review-Token': s.token } })).json();
+        const st = await (await fetch(new URL('/api/state', s.url), { headers: {} })).json();
         return { page: html.match(/"build":"([^"]+)"/)[1], state: st.build, html };
       };
       const one = await pair();

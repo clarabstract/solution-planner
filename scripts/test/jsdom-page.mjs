@@ -5,7 +5,7 @@
 // before any script (to set window.REVIEW_SERVER, say).
 import { JSDOM, VirtualConsole } from 'jsdom';
 
-export function loadPage(html, { url = 'http://127.0.0.1:1/?token=tok', fetch, before, errors = [] } = {}) {
+export function loadPage(html, { url = 'http://127.0.0.1:1/', fetch, before, errors = [] } = {}) {
   const virtualConsole = new VirtualConsole();
   virtualConsole.on('jsdomError', (e) => errors.push(e));
   const dom = new JSDOM(html, {

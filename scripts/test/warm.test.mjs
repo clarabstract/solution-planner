@@ -80,7 +80,8 @@ async function serve(script, flags, opts = {}) {
   const api = async (method, p, body, headers = {}) => {
     const r = await fetch(`http://127.0.0.1:${s.port}${p}`, {
       method,
-      headers: { 'X-Review-Token': s.token, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      // the agent-side routes carry the folder's secret, as watch and the warm answerer send it
+      headers: { ...(p.startsWith('/api/watch') ? { 'X-Review-Secret': s.secret } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: r.status, body: await r.json().catch(() => null) };
@@ -102,10 +103,10 @@ async function allGone(t, what) {
   await until(() => [...pids].every((p) => !alive(p)), `${what}: every process to end`);
 }
 
-test('the presence endpoint: behind the token, and true while a watcher beats', async () => {
+test('the presence endpoint: behind the folder\'s secret, and true while a watcher beats', async () => {
   const s = await serve();
   try {
-    assert.equal((await s.api('GET', '/api/watch/presence', undefined, { 'X-Review-Token': 'nope' })).status, 403);
+    assert.equal((await s.api('GET', '/api/watch/presence', undefined, { 'X-Review-Secret': 'nope' })).status, 403);
     assert.deepEqual((await s.api('GET', '/api/watch/presence')).body, { present: false });
     await s.beat();
     assert.deepEqual((await s.api('GET', '/api/watch/presence')).body, { present: true });
@@ -312,7 +313,7 @@ test('a wake while a watcher is present starts no warm session', async () => {
   const s = await serve();
   try {
     await s.beat();
-    const r = await answerWarm({ flags: { 'warm-dir': s.warmDir }, question: '{"id":"q1"}', dir: s.dir, nonce: '0123456789abcdef', env: { REVIEW_SERVER_URL: `http://127.0.0.1:${s.port}`, REVIEW_SERVER_TOKEN: s.token, REVIEW_SERVER_PID: String(process.pid) } });
+    const r = await answerWarm({ flags: { 'warm-dir': s.warmDir }, question: '{"id":"q1"}', dir: s.dir, nonce: '0123456789abcdef', env: { REVIEW_SERVER_URL: s.url, REVIEW_SERVER_SECRET: s.secret, REVIEW_SERVER_PID: String(process.pid) } });
     assert.equal(r.watched, true);
     assert.equal(r.text, undefined);
     await sleep(300);
@@ -416,8 +417,7 @@ test('no orphans: a server process killed outright takes the warm answerer and i
     server.stdout.on('data', (c) => (out += c));
     server.stderr.resume();
     const url = await until(() => /SERVING (\S+)/.exec(out)?.[1], 'the server');
-    const { port, searchParams } = new URL(url);
-    const r = await fetch(`http://127.0.0.1:${port}/api/question`, { method: 'POST', headers: { 'X-Review-Token': searchParams.get('token'), 'Content-Type': 'application/json' }, body: JSON.stringify({ on: ON, text: 'Why?' }) });
+    const r = await fetch(new URL('api/question', url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: ON, text: 'Why?' }) });
     assert.equal(r.status, 200);
     await until(() => {
       try { return parse(readFileSync(path.join(t.dir, 'review', 'questions.yaml'), 'utf8')).questions[0].status === 'answered'; } catch { return false; }
