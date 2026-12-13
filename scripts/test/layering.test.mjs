@@ -1,15 +1,18 @@
-import { scriptUrl } from './helpers.mjs';
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { servedPage } from './served-page.mjs';
 
-const z = (file, rule) => {
-  const text = readFileSync(scriptUrl(file), 'utf8');
-  const start = text.indexOf(`${rule} { position: absolute; z-index: `);
-  assert.ok(start >= 0, `${rule} has a z-index in ${file}`);
-  return Number.parseInt(text.slice(start).split('z-index: ')[1], 10);
-};
-
-test('a preview opened from inside the thread panel sits above it', () => {
-  assert.ok(z('style.mjs', '.note-pop') > z('item-actions.js', '.ia-panel'));
+test('a preview opened from inside the thread panel sits above it', async () => {
+  const p = await servedPage();
+  try {
+    const css = p.all('style').map((s) => s.textContent).join('\n');
+    const z = (rule) => {
+      const m = css.match(new RegExp(`${rule.replace('.', '\\.')} \\{ position: absolute; z-index: (\\d+)`));
+      assert.ok(m, `${rule} has a z-index in the served page`);
+      return Number(m[1]);
+    };
+    assert.ok(z('.note-pop') > z('.ia-panel'));
+  } finally {
+    await p.close();
+  }
 });

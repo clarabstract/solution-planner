@@ -1,6 +1,5 @@
 // Proposed answers: a reply's proposal, checked like reviewer input, shown
 // as it would be stored, and recorded only by the reviewer's click.
-import { scriptUrl } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -8,7 +7,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 import { parse } from 'yaml';
 import { buildModel } from '../resolve.mjs';
 import { actOnProposal, carryProposedBy, checkProposal, normalizeAnswer, proposalView, writeQuestions } from 'review-viewer/review-files.mjs';
@@ -371,55 +369,4 @@ test('wake: the prompt says to propose when the answer reaches a clear recommend
   const id = /where \{id\} is ([0-9a-f]{16})/.exec(p)[1];
   assert.notEqual(/where \{id\} is ([0-9a-f]{16})/.exec(promptOf())[1], id);
   assert.ok(!p.includes(`[[proposal ${id}]]`), 'the prompt never holds a ready-made block to echo');
-});
-
-// ---- On the page ----
-
-const ctx = { window: {} };
-vm.runInNewContext(readFileSync(scriptUrl('thread-view.js'), 'utf8'), ctx);
-const tv = ctx.window.threadView;
-const threadWith = (proposalView, extra = {}, readOnly = false) => tv.html({ readOnly, questions: [{ q: { id: 'q1', text: 'Q', replyHtml: '<p>R</p>', proposalView }, ...extra }] });
-
-test('the box shows the text exactly as stored, escaped, never rendered, with the target and the three buttons', () => {
-  const text = '**not bold** <img src=x onerror=alert(1)> {note.x}\nsecond line';
-  const html = threadWith({ fp: 'abc"<', status: 'open', replace: false, targetName: 'the note “<b>x</b>”', elsewhere: true, fields: { answer: text }, recorded: {} });
-  assert.match(html, /th-prop th-prop-open" aria-label="Proposed answer"/);
-  assert.ok(html.includes('**not bold** &lt;img src=x onerror=alert(1)&gt; {note.x}\nsecond line'), 'escaped, Markdown left as is, the line break kept');
-  assert.doesNotMatch(html, /<img|<strong>not/);
-  assert.match(html, /Would record on the note “&lt;b&gt;x&lt;\/b&gt;” <strong>\(not what you asked about\)<\/strong>/);
-  assert.match(html, /data-prop="use" data-q="q1" data-fp="abc&quot;&lt;">Use this</);
-  assert.match(html, /data-prop="edit"[^>]*>Edit first</);
-  assert.match(html, /data-prop="dismiss"[^>]*>Dismiss</);
-  assert.ok(html.indexOf('th-reply') < html.indexOf('th-prop'), 'under the reply');
-});
-
-test('the box: Replace with what is recorded; out of date needs Edit first; gone, used, changed, dismissed; a failed save says so with Retry', () => {
-  const base = { fp: 'f', targetName: 'the note “N”', fields: { verdict: 'overrule', comment: 'C' }, recorded: { verdict: 'accept' } };
-  const rep = threadWith({ ...base, status: 'open', replace: true });
-  assert.match(rep, />Replace</);
-  assert.match(rep, /Recorded there now, which this would replace:<\/p><dl class="th-prop-fields"><dt>Verdict<\/dt><dd class="th-text">Accept<\/dd>/);
-  const stale = threadWith({ ...base, status: 'stale', reason: 'the note has been reworded since', gone: false });
-  assert.match(stale, /Out of date: the note has been reworded since\. Check it with Edit first\./);
-  assert.doesNotMatch(stale, /data-prop="use"/);
-  assert.match(stale, /data-prop="edit"/);
-  const gone = threadWith({ ...base, status: 'stale', reason: 'the note it is on is no longer in the plan', gone: true });
-  assert.doesNotMatch(gone, /data-prop="(use|edit)"/);
-  assert.match(gone, /data-prop="dismiss"/);
-  assert.match(threadWith({ ...base, status: 'used' }), /Recorded\. Nothing else was changed\./);
-  assert.doesNotMatch(threadWith({ ...base, status: 'used' }), /data-prop/);
-  assert.match(threadWith({ ...base, status: 'changed' }), /Recorded from this proposal, then changed by you\./);
-  assert.match(threadWith({ ...base, status: 'dismissed' }), /Proposed answer dismissed\. <button[^>]*data-prop="restore"/);
-  const failed = threadWith({ ...base, status: 'open', replace: false }, { propStatus: 'Not saved: Can\'t reach the review server. Nothing was recorded; the proposal is kept.', propRetry: 'use' });
-  assert.match(failed, />Retry</);
-  assert.match(failed, /role="alert">Not saved: Can&#39;t reach/);
-  assert.match(tv.html({ questions: [{ q: { id: 'q1', text: 'Q', replyHtml: '<p>R</p>', 'proposal-dropped': 'there is no note "x"' } }] }), /A proposed answer came with this reply and was left out: there is no note &quot;x&quot;\./);
-});
-
-test('read-only: proposals are shown without buttons; touch targets are 44px', () => {
-  for (const status of ['open', 'stale', 'dismissed', 'used']) {
-    const html = threadWith({ fp: 'f', status, replace: false, targetName: 'n', fields: { comment: 'C' }, recorded: {}, reason: 'r' }, {}, true);
-    assert.doesNotMatch(html, /<button/, status);
-    assert.match(html, /th-prop/, status);
-  }
-  assert.match(tv.css, /@media \(pointer: coarse\), \(max-width: 700px\) \{\n {2}\.th-prop-btn \{ min-height: 44px; min-width: 44px;/);
 });

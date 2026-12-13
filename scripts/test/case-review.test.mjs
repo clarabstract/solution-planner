@@ -1,17 +1,14 @@
 // Cases are reviewed up front only for high requirements: what the page shows,
-// and what the served page's scripts add. The scripts need a page to run, so
-// their rules are checked in the source.
-import { scriptUrl } from './helpers.mjs';
+// and what the served page's browser bundle adds, run in jsdom.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { renderPage as renderMarked } from '../page.mjs';
 import { withoutMarkers } from './helpers.mjs';
 const renderPage = (...a) => withoutMarkers(renderMarked(...a));
 import { buildModel } from '../resolve.mjs';
 import { fixtureLoaded, rate } from './helpers.mjs';
+import { servedPage, settle } from './served-page.mjs';
 
-const read = (name) => readFileSync(scriptUrl(name), 'utf8').replace(/\r\n/g, '\n');
 const html = renderPage(buildModel(fixtureLoaded()));
 const entries = [...html.matchAll(/<article class="req lvl-([a-z]+)" id="requirement-[^"]+">[\s\S]*?<\/article>/g)];
 
@@ -33,20 +30,43 @@ test('a requirement rated high through its group is high too: no mark', () => {
   for (const [entry] of grouped) assert.doesNotMatch(entry, /unreviewed/);
 });
 
-test('"cases reviewed" and the missing-case box are made only for a high requirement; saved ones still show elsewhere', () => {
-  const client = read('review-client.js');
-  assert.match(client, /requirementControls\(it\.on, node\.getAttribute\('data-attention'\) === 'high'\)/);
-  const routine = client.slice(client.indexOf('if (!high) {'), client.indexOf('var cb = el('));
-  assert.match(routine, /data-rv-reviewed/);
-  assert.match(routine, /data-rv-missing/);
-  assert.doesNotMatch(routine, /data-rv-cases|add a missing case/);
+test('"cases reviewed" and the missing-case box are made only for a high requirement; saved ones still show elsewhere', async () => {
+  const p = await servedPage();
+  try {
+    assert.deepEqual(p.errors, []);
+    const high = p.q('article.req[data-attention="high"][data-cases]');
+    assert.ok(high.querySelector('[data-rv-cases]'), 'a tick for a high requirement');
+    assert.ok(high.querySelector('.rv-add-case'), 'and a box for a missing case');
+    const routine = p.all('article.req[data-cases]:not([data-attention="high"])');
+    assert.ok(routine.length > 0);
+    for (const a of routine) {
+      assert.equal(a.querySelector('[data-rv-cases]'), null);
+      assert.equal(a.querySelector('.rv-add-case'), null);
+    }
+    assert.ok(routine.some((a) => a.querySelector('[data-rv-reviewed]') && a.querySelector('[data-rv-missing]')), 'what was saved still shows');
+  } finally {
+    await p.close();
+  }
 });
 
-test('the widget counts and lists high requirements whose cases are not reviewed, and opens them', () => {
-  const widget = read('progress-widget.js');
-  assert.match(widget, /if \(!node \|\| node\.getAttribute\('data-attention'\) !== 'high' \|\| !node\.hasAttribute\('data-cases'\)\) return null;/);
-  assert.match(widget, /return a\.cases !== 'reviewed' \|\| c\.again; \}\);/);
-  assert.match(widget, /var total = notes\.length \+ cases\.length \+ lists\.length;/);
-  assert.match(widget, /'Read the ' \+ plural\(n\.n, 'case'\) \+ ' of ' \+ n\.key/);
-  assert.match(widget, /show\(req, 'start', req\.querySelector\(':scope > \[data-cases-fold\]'\)\)/);
+test('the widget counts and lists high requirements whose cases are not reviewed, and opens them', async () => {
+  const p = await servedPage();
+  try {
+    const item = () => p.all('.pw-item').find((b) => /Read the 3 cases of remind\.at-most-weekly/.test(b.textContent));
+    assert.ok(item(), 'listed');
+    const count = () => Number(p.all('.pw-tab')[0].textContent.match(/\((\d+)\)/)[1]);
+    const before = count();
+    const req = p.q('#requirement-remind\\.at-most-weekly');
+    assert.equal(req.querySelector(':scope > [data-cases-fold]').open, false);
+    item().click();
+    await settle(50);
+    assert.equal(req.querySelector(':scope > [data-cases-fold]').open, true, 'opens the cases');
+    // ticking them takes it off the list and off the count
+    req.querySelector('[data-rv-cases]').click();
+    await settle(300);
+    assert.equal(item(), undefined);
+    assert.equal(count(), before - 1);
+  } finally {
+    await p.close();
+  }
 });
