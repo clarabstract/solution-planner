@@ -22,12 +22,14 @@ export function tupleKey(el) {
   return parts.join(' | ');
 }
 
-// { tuples: Map<key, count> (a multiset), ids: Set<string> }
-export function collectMarkers(html) {
+// { tuples: Map<key, count> (a multiset), ids: Set<string> }. `adjust(document)`
+// changes the page before it is read; `normalize(key)` rewrites each tuple's key.
+export function collectMarkers(html, { adjust, normalize = (k) => k } = {}) {
   const { document } = new JSDOM(html).window;
+  adjust?.(document);
   const tuples = new Map();
   for (const el of document.querySelectorAll('[data-target]')) {
-    const key = tupleKey(el);
+    const key = normalize(tupleKey(el));
     tuples.set(key, (tuples.get(key) ?? 0) + 1);
   }
   const ids = new Set([...document.querySelectorAll('[id]')].map((e) => e.id));
@@ -38,10 +40,13 @@ export const countTargets = (m) => [...m.tuples.values()].reduce((a, b) => a + b
 
 // Returns a readable diff of old against new; '' when they match.
 // allow: { tuples: [string | RegExp], ids: [string | RegExp] } names differences
-// that are expected (matched against the key / id) and left out of the diff.
+// that are expected (matched against the key / id) and left out of the diff;
+// allow.normalize(key) rewrites the tuples of both pages, and allow.adjustOld
+// and allow.adjustNew(document) change one page before it is read, for a
+// difference that is expected in a part of a tuple only.
 export function compareMarkers(oldHtml, newHtml, { allow = {} } = {}) {
-  const a = collectMarkers(oldHtml);
-  const b = collectMarkers(newHtml);
+  const a = collectMarkers(oldHtml, { adjust: allow.adjustOld, normalize: allow.normalize });
+  const b = collectMarkers(newHtml, { adjust: allow.adjustNew, normalize: allow.normalize });
   const allowed = (list, s) => (list ?? []).some((x) => (x instanceof RegExp ? x.test(s) : x === s));
   const out = [];
   const tupleKeys = new Set([...a.tuples.keys(), ...b.tuples.keys()]);
@@ -84,3 +89,4 @@ export function parityFolders() {
 }
 
 export const renderClassic = (dir) => render(dir).html;
+export const renderDocPage = (dir) => render(dir, { docPage: true }).html;

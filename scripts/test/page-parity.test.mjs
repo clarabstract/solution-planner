@@ -1,10 +1,11 @@
 // The parity harness: the marked places and ids of one renderer's review page
-// against another's. For now the only renderer is the classic one, so the page
-// is compared with itself and the test checks the collector finds enough.
+// against another's: the classic page against itself (the collector finds
+// enough), then the ReviewDoc page (--doc-page) against the classic one.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { collectMarkers, compareMarkers, countTargets, parityFolders, renderClassic } from './page-markers.mjs';
+import { render } from '../render-review.mjs';
+import { collectMarkers, compareMarkers, countTargets, parityFolders, renderClassic, renderDocPage } from './page-markers.mjs';
 
 test('compareMarkers reports missing and extra tuples and ids, and honours the allowlist', () => {
   const oldHtml = '<main id="top"><section id="a" data-target="at:a" data-accepts="comment"></section><p id="b" data-target="note:n" data-accepts="comment answer" data-attention="high" data-target-head></p><p data-target="note:n" data-accepts="comment answer" data-attention="high"></p></main>';
@@ -35,7 +36,48 @@ for (const { name, dir } of folders) {
   });
 }
 
-test('the doc page matches the classic page on every fixture, except the allowlist', { todo: 'P2: needs the --doc-page renderer (doc-page.mjs / review-adapter-doc.mjs)' }, () => {
-  // For each folder: compareMarkers(renderClassic(dir), renderDoc(dir), { allow }) must be ''.
-  // The allowlist names the differences Clara signs off (placed notes' dom ids, folded groups).
+// What the doc page may do differently, each signed off in the step 3 plan
+// (data/review-viewer-react-port/step3-plan.md) or listed for Clara's sign-off.
+const docAllow = (model) => ({
+  // ReviewDoc writes no data-attention for a normal level (the classic page
+  // writes "normal"); the server sets it from the ratings either way.
+  normalize: (key) => key.replace(' | attention=normal | ', ' | attention= | '),
+  // A requirement listed in a component card is an occurrence of the
+  // requirement, so it carries its cases count (data-cases) and gets the
+  // "Cases reviewed" box in its cases fold; the classic card line has neither.
+  adjustOld(document) {
+    for (const el of document.querySelectorAll('[data-target^="on:requirements."]:not([data-cases])')) {
+      const entry = document.querySelector(`[data-target="${el.getAttribute('data-target')}"][data-cases]`);
+      if (entry) el.setAttribute('data-cases', entry.getAttribute('data-cases'));
+    }
+  },
+  ids: [
+    // previews: the doc page previews an item from its own element, not a <template>
+    /^peek-/,
+    // the classic "N notes" markers' bodies, which their previews pointed at
+    /^marker-\d+$/,
+    // the classic reference wrapper; its parts keep their ids (reference-components, ...)
+    'reference',
+    // the static export's fold of all a map's notes: the doc page folds them per
+    // component, under the ids the classic fold's groups had (<block>-notes-<key>)
+    ...model.sections.flatMap((s, si) => s.blocks.map((b, bi) => (b.type === 'map' && b.layers.flat().some((c) => c.key && model.notesByAnchor.has(`component:${c.key}`)) ? `s${si + 1}-b${bi + 1}-notes` : null))).filter(Boolean),
+    // the contents sidebar's data, read by the browser bundle
+    'review-doc-nav',
+  ],
+});
+
+for (const { name, dir } of folders) {
+  test(`${name}: the doc page has the classic page's marked targets and ids, except the allowlist`, () => {
+    const { html, model } = render(dir);
+    assert.equal(compareMarkers(html, renderDocPage(dir), { allow: docAllow(model) }), '');
+  });
+}
+
+test('the doc adapter draws the served doc page, with the server part before </body>', async () => {
+  const { default: docAdapter } = await import('../review-adapter-doc.mjs');
+  const { model } = docAdapter.load(folders[0].dir);
+  const html = docAdapter.render(model, { bodyEnd: '<!--served-->' });
+  assert.match(html, /<!--served-->\s*<\/body>/);
+  assert.match(html, /class="doc-item/);
+  assert.notEqual(docAdapter.url, (await import('../review-adapter.mjs')).default.url);
 });
