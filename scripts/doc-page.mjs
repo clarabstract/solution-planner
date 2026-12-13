@@ -542,4 +542,5 @@ export function toDoc(model, { served = false } = {}) {
 
 // The page: the document drawn by the review viewer. `bodyEnd` goes before
 // </body> (the review server's part); the static export passes nothing.
-export const renderDocPage = (model, { bodyEnd = '' } = {}) => renderDoc(toDoc(model, { served: Boolean(bodyEnd) }), { bodyEnd });
+// `bundle`: the browser bundle's text, or the server's mark for it.
+export const renderDocPage = (model, { bodyEnd = '', bundle } = {}) => renderDoc(toDoc(model, { served: Boolean(bodyEnd) }), { bodyEnd, bundle });

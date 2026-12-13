@@ -44,7 +44,12 @@ async function main(argv) {
       // the comparison is baked into the file, with its client
       const { SourceError, buildComparison, changesTags } = await import('./diff-page.mjs');
       try {
-        bodyEnd = changesTags({ mode: 'static', source, comparison: await buildComparison(path.resolve(dir), source) });
+        if (docPage) {
+          // the doc page's view is review-viewer's, with the comparison in its shape
+          const { buildDocComparison } = await import('./diff-doc.mjs');
+          const { changesTags: docTags } = await import('review-viewer/review-doc.mjs');
+          bodyEnd = docTags({ mode: 'static', source, comparison: await buildDocComparison(path.resolve(dir), source) });
+        } else bodyEnd = changesTags({ mode: 'static', source, comparison: await buildComparison(path.resolve(dir), source) });
       } catch (e) {
         if (!(e instanceof SourceError)) throw e;
         console.error(`Can't compare: ${e.message}`);

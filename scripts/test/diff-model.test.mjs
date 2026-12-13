@@ -2,15 +2,44 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compareCases, compareModels, seqDiff, similarity, wordDiff } from '../diff-model.mjs';
+import { toDocComparison } from '../diff-doc.mjs';
 import { parseFeature } from '../load.mjs';
 import { buildModel } from '../resolve.mjs';
 import { fixtureLoaded } from './helpers.mjs';
 
+// Every comparison is also checked in the doc page's shape (diff-doc.mjs).
 function compare(edit, opts = {}) {
   const a = fixtureLoaded();
   const b = fixtureLoaded();
   edit(b, a);
-  return compareModels(buildModel(a), buildModel(b), { oldPresentation: a.presentation, newPresentation: b.presentation, ...opts });
+  const newModel = buildModel(b);
+  const c = compareModels(buildModel(a), newModel, { oldPresentation: a.presentation, newPresentation: b.presentation, ...opts });
+  checkDocShape(c, newModel);
+  return c;
+}
+
+// The doc page's comparison says the same: every item row that isn't settled
+// is a row there (gone when removed), on the classic id, with its explain
+// entries as fields; the counts add up.
+function checkDocShape(c, newModel) {
+  const d = toDocComparison(c, newModel);
+  const items = c.rows.filter((r) => !r.settled && ['component', 'requirement', 'connection', 'constraint', 'no-go', 'note'].includes(r.type));
+  for (const r of items) {
+    const key = `${r.type}:${r.key}`;
+    if (r.change === 'removed') {
+      assert.ok(d.gone.some((g) => g.key === key), key);
+      continue;
+    }
+    const row = d.items.find((x) => x.key === key);
+    assert.ok(row, key);
+    assert.equal(row.change, r.change, key);
+    assert.ok(row.dom, key);
+    assert.deepEqual(row.fields.map((f) => f.label), (c.explain[key] ?? []).map((e) => e.t), key);
+  }
+  assert.equal(d.items.length + d.gone.length, items.length);
+  assert.deepEqual(d.counts, { added: d.items.filter((x) => x.change === 'added').length, changed: d.items.filter((x) => x.change === 'changed').length, removed: d.gone.length });
+  for (const s of d.sections) assert.ok(s.change === 'removed' ? s.dom === null : /^section-\d+$/.test(s.dom), s.key);
+  assert.ok(!c.rows.some((r) => r.settled && d.items.concat(d.gone).some((x) => x.key === `${r.type}:${r.key}`)));
 }
 const row = (c, type, key) => c.rows.find((r) => r.type === type && r.key === key);
 const firstComp = (l) => Object.keys(l.spec.components)[0];

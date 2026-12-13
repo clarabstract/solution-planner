@@ -223,3 +223,84 @@ test('the static export bakes the comparison in with --diff, and is unchanged wi
   assert.match(r.stderr, /compare/i);
   assert.ok(existsSync(path.join(dir, 'review', 'index.html')));
 });
+
+// ---- The doc page (--doc-page): the same comparisons in review-viewer's shape ----
+
+const { default: docAdapter } = await import('../review-adapter-doc.mjs');
+const serveDoc = async (dir) => {
+  const s = await startServer(dir, { adapter: docAdapter, out: () => {}, log: () => {}, watchFiles: false });
+  const base = `http://127.0.0.1:${s.port}`;
+  const get = async (p, headers = { 'X-Review-Token': s.token }) => {
+    const r = await fetch(base + p, { headers });
+    const t = await r.text();
+    let body = null;
+    try { body = JSON.parse(t); } catch {}
+    return { status: r.status, body, text: t };
+  };
+  return { ...s, base, get };
+};
+
+test('doc page, git: the comparison as review-viewer draws it, and the page with it baked in and no planner client', async () => {
+  const { sol } = makeRepo();
+  const s = await serveDoc(sol);
+  try {
+    const c = (await s.get('/api/changes?source=last-commit')).body;
+    const item = (key) => c.items.find((r) => r.key === key);
+    assert.deepEqual(c.gone.map((r) => r.key).sort(), ['component:client-directory', 'connection:script-reads-clients']);
+    assert.equal(item('connection:wording-reads-billing').change, 'added');
+    assert.equal(item('connection:wording-reads-billing').dom, 'connection-wording-reads-billing');
+    const req = item('requirement:remind.after-a-week');
+    assert.equal(req.dom, 'requirement-remind.after-a-week');
+    assert.equal(req.change, 'changed');
+    // the tag stands for what it does on the classic page: the statement's words and each case
+    assert.ok(req.fields.some((f) => /statement/.test(f.label) && f.words.some(([op, t]) => op === '+' && /holiday/.test(t))));
+    assert.ok(req.fields.some((f) => /^case added/.test(f.label)));
+    assert.ok(req.fields.some((f) => /^case removed/.test(f.label)));
+    const note = c.items.find((r) => r.key.startsWith('note:') && r.change === 'changed');
+    assert.match(note.dom, /^note-\d+$/);
+    assert.equal(note.code, false);
+    assert.deepEqual(c.counts, { added: c.items.filter((r) => r.change === 'added').length, changed: c.items.filter((r) => r.change === 'changed').length, removed: 2 });
+    // the removed box is drawn on the maps that showed it, keyed by the block's id
+    assert.ok(Object.entries(c.maps).some(([dom, svg]) => /^s\d+-b\d+$/.test(dom) && svg.includes('href="#component-client-directory"')));
+    // the story blocks that changed are rows of their own, on blocks the page has
+    assert.ok(c.blocks.length);
+    const on = await s.get(`/?token=${s.token}&changes=last-commit`, {});
+    assert.equal(on.status, 200);
+    const cfg = pageData(on.text);
+    assert.equal(cfg.kind, 'doc');
+    assert.deepEqual(cfg.comparison.counts, c.counts);
+    for (const r of [...cfg.comparison.items, ...cfg.comparison.blocks.filter((b) => b.dom), ...cfg.comparison.sections.filter((x) => x.dom)]) assert.match(on.text, new RegExp(`id="${r.dom.replace(/\./g, '\\.')}"`), r.dom);
+    for (const dom of Object.keys(cfg.comparison.maps)) assert.match(on.text, new RegExp(`id="${dom}"`));
+    assert.doesNotMatch(on.text, /changes-client/);
+    const plain = await s.get(`/?token=${s.token}`, {});
+    assert.equal(pageData(plain.text).kind, 'doc');
+    assert.equal(pageData(plain.text).comparison, null);
+    const bad = await s.get(`/?token=${s.token}&changes=git:--output=x`, {});
+    assert.match(pageData(bad.text).error, /\S/);
+  } finally {
+    await s.close();
+  }
+});
+
+test('doc page: drafts beside approved files, and the static export with --doc-page --diff', async () => {
+  const dir = tempDir('doc-drafts');
+  cpSync(FIXTURE, dir, { recursive: true });
+  const s = await serveDoc(dir);
+  try {
+    const c = (await s.get('/api/changes?source=draft')).body;
+    const r = c.items.find((x) => x.key === 'requirement:remind.gentler-for-long-standing');
+    assert.equal(r.change, 'changed');
+    assert.ok(r.fields.some((f) => f.words?.some(([op, t]) => op === '+' && /reach the bookkeeper/.test(t))));
+  } finally {
+    await s.close();
+  }
+  const script = path.join(HERE, '..', 'render-review.mjs');
+  const env = { ...process.env, GIT_CEILING_DIRECTORIES: TMP };
+  const out = path.join(dir, 'doc.html');
+  const r = spawnSync(process.execPath, [script, dir, '--doc-page', '--diff', 'draft', '--out', out], { env, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const cfg = pageData(readFileSync(out, 'utf8'));
+  assert.equal(cfg.kind, 'doc');
+  assert.equal(cfg.mode, 'static');
+  assert.ok(cfg.comparison.items.length);
+});

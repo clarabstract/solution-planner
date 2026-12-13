@@ -126,6 +126,11 @@ function noteVerdicts(dir) {
 // data. Throws SourceError for a bad source; LoadError if the folder itself
 // can't be read.
 export async function buildComparison(dir, sourceId, reader = undefined) {
+  return (await compareSources(dir, sourceId, reader)).cmp;
+}
+
+// The comparison with the two models it was made from: { cmp, oldModel, newModel }.
+export async function compareSources(dir, sourceId, reader = undefined) {
   const st = await loadStates(dir, sourceId, reader);
   const oldModel = buildModel(st.oldLoaded);
   const newModel = buildModel(st.newLoaded);
@@ -139,7 +144,7 @@ export async function buildComparison(dir, sourceId, reader = undefined) {
   cmp.maps = ghostMaps(oldModel, newModel, cmp);
   cmp.source = { id: st.id, label: st.label, oldLabel: st.oldLabel, newLabel: st.newLabel };
   if (st.notice) cmp.notice = st.notice;
-  return cmp;
+  return { cmp, oldModel, newModel };
 }
 
 // JSON inside a <script> element: nothing in it can close the element.
