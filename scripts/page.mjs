@@ -283,7 +283,7 @@ function checks(m) {
 
 // ---- Page ----------------------------------------------------------------
 
-function countLine(m) {
+export function countLine(m) {
   const c = countsOf(m);
   const high = [...m.components, ...m.requirements, ...m.constraints, ...m.noGos, ...m.notes].filter((x) => x.lvl === 'high').length;
   return [
