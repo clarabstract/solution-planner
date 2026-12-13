@@ -11,10 +11,10 @@ Applying `answers.yaml` means writing an [outcome](#outcomes) for every comment 
 `scripts/review-server.mjs` in the skill serves the review page from the files, rendered fresh on each request with the same renderer as `render-review.mjs`, which stays the static export. It is the review viewer's server (the `review-viewer` package, installed with the skill's other dependencies) with the planner's adapter, `scripts/review-adapter.mjs`. How the server behaves (its output, the token, watching, waking and what it refuses) is described once, in the package's [server reference](https://github.com/clarabstract/review-viewer/blob/v0.1.1/docs/server.md), also at `scripts/node_modules/review-viewer/docs/server.md` once installed. What follows is what the planner needs to run it.
 
 ```
-node scripts/review-server.mjs <solution folder> [--port n] [--allow-host <hostname>]... [--wake-command "<command line>"] [--wake-timeout <seconds>] [--session-id <id>] [--session-title <title>] [--token <value> | --new-token]
+node scripts/review-server.mjs <solution folder> [--port n] [--name <name>] [--allow-host <name>.ts.net]... [--wake-command "<command line>"] [--wake-timeout <seconds>] [--session-id <id>] [--session-title <title>]
 ```
 
-The first line on stdout is `SERVING http://127.0.0.1:<port>/?token=<token>`; after it, one [`QUESTION` line](#the-question-line) per question asked. Check results and notices go to stderr. When anything in `spec/` or `review/presentation*.yaml` changes, the page says "The plan has changed." and offers a reload. The token lasts across restarts (`review/server-token`); `--new-token` replaces it when a link has gone somewhere it shouldn't.
+The first line on stdout is `SERVING http://127.0.0.1:<port>/<name>/`, where `<name>` is the solution folder's name (`--name` gives another); after it, one [`QUESTION` line](#the-question-line) per question asked. Check results and notices go to stderr. When anything in `spec/` or `review/presentation*.yaml` changes, the page says "The plan has changed." and offers a reload. The page has no token, so the URL stays readable and the server only listens on this machine; never forward its port elsewhere (reach it from other devices with `tailscale serve` and `--allow-host`).
 
 **From an agent session,** start it as a background process and read the `SERVING` line for the URL to give the person. Then run [`watch`](#watching) as a second background process and wait for its `QUESTION ` lines. Each one is a question to answer with [the reply command](#replying). Stop the server when the review is over.
 
@@ -220,7 +220,7 @@ A new reply to the question replaces the proposal with its own, or removes it.
 - **Edit first** loads it into the reviewer's own input, unsaved: an answer into the note's answer box, a comment into the comment box, and a verdict as a hint beside it, to choose with the note's own buttons.
 - **Dismiss** folds it to one line, with a button to show it again.
 
-If the note was reworded since (the `target-hash` differs) or what is recorded there changed (the `recorded-hash` differs), the box says it is out of date and offers only Edit first; if the target has gone, only Dismiss. Once used it says it was recorded, or that it was recorded and then changed. The clicks go through `POST /api/proposal` with `{ question, action: use | dismiss | restore, fp }`, behind the same token and checks as every other write.
+If the note was reworded since (the `target-hash` differs) or what is recorded there changed (the `recorded-hash` differs), the box says it is out of date and offers only Edit first; if the target has gone, only Dismiss. Once used it says it was recorded, or that it was recorded and then changed. The clicks go through `POST /api/proposal` with `{ question, action: use | dismiss | restore, fp }`, behind the same checks as every other write.
 
 **From a wake,** the answering session can only print text, so it ends its reply with a block, which [`wake-claude-code.mjs`](#waking) takes out and passes as the flags above, with `--drop-invalid-proposal`:
 
@@ -249,4 +249,4 @@ A section without a `key` is addressed by its title, so retitling it orphans its
 
 ## What the server refuses
 
-It writes only the files above, `review/seen.yaml` (which replies and outcomes each reviewer has opened, so the page's "new" badges agree across their devices; the planner neither applies nor deletes it) and `review/server.json`, and refuses any request without the token, from another host or origin, over 64 KB, or naming a target that doesn't resolve. The [server reference](https://github.com/clarabstract/review-viewer/blob/v0.1.1/docs/server.md#what-the-server-refuses) has the full list.
+It writes only the files above, `review/seen.yaml` (which replies and outcomes each reviewer has opened, so the page's "new" badges agree across their devices; the planner neither applies nor deletes it) and `review/server.json`, and refuses any request from another host, any write from another origin or not sent as JSON, any request over 64 KB, or naming a target that doesn't resolve. The [server reference](https://github.com/clarabstract/review-viewer/blob/v0.1.1/docs/server.md#what-the-server-refuses) has the full list.

@@ -72,7 +72,7 @@ function makeRepo() {
 async function serve(dir) {
   const s = await startServer(dir, { out: () => {}, log: () => {}, watchFiles: false });
   const base = `http://127.0.0.1:${s.port}`;
-  const get = async (p, headers = { 'X-Review-Token': s.token }) => {
+  const get = async (p, headers = {}) => {
     const r = await fetch(base + p, { headers });
     const t = await r.text();
     let body = null;
@@ -120,12 +120,12 @@ test('git: sources, the comparison as JSON, and the page with it baked in', asyn
     assert.equal(single.counts, c.counts);
 
     // the page: off by default (only the control), on with ?changes=
-    const plain = await s.get(`/?token=${s.token}`, {});
+    const plain = await s.get('/', {});
     assert.equal(pageData(plain.text).comparison, null);
-    const on = await s.get(`/?token=${s.token}&changes=last-commit`, {});
+    const on = await s.get('/?changes=last-commit', {});
     assert.equal(on.status, 200);
     assert.equal(pageData(on.text).comparison.counts, c.counts);
-    const bad = await s.get(`/?token=${s.token}&changes=git:--output=x`, {});
+    const bad = await s.get('/?changes=git:--output=x', {});
     assert.equal(bad.status, 200);
     assert.match(pageData(bad.text).error, /\S/);
     assert.equal(pageData(bad.text).comparison, null);
@@ -148,19 +148,16 @@ test('git: uncommitted changes against HEAD', async () => {
   }
 });
 
-test('the changes routes keep the token check, and hostile or unknown refs are refused', async () => {
+test('the changes routes refuse hostile or unknown refs', async () => {
   const { sol } = makeRepo();
   const s = await serve(sol);
   try {
-    assert.equal((await s.get('/api/changes/sources', {})).status, 403);
-    assert.equal((await s.get('/api/changes?source=last-commit', {})).status, 403);
-    assert.equal((await s.get('/api/changes?source=last-commit', { 'X-Review-Token': 'nope' })).status, 403);
     for (const src of ['git:--output=x', 'git:-p', 'git:HEAD:../../etc', 'git:HEAD;rm -rf', 'git:$(whoami)', 'git:a b', 'git:HEAD...main', 'git:..HEAD', 'git:no-such-branch', 'nonsense', '', `git:${'a'.repeat(300)}`, 'git:..\\..\\x']) {
       const r = await s.get(`/api/changes?source=${encodeURIComponent(src)}`);
       assert.equal(r.status, 400, src);
       assert.ok(r.body.error, src);
     }
-    const r = await fetch(`${s.base}/api/changes?source=last-commit`, { method: 'POST', headers: { 'X-Review-Token': s.token } });
+    const r = await fetch(`${s.base}/api/changes?source=last-commit`, { method: 'POST', headers: {} });
     assert.equal(r.status, 405);
   } finally {
     await s.close();

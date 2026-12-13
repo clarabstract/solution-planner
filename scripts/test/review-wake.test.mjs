@@ -53,7 +53,7 @@ async function serve({ mode = null, delay = 0, ...opts } = {}) {
   const api = async (method, p, body) => {
     const r = await fetch(`http://127.0.0.1:${s.port}${p}`, {
       method,
-      headers: { 'X-Review-Token': s.token, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { ...(p.startsWith('/api/watch') ? { 'X-Review-Secret': s.secret } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: r.status, body: await r.json().catch(() => null) };
@@ -250,7 +250,7 @@ test('watch: finds the server by review/server.json, prints open and new questio
   try {
     const file = path.join(s.dir, 'review', 'server.json');
     const info = JSON.parse(readFileSync(file, 'utf8'));
-    assert.deepEqual([info.port, info.token, info.pid], [s.port, s.token, process.pid]);
+    assert.deepEqual([info.port, info.secret, info.base, info.pid], [s.port, s.secret, `/${s.name}/`, process.pid]);
     await s.beat(); // keeps the first question from being woken before the watch connects
     const q1 = await s.ask('Asked before the watch?');
     w = startWatch(s.dir);
@@ -286,7 +286,7 @@ test('watch: exits 0 when the server stops, and 1 when there is no server', asyn
   assert.equal(none.status, 1);
   assert.match(none.stderr, /no longer running|No review server is running/);
   const dir = copyFixture();
-  writeFileSync(path.join(dir, 'review', 'server.json'), JSON.stringify({ port: 1, token: 'x', pid: 2 ** 30 }));
+  writeFileSync(path.join(dir, 'review', 'server.json'), JSON.stringify({ port: 1, secret: 'x', pid: 2 ** 30 }));
   const stale = spawnSync(process.execPath, [SCRIPT, 'watch', dir], { encoding: 'utf8' });
   assert.equal(stale.status, 1);
   assert.match(stale.stderr, /no longer running/);
@@ -395,7 +395,7 @@ async function wakeWith(mode, extra) {
   const claude = fakeClaude(mode).replace(/"/g, '\\"');
   const t = await startServer(dir, { out: () => {}, log: () => {}, watchFiles: false, wakeCommand: `"${process.execPath}" "${WAKE_CC}" --fork --claude "${claude}" ${extra}`, wakeEnv: { REVIEW_SESSION_ID: ID } });
   try {
-    const r = await fetch(`http://127.0.0.1:${t.port}/api/question`, { method: 'POST', headers: { 'X-Review-Token': t.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ on: ON, text: 'Why?' }) });
+    const r = await fetch(`http://127.0.0.1:${t.port}/api/question`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: ON, text: 'Why?' }) });
     assert.equal(r.status, 200);
     const file = path.join(dir, 'review', 'questions.yaml');
     return await until(() => parse(readFileSync(file, 'utf8')).questions[0].reply, 'the reply', 20000);

@@ -31,7 +31,7 @@ async function serve(dir = copyFixture(), opts = {}) {
   const api = async (method, p, body) => {
     const r = await fetch(base + p, {
       method,
-      headers: { 'X-Review-Token': s.token, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: r.status, body: await r.json().catch(() => null) };
@@ -46,7 +46,7 @@ function events(s, until, ms = 4000) {
   const opened = new Promise((r) => { ready = r; });
   const done = new Promise((resolve, reject) => {
     const seen = [];
-    const req = http.get({ host: '127.0.0.1', port: s.port, path: '/api/events', headers: { 'X-Review-Token': s.token } }, (res) => {
+    const req = http.get({ host: '127.0.0.1', port: s.port, path: '/api/events', headers: {} }, (res) => {
       ready();
       let buf = '';
       res.on('data', (c) => {

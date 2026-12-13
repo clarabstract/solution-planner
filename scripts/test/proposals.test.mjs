@@ -154,7 +154,7 @@ test('the proposed-by marker: kept while the values are the proposal\'s, dropped
 async function serve(dir) {
   const s = await startServer(dir, { out: () => {}, log: () => {} });
   const api = async (method, p, body, headers = {}) => {
-    const r = await fetch(`http://127.0.0.1:${s.port}${p}`, { method, headers: { 'X-Review-Token': s.token, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const r = await fetch(`http://127.0.0.1:${s.port}${p}`, { method, headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: r.status, body: await r.json().catch(() => null) };
   };
   // the state once the server has noticed what the reply command wrote
@@ -207,7 +207,7 @@ test('reply --propose-*: stored beside the reply; an invalid one is refused, or 
   }
 });
 
-test('POST /api/proposal: authenticated, checked, records the stored proposal; a later change drops the marker', async () => {
+test('POST /api/proposal: same-origin JSON only, checked, records the stored proposal; a later change drops the marker', async () => {
   const dir = copyFixture();
   const s = await serve(dir);
   try {
@@ -218,8 +218,8 @@ test('POST /api/proposal: authenticated, checked, records the stored proposal; a
     assert.equal((await s.api('GET', '/api/state')).body.questions[0].proposal, undefined, 'the stored form is not sent to the page');
 
     // the same protections as every write
-    const noToken = await fetch(`http://127.0.0.1:${s.port}/api/proposal`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: 'q1', action: 'use', fp: view.fp }) });
-    assert.equal(noToken.status, 403);
+    const notJson = await fetch(`http://127.0.0.1:${s.port}/api/proposal`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ question: 'q1', action: 'use', fp: view.fp }) });
+    assert.equal(notJson.status, 415);
     assert.equal((await s.api('GET', '/api/proposal')).status, 405);
     assert.equal((await s.api('POST', '/api/proposal', { question: 'q1', action: 'use', fp: view.fp }, { Origin: 'http://evil.example' })).status, 403);
     assert.equal((await s.api('POST', '/api/proposal', { question: 'q1', action: 'use', fp: view.fp, verdict: 'accept' })).status, 400, 'no values from the page');
