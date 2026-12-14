@@ -35,9 +35,13 @@ function checkDocShape(c, newModel) {
     assert.equal(row.change, r.change, key);
     assert.ok(row.dom, key);
     assert.deepEqual(row.fields.map((f) => f.label), (c.explain[key] ?? []).map((e) => e.t), key);
+    assert.equal(row.kind, r.type, key);
+    if (r.summary && r.summary !== r.change) assert.equal(row.summary, r.summary, key);
+    const cases = (r.fields ?? []).find((f) => f.kind === 'cases')?.cases ?? [];
+    if (r.change === 'changed') assert.deepEqual((row.cases ?? []).map((x) => x.label), cases.map((x) => x.label), key);
   }
   assert.equal(d.items.length + d.gone.length, items.length);
-  assert.deepEqual(d.counts, { added: d.items.filter((x) => x.change === 'added').length, changed: d.items.filter((x) => x.change === 'changed').length, removed: d.gone.length });
+  assert.deepEqual(d.counts, { added: d.items.filter((x) => x.change === 'added').length, changed: d.items.filter((x) => x.change === 'changed').length, removed: d.gone.length, text: c.counts });
   for (const s of d.sections) assert.ok(s.change === 'removed' ? s.dom === null : /^section-\d+$/.test(s.dom), s.key);
   assert.ok(!c.rows.some((r) => r.settled && d.items.concat(d.gone).some((x) => x.key === `${r.type}:${r.key}`)));
 }

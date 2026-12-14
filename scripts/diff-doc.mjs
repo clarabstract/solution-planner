@@ -17,6 +17,22 @@ import { targetsOf } from './review-targets.mjs';
 const ITEM_TYPES = ['component', 'requirement', 'connection', 'constraint', 'no-go', 'note'];
 const REFERENCE = { component: 'reference-components', requirement: 'reference-requirements', connection: 'reference-connections', constraint: 'reference-constraints', 'no-go': 'reference-no-gos' };
 
+// what the strip says of a row: its kind before it, its reason after it (the classic row's summary)
+const said = (r, kind) => ({ kind, ...(r.summary && r.summary !== r.change ? { summary: r.summary } : {}) });
+
+// the changed cases of a requirement row (diff-model.mjs's cases field), as the view draws them
+function casesOf(r) {
+  const f = (r.fields ?? []).find((x) => x.kind === 'cases');
+  return (f?.cases ?? []).map((c) => ({
+    change: c.change,
+    label: c.label,
+    ...(c.oldLabel ? { oldLabel: c.oldLabel } : {}),
+    ...(c.description ? { description: c.description } : {}),
+    ...(c.steps ? { steps: c.steps } : {}),
+    ...(c.tables?.length ? { tables: c.tables } : {}),
+  }));
+}
+
 // explain entries [{ t, words?, sub? }] as the fields of a row
 const fieldsOf = (entries) => (entries ?? []).map((e) => ({ label: e.t, ...(e.words ? { words: e.words } : {}), ...(e.sub?.length ? { sub: e.sub } : {}) }));
 
@@ -46,22 +62,25 @@ export function toDocComparison(cmp, model) {
   for (const r of cmp.rows) {
     if (r.settled) continue;
     if (ITEM_TYPES.includes(r.type)) {
-      const row = { key: `${r.type}:${r.key}`, section: sectionOf(model, r.type, r.key), title: r.type === 'note' ? r.label : r.key, code: r.type !== 'note' };
+      const row = { key: `${r.type}:${r.key}`, section: sectionOf(model, r.type, r.key), title: r.type === 'note' ? r.label : r.key, code: r.type !== 'note', ...said(r, r.type) };
       if (r.change === 'removed') gone.push(row);
-      else items.push({ ...row, dom: domOf(model, r.type, r.key), change: r.change, fields: fieldsOf(explain[`${r.type}:${r.key}`]) });
+      else {
+        const cases = r.change === 'changed' ? casesOf(r) : [];
+        items.push({ ...row, dom: domOf(model, r.type, r.key), change: r.change, fields: fieldsOf(explain[`${r.type}:${r.key}`]), ...(cases.length ? { cases } : {}) });
+      }
     } else if (r.type === 'field') {
       // a fact: on the first facts block that shows it
       let dom = null;
       model.sections.forEach((s, si) => s.blocks.forEach((b, bi) => { if (!dom && b.type === 'facts' && b.fields.includes(r.key)) dom = `s${si + 1}-b${bi + 1}`; }));
-      blocks.push({ key: `field:${r.key}`, dom, title: r.key[0].toUpperCase() + r.key.slice(1), change: r.change, fields: fieldsOf(explain[`field:${r.key}`]) });
+      blocks.push({ key: `field:${r.key}`, dom, title: r.key[0].toUpperCase() + r.key.slice(1), change: r.change, fields: fieldsOf(explain[`field:${r.key}`]), ...said(r, 'field') });
     } else if (r.type === 'story') {
       const fields = fieldsOf(explain[`story:${r.key}`]);
-      if (r.key === 'summary') blocks.push({ key: 'summary', dom: 'top', title: 'Summary', change: r.change, fields });
-      else if (r.key === 'order' && r.label === 'Story') blocks.push({ key: 'story-order', dom: null, title: 'The order of the sections', change: r.change, fields });
+      if (r.key === 'summary') blocks.push({ key: 'summary', dom: 'top', title: 'Summary', change: r.change, fields, ...said(r, 'story') });
+      else if (r.key === 'order' && r.label === 'Story') blocks.push({ key: 'story-order', dom: null, title: 'The order of the sections', change: r.change, fields, ...said(r, 'story') });
       else {
         const dom = r.change === 'removed' ? null : r.href.slice(1);
         const title = r.change === 'removed' ? r.old?.title : model.sections[Number(/^section-(\d+)$/.exec(dom)?.[1]) - 1]?.title;
-        sections.push({ key: r.key, dom, title: title ?? r.label, change: r.change, fields });
+        sections.push({ key: r.key, dom, title: title ?? r.label, change: r.change, fields, ...said(r, 'story') });
       }
     }
   }
@@ -71,7 +90,7 @@ export function toDocComparison(cmp, model) {
     const steps = Object.keys(explain).filter((k) => k.startsWith(`step:${dom}:`)).sort((a, b) => Number(a.split(':')[2]) - Number(b.split(':')[2]));
     const fields = fieldsOf(explain[`block:${dom}`]);
     if (steps.length) fields.push({ label: 'steps', sub: steps.map((k) => ({ t: `step ${Number(k.split(':')[2]) + 1}`, sub: explain[k] })) });
-    blocks.push({ key: dom, dom, title: walk.get(dom)?.name ?? null, change: mark.change, fields });
+    blocks.push({ key: dom, dom, title: walk.get(dom)?.name ?? null, change: mark.change, fields, kind: 'story' });
   }
   const n = (c) => items.filter((r) => r.change === c).length;
   const notice = [cmp.notice, ...(cmp.problems ?? [])].filter(Boolean).join(' ');
@@ -81,7 +100,8 @@ export function toDocComparison(cmp, model) {
     sections,
     blocks,
     maps: cmp.maps ?? {},
-    counts: { added: n('added'), changed: n('changed'), removed: gone.length },
+    // the tally in words, as the planner counts it (story changes too)
+    counts: { added: n('added'), changed: n('changed'), removed: gone.length, ...(typeof cmp.counts === 'string' && cmp.counts ? { text: cmp.counts } : {}) },
     ...(cmp.source ? { source: cmp.source } : {}),
     ...(notice ? { notice } : {}),
   };

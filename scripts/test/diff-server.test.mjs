@@ -254,7 +254,11 @@ test('doc page, git: the comparison as review-viewer draws it, and the page with
     const note = c.items.find((r) => r.key.startsWith('note:') && r.change === 'changed');
     assert.match(note.dom, /^note-\d+$/);
     assert.equal(note.code, false);
-    assert.deepEqual(c.counts, { added: c.items.filter((r) => r.change === 'added').length, changed: c.items.filter((r) => r.change === 'changed').length, removed: 2 });
+    assert.deepEqual(c.counts, { added: c.items.filter((r) => r.change === 'added').length, changed: c.items.filter((r) => r.change === 'changed').length, removed: 2, text: '1 component removed, 1 requirement changed, 1 connection added, 1 removed, 1 note changed, 2 story changes' });
+    // the strip says each row's kind and reason, and the requirement opens on the cases that changed
+    assert.equal(req.kind, 'requirement');
+    assert.match(req.summary, /case/);
+    assert.ok(req.cases.some((x) => x.change === 'added') && req.cases.every((x) => typeof x.label === 'string'));
     // the removed box is drawn on the maps that showed it, keyed by the block's id
     assert.ok(Object.entries(c.maps).some(([dom, svg]) => /^s\d+-b\d+$/.test(dom) && svg.includes('href="#component-client-directory"')));
     // the story blocks that changed are rows of their own, on blocks the page has

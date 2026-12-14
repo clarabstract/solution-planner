@@ -181,17 +181,17 @@ function componentItem(cx, c) {
   const action = text(c.action);
   const fields = [];
   if (c.owns !== undefined || c['does-not'] !== undefined) {
-    fields.push({ label: FIELD_LABEL.owns, value: lineValues(m, c, 'owns'), empty: 'none' });
-    fields.push({ label: FIELD_LABEL['does-not'], value: lineValues(m, c, 'does-not'), empty: 'none' });
+    fields.push({ label: FIELD_LABEL.owns, value: lineValues(m, c, 'owns'), empty: 'none', col: true });
+    fields.push({ label: FIELD_LABEL['does-not'], value: lineValues(m, c, 'does-not'), empty: 'none', col: true });
   }
   if (c['why-separate']) fields.push({ label: 'Why separate', value: paras(c['why-separate']) });
   if (action === 'external') {
-    fields.push({ label: 'Relied on for', value: listValue(c['relied-on-for']), empty: 'none' });
-    fields.push({ label: 'Replace with', value: paras(c['replace-with']) });
+    fields.push({ label: 'Relied on for', value: listValue(c['relied-on-for']), empty: 'none', col: true });
+    fields.push({ label: 'Replace with', value: paras(c['replace-with']), col: true });
   }
   if (action === 'modify') {
-    fields.push({ label: 'Changes', value: listValue(c.changes), empty: 'none' });
-    fields.push({ label: 'Affects', value: listValue(c.affects), empty: 'none' });
+    fields.push({ label: 'Changes', value: listValue(c.changes), empty: 'none', col: true });
+    fields.push({ label: 'Affects', value: listValue(c.affects), empty: 'none', col: true });
     fields.push({ label: 'Breaking', value: c.breaking === true ? 'Yes' : c.breaking === false ? 'No' : lit(c.breaking ?? 'not stated') });
     if (c['purpose-change']) fields.push({ label: 'Purpose change', value: paras(c['purpose-change']) });
   }
@@ -207,13 +207,18 @@ function componentItem(cx, c) {
   const links = linksBlock(cx, c);
   if (links) blocks.push(links);
   const flagged = c.flaggedLines.length;
+  // the preview: the purpose, then what it owns and doesn't (what it is relied on for, when external)
+  const peekFields = action === 'external'
+    ? [{ label: 'Relied on for', value: listValue(c['relied-on-for']), empty: 'none', col: true }]
+    : [{ label: FIELD_LABEL.owns, value: lineValues(m, c, 'owns'), empty: 'none', col: true }, { label: FIELD_LABEL['does-not'], value: lineValues(m, c, 'does-not'), empty: 'none', col: true }];
   return {
     id: itemId('component', c.key),
     kind: 'component',
     dom: anchorHref({ type: 'component', key: c.key }).slice(1),
     title: c.key,
     code: true,
-    tags: [{ text: text(c.kind) }, { text: action, tone: 'accent' }],
+    tags: [{ text: text(c.kind) }, { text: action, tone: 'strong' }],
+    edge: action,
     level: c.lvl,
     levelMark: levelMark(c),
     why: whyOf(m, c),
@@ -221,6 +226,7 @@ function componentItem(cx, c) {
     brief: { text: lit(c.purpose), counts: counts(c), ...(flagged ? { flag: `${plural(flagged, 'line')} to check` } : {}) },
     fields,
     blocks,
+    peek: { text: lit(c.purpose), fields: peekFields },
   };
 }
 
@@ -233,6 +239,7 @@ function linksBlock(cx, c) {
   const row = (x, other) => `{${itemId('component', other)}} uses ${toList(x.uses).map(lit).join('; ') || 'nothing listed'} {${itemId('connection', x.key)}}`;
   return {
     block: 'fields',
+    cols: true,
     fields: [
       { label: 'Calls', value: calls.length ? calls.map((x) => row(x, x.toKey)) : 'nothing' },
       { label: 'Called by', value: calledBy.length ? calledBy.map((x) => row(x, x.fromKey)) : 'nothing' },
@@ -258,6 +265,7 @@ function requirementItem(cx, r) {
     ...target(cx, 'requirement', r.key),
     body: lit(r.statement),
     ...(marker ? { blocks: [marker] } : {}),
+    peek: { body: lit(r.statement), lines: [`Owners: ${owners.map((k) => `{${itemId('component', k)}}`).join(', ') || 'none'}`, r.error ? 'cases unavailable' : plural(n, 'case')] },
     cases: {
       count: n,
       summary: `${r.error ? 'cases unavailable' : plural(n, 'case')}, ${plural(owners.length, 'owner')}`,
@@ -283,6 +291,7 @@ function statementItem(cx, kind, e) {
     ...target(cx, kind, e.key),
     body: lit(e.statement),
     ...(marker ? { blocks: [marker] } : {}),
+    peek: { tags: [{ text: kind }], body: lit(e.statement) },
   };
 }
 
@@ -296,6 +305,7 @@ function connectionItem(cx, c) {
     title: c.key,
     code: true,
     ...target(cx, 'connection', c.key),
+    peek: { body: `${end(c.fromKey, c.from)} calls ${end(c.toKey, c.to)}`, lines: [`Uses ${toList(c.uses).map(lit).join('; ') || 'nothing listed'}`] },
     body: `${end(c.fromKey, c.from)} to ${end(c.toKey, c.to)}\n\nuses ${toList(c.uses).map(lit).join('; ') || 'nothing listed'}${c.ownerKey ? `; contract owned by {${itemId('component', c.ownerKey)}}` : ''}`,
     ...(marker ? { blocks: [marker] } : {}),
   };
@@ -468,7 +478,7 @@ function referenceSections(cx) {
   }
   const reqBlocks = [];
   for (const [activity, reqs] of groups) {
-    reqBlocks.push({ ...levelled('requirements', reqs.map((r) => requirementItem(cx, r))), dom: `requirements-${activity}`, label: String(activity) });
+    reqBlocks.push({ ...levelled('requirements', reqs.map((r) => requirementItem(cx, r))), dom: `requirements-${activity}`, heading: String(activity) });
     const marker = markerBlock(cx, { type: 'group', key: activity });
     if (marker) reqBlocks.push(marker);
   }
@@ -527,7 +537,11 @@ export function toDoc(model, { served = false } = {}) {
   const folded = foldedCounts(m).reduce((k, [, c]) => k + c, 0);
   return {
     title: m.name,
+    pageTitle: `Review: ${m.name}`,
     titleCode: true,
+    // levels act through the level folds only: an item outside them is never folded to its head
+    collapse: false,
+    groupHeads: { Reference: 'reference' },
     status: m.isDraft ? { text: 'Draft', draft: true } : { text: 'Approved' },
     ...(m.presentationDraft ? { lines: [{ label: 'Presentation draft', text: '(presentation.draft.yaml)' }] } : {}),
     summary: docText(m, m.summary),
