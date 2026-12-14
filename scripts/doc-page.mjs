@@ -184,7 +184,7 @@ function componentItem(cx, c) {
     fields.push({ label: FIELD_LABEL.owns, value: lineValues(m, c, 'owns'), empty: 'none', col: true });
     fields.push({ label: FIELD_LABEL['does-not'], value: lineValues(m, c, 'does-not'), empty: 'none', col: true });
   }
-  if (c['why-separate']) fields.push({ label: 'Why separate', value: paras(c['why-separate']) });
+  if (c['why-separate']) fields.push({ label: 'Why separate', value: paras(c['why-separate']), heading: true });
   if (action === 'external') {
     fields.push({ label: 'Relied on for', value: listValue(c['relied-on-for']), empty: 'none', col: true });
     fields.push({ label: 'Replace with', value: paras(c['replace-with']), col: true });
@@ -401,7 +401,7 @@ function storyBlocks(cx, b, id) {
     }
     case 'components': out = [ofLevel('components', b.items.map((k) => ({ ref: itemId('component', k), compact: true })))]; break;
     case 'requirements': out = [ofLevel('requirements', b.items.filter((k) => m.reqByKey.has(k)).map((k) => ({ ref: itemId('requirement', k) })))]; break;
-    case 'constraints': out = [ofLevel('constraints', b.items.filter((k) => m.constraints.some((e) => e.key === k)).map((k) => ({ ref: itemId('constraint', k) })))]; break;
+    case 'constraints': out = [{ ...ofLevel('constraints', b.items.filter((k) => m.constraints.some((e) => e.key === k)).map((k) => ({ ref: itemId('constraint', k) }))), ruled: true }]; break;
     case 'no-gos': out = [ofLevel('no-gos', b.items.filter((k) => m.noGos.some((e) => e.key === k)).map((k) => ({ ref: itemId('no-go', k) })))]; break;
     case 'order':
       out = [{ block: 'steps', ...own, ...caption, steps: b.steps.map((s) => ({ title: s.title, ...(s.text ? { text: docText(m, s.text) } : {}), line: s.components.map((k) => `{${itemId('component', k)}}`).join(' ') })) }];
@@ -486,7 +486,7 @@ function referenceSections(cx) {
     part('components', 'Components', m.components.length, [levelled('components', m.components.map((c) => componentItem(cx, c)))]),
     part('requirements', 'Requirements', m.requirements.length, reqBlocks),
     part('connections', 'Connections', m.connections.length, [{ block: 'items', items: m.connections.map((c) => connectionItem(cx, c)) }]),
-    part('constraints', 'Constraints', m.constraints.length, [levelled('constraints', m.constraints.map((e) => statementItem(cx, 'constraint', e)))]),
+    part('constraints', 'Constraints', m.constraints.length, [{ ...levelled('constraints', m.constraints.map((e) => statementItem(cx, 'constraint', e))), ruled: true }]),
     part('no-gos', 'No-gos', m.noGos.length, [levelled('no-gos', m.noGos.map((e) => statementItem(cx, 'no-go', e)))]),
   ];
 }

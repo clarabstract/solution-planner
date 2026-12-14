@@ -106,6 +106,14 @@ test('component entries follow the action, edge and all', () => {
   for (const l of ['Owns', 'Does not', 'Why separate', 'Calls']) assert.ok(labels('send-reminders').includes(l), l);
   // owns and does-not side by side
   assert.deepEqual([...build.querySelectorAll('.doc-cols > .doc-col > h5')].slice(0, 2).map((h) => h.textContent), ['Owns', 'Does not']);
+  // "Why separate" is a small-caps heading over its text, as the other labels are
+  assert.equal(build.querySelector('.doc-headed > .doc-col > h5').textContent, 'Why separate');
+  assert.equal(build.querySelector('.doc-fields dt')?.textContent === 'Why separate', false);
+});
+
+test('constraints are a plain ruled list, not a card each', () => {
+  assert.ok(d.getElementById('constraint-existing-billing').closest('.doc-items').classList.contains('doc-ruled'));
+  assert.ok(!d.getElementById('no-go-taking-payment').closest('.doc-items').classList.contains('doc-ruled'), 'other lists keep their cards');
 });
 
 test('requirements in the story: key and statement on show, cases one click away and written once', () => {
