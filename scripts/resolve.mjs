@@ -91,6 +91,7 @@ export const NOTE_LEVELS = LEVELS.filter((l) => l !== 'normal');
 export function itemPath(type, key) {
   switch (type) {
     case 'component': return ['solution-spec', 'components', key];
+    case 'connection': return ['solution-spec', 'connections', key];
     case 'constraint': return ['solution-spec', 'constraints', key];
     case 'no-go': return ['solution-spec', 'no-gos', key];
     case 'requirement': return ['requirements', ...key.split('.')];
@@ -302,6 +303,7 @@ function resolvePresentation(model, pres, tryRef, ratings = null) {
   };
   for (const c of model.components) Object.assign(c, levelOf('component', c.key));
   for (const r of model.requirements) Object.assign(r, levelOf('requirement', r.key));
+  for (const c of model.connections) Object.assign(c, levelOf('connection', c.key));
   for (const c of model.constraints) Object.assign(c, levelOf('constraint', c.key));
   for (const c of model.noGos) Object.assign(c, levelOf('no-go', c.key));
   for (const n of model.notes) {
@@ -313,7 +315,7 @@ function resolvePresentation(model, pres, tryRef, ratings = null) {
     if (n.level !== undefined && !NOTE_LEVELS.includes(n.level)) other(`notes: ${n.id} has level "${n.level}" (high or low)`);
   }
   {
-    const all = [...model.components, ...model.requirements, ...model.constraints, ...model.noGos, ...model.notes];
+    const all = [...model.components, ...model.requirements, ...model.connections, ...model.constraints, ...model.noGos, ...model.notes];
     // a flagged line costs the reader attention like any other high item
     const lines = model.components.reduce((n, c) => n + c.flaggedLines.length, 0);
     const high = all.filter((x) => x.lvl === 'high').length + lines;

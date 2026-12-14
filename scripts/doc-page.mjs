@@ -304,6 +304,9 @@ function connectionItem(cx, c) {
     dom: anchorHref({ type: 'connection', key: c.key }).slice(1),
     title: c.key,
     code: true,
+    level: c.lvl,
+    levelMark: levelMark(c),
+    why: whyOf(cx.m, c),
     ...target(cx, 'connection', c.key),
     peek: { body: `${end(c.fromKey, c.from)} calls ${end(c.toKey, c.to)}`, lines: [`Uses ${toList(c.uses).map(lit).join('; ') || 'nothing listed'}`] },
     body: `${end(c.fromKey, c.from)} to ${end(c.toKey, c.to)}\n\nuses ${toList(c.uses).map(lit).join('; ') || 'nothing listed'}${c.ownerKey ? `; contract owned by {${itemId('component', c.ownerKey)}}` : ''}`,
@@ -433,6 +436,7 @@ function strip(cx) {
   };
   add('component', m.components, 'component');
   add('requirement', m.requirements, 'requirement');
+  add('connection', m.connections, 'connection');
   add('constraint', m.constraints, 'constraint');
   add('no-go', m.noGos, 'no-go');
   for (const c of m.components) {
@@ -485,7 +489,7 @@ function referenceSections(cx) {
   return [
     part('components', 'Components', m.components.length, [levelled('components', m.components.map((c) => componentItem(cx, c)))]),
     part('requirements', 'Requirements', m.requirements.length, reqBlocks),
-    part('connections', 'Connections', m.connections.length, [{ block: 'items', items: m.connections.map((c) => connectionItem(cx, c)) }]),
+    part('connections', 'Connections', m.connections.length, [levelled('connections', m.connections.map((c) => connectionItem(cx, c)))]),
     part('constraints', 'Constraints', m.constraints.length, [{ ...levelled('constraints', m.constraints.map((e) => statementItem(cx, 'constraint', e))), ruled: true }]),
     part('no-gos', 'No-gos', m.noGos.length, [levelled('no-gos', m.noGos.map((e) => statementItem(cx, 'no-go', e)))]),
   ];

@@ -224,7 +224,7 @@ function fieldsOf(type, a, b, mo, mn) {
     default:
       add(textField('statement', 'statement', a.statement, b.statement), 2);
   }
-  if (['component', 'requirement', 'constraint', 'no-go'].includes(type)) {
+  if (['component', 'requirement', 'connection', 'constraint', 'no-go'].includes(type)) {
     if (a.lvl !== b.lvl) out.push({ field: 'attention', label: 'attention', kind: 'value', old: a.lvl, new: b.lvl, group: 4 });
     // the reason shows only on a high item
     else if (b.lvl === 'high') add(textField('attention-reason', 'attention reason', a.why, b.why), 4);

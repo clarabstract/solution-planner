@@ -12,6 +12,7 @@ export function foldedCounts(m) {
   return [
     ['component', n(m.components)],
     ['requirement', n(m.requirements)],
+    ['connection', n(m.connections)],
     ['constraint', n(m.constraints)],
     ['no-go', n(m.noGos)],
     ['note', n(m.notes)],
@@ -20,7 +21,7 @@ export function foldedCounts(m) {
 
 export function countLine(m) {
   const c = countsOf(m);
-  const high = [...m.components, ...m.requirements, ...m.constraints, ...m.noGos, ...m.notes].filter((x) => x.lvl === 'high').length;
+  const high = [...m.components, ...m.requirements, ...m.connections, ...m.constraints, ...m.noGos, ...m.notes].filter((x) => x.lvl === 'high').length;
   return [
     plural(m.components.length, 'component'),
     `${plural(m.requirements.length, 'requirement')}, ${plural(c.cases, 'case')}`,

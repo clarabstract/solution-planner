@@ -267,6 +267,6 @@ test('check: an item-level attention entry is reported, and more than one item i
   l.presentation.attention.push({ on: 'solution-spec.components.send-reminders', level: 'high', why: 'x' });
   assert.match(buildModel(l).problems.attention.join(''), /attention\[0\] \(solution-spec\.components\.send-reminders\): item levels come from review\/attention\.json/);
   assert.equal(buildModel(l).components.find((c) => c.key === 'send-reminders').lvl, 'normal', 'the entry changes nothing');
-  const many = rate(fixtureLoaded(), Object.fromEntries([['notes.wording-is-a-skill', 'review'], ...['billing-service', 'send-reminders', 'write-reminder', 'client-directory'].map((k) => [`solution-spec.components.${k}`, 'review'])]));
-  assert.match(problemLines(buildModel(many)).join(' '), /Attention: \d+ of 24 items are rated Review, more than one in five; aim for about one in seven/);
+  const many = rate(fixtureLoaded(), Object.fromEntries([['notes.wording-is-a-skill', 'review'], ...['billing-service', 'send-reminders', 'write-reminder', 'client-directory'].map((k) => [`solution-spec.components.${k}`, 'review']), ['solution-spec.connections.script-reads-billing', 'review'], ['solution-spec.connections.script-gets-wording', 'review']]));
+  assert.match(problemLines(buildModel(many)).join(' '), /Attention: \d+ of 28 items are rated Review, more than one in five; aim for about one in seven/);
 });
