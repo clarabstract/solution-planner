@@ -21,11 +21,10 @@ export function foldedCounts(m) {
 
 export function countLine(m) {
   const c = countsOf(m);
-  const high = [...m.components, ...m.requirements, ...m.connections, ...m.constraints, ...m.noGos, ...m.notes].filter((x) => x.lvl === 'high').length;
+  // how much is left to decide is the page's own live count, beside its status
   return [
     plural(m.components.length, 'component'),
     `${plural(m.requirements.length, 'requirement')}, ${plural(c.cases, 'case')}`,
     plural(m.notes.length, 'note'),
-    ...(high ? [`${high} to review`] : []),
   ].join(' · ');
 }

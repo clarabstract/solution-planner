@@ -20,7 +20,7 @@ test('a connection rated Skip is in the rated Skip fold, marked low, and counted
   assert.equal(m.connections.find((c) => c.key === KEY).lvl, 'low');
   assert.equal(m.connections.find((c) => c.key === OTHER).lvl, 'high');
   assert.deepEqual(foldedCounts(m), [['connection', 1]]);
-  assert.match(countLine(m), /1 to review/);
+  assert.doesNotMatch(countLine(m), /to review/); // the page counts what is left live
   const { document } = new JSDOM(renderDocPage(m)).window;
   const el = (key) => document.querySelector(`[data-target="on:solution-spec.connections.${key}"]`);
   assert.equal(el(KEY).getAttribute('data-attention'), 'low');

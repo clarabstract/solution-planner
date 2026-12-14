@@ -56,8 +56,10 @@ test('title and top: "Review:" and the name, draft status, summary with referenc
   const top = d.querySelector('header.top');
   assert.match(top.querySelector('h1').textContent, /invoice-reminders/);
   assert.equal(top.querySelector('.doc-status').textContent, 'Draft');
+  assert.equal(top.querySelector('.kicker').textContent, 'Solution plan');
+  assert.ok(top.querySelector('[data-left-count]'), 'a place for the live left-to-decide count');
   assert.ok(top.querySelector('.summary a.ref[href="#component-send-reminders"] > code'));
-  assert.match(d.querySelector('p.counts').textContent, /^5 components · 5 requirements, 7 cases · 11 notes · 4 to review/);
+  assert.match(d.querySelector('p.counts').textContent, /^5 components · 5 requirements, 7 cases · 11 notes · 5 items rated Skip/);
   assert.equal(doc(page((l) => (l.isDraft = false))).querySelector('header.top .doc-status').textContent, 'Approved');
 });
 
@@ -91,18 +93,17 @@ test('the reference has an entry with a stable id for everything in the spec', (
   assert.match(d.querySelector('#reference-components > h3').textContent, /Components\s*5/);
 });
 
-test('component entries follow the action, edge and all', () => {
+test('component entries follow the action: kind icon and word, external as an icon, no tag for build', () => {
   const entry = (key) => d.getElementById(`component-${key}`);
   const labels = (key) => [...entry(key).querySelectorAll('h5, dt')].map((x) => x.textContent);
-  assert.ok(entry('email-provider').classList.contains('doc-edge-external'));
+  assert.ok(entry('email-provider').querySelector('.doc-head .doc-kind[title="external"] svg'));
   assert.ok(labels('email-provider').includes('Relied on for') && labels('email-provider').includes('Replace with'));
   assert.ok(!labels('email-provider').includes('Does not'));
   assert.match(entry('email-provider').textContent, /Any provider with a send API/);
-  assert.ok(entry('billing-service').classList.contains('doc-edge-modify'));
+  assert.ok([...entry('billing-service').querySelectorAll('.doc-head .doc-tag')].some((t) => t.textContent === 'modify'));
   for (const l of ['Changes', 'Affects', 'Called by']) assert.ok(labels('billing-service').includes(l), l);
   const build = entry('send-reminders');
-  assert.ok(build.classList.contains('doc-edge-build'));
-  assert.equal(build.querySelector('.doc-tag-strong').textContent, 'build');
+  assert.ok(![...build.querySelectorAll('.doc-head .doc-tag')].some((t) => t.textContent === 'build'), 'build goes without saying');
   for (const l of ['Owns', 'Does not', 'Why separate', 'Calls']) assert.ok(labels('send-reminders').includes(l), l);
   // owns and does-not side by side
   assert.deepEqual([...build.querySelectorAll('.doc-cols > .doc-col > h5')].slice(0, 2).map((h) => h.textContent), ['Owns', 'Does not']);
@@ -143,7 +144,7 @@ test('the no-gos block shows only the listed no-go', () => {
 });
 
 test('notes: each kind tagged, alternatives with references, the whole-plan marker', () => {
-  const kinds = new Set([...d.querySelectorAll('aside.doc-note > .doc-head > .doc-tag')].map((t) => t.textContent));
+  const kinds = new Set([...d.querySelectorAll('aside.doc-note > .doc-head > .doc-kind')].map((t) => t.textContent));
   for (const k of ['Choice', 'Inferred', 'Provisional', 'Unresolved', 'Left out']) assert.ok(kinds.has(k), k);
   assert.ok([...d.querySelectorAll('aside.doc-note')].some((n) => /Closest alternative/.test(n.textContent) && n.querySelector('a.ref[href="#component-send-reminders"]')));
   assert.ok([...d.querySelectorAll('header.top details.doc-marker > summary')].some((s) => s.textContent === '1 note on the whole plan'));
@@ -244,5 +245,15 @@ test('the strip lists every high item and note under the summary, counted', () =
   const rows = [...strip.querySelectorAll(':scope > ul > li')];
   assert.equal(Number(strip.querySelector('.doc-list-count').textContent), rows.length);
   assert.ok(rows.some((r) => r.querySelector('a[href="#component-billing-service"]')));
-  assert.ok(rows.some((r) => r.querySelector('.doc-tag-warn')), 'a note');
+  assert.ok(rows.some((r) => r.querySelector('[data-state-of^="note:"]')), 'a note, with its state');
+  assert.ok(rows.some((r) => r.querySelector('[data-state-of^="on:"]')), 'an item, with its state');
+});
+
+test('a notes section with every note rated Skip says nothing needs a decision', () => {
+  const m = buildModel(fixtureLoaded());
+  for (const n of m.notes) n.lvl = 'high';
+  assert.equal(doc(renderDocPage(m)).querySelectorAll('.doc-empty').length, 0);
+  for (const n of m.notes) n.lvl = 'low';
+  const after = doc(renderDocPage(m));
+  assert.ok([...after.querySelectorAll('.doc-empty')].some((p) => p.textContent === 'Nothing needs your decision'));
 });

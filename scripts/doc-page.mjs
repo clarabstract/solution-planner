@@ -123,7 +123,7 @@ function noteItem(cx, n) {
     kind: 'note',
     dom: n.id,
     title: noteLabel(n),
-    tags: [{ text: KIND_LABEL[n.kind] ?? n.kind, tone: 'warn' }],
+    tags: [{ icon: 'note', text: KIND_LABEL[n.kind] ?? n.kind, ...(n.kind === 'unresolved' ? { tone: 'warn' } : {}) }],
     level: n.lvl ?? 'normal',
     levelMark: levelMark(n),
     ...(about ? { about } : {}),
@@ -217,7 +217,11 @@ function componentItem(cx, c) {
     dom: anchorHref({ type: 'component', key: c.key }).slice(1),
     title: c.key,
     code: true,
-    tags: [{ text: text(c.kind) }, { text: action, tone: 'strong' }],
+    // the kind as its icon and word; what is done with it only where it isn't a plain build (external: its own icon)
+    tags: [
+      { icon: text(c.kind), text: text(c.kind) },
+      ...(action === 'external' ? [{ icon: 'external', title: 'external' }] : action && action !== 'build' ? [{ text: action }] : []),
+    ],
     edge: action,
     level: c.lvl,
     levelMark: levelMark(c),
@@ -258,7 +262,7 @@ function requirementItem(cx, r) {
     dom: anchorHref({ type: 'requirement', key: r.key }).slice(1),
     title: r.key,
     code: true,
-    ...(r.draft ? { tags: [{ text: 'draft file' }] } : {}),
+    tags: [{ icon: 'requirement', title: 'requirement' }, ...(r.draft ? [{ text: 'draft file' }] : [])],
     level: r.lvl,
     levelMark: levelMark(r),
     why: whyOf(m, r),
@@ -285,6 +289,7 @@ function statementItem(cx, kind, e) {
     dom: anchorHref({ type: kind, key: e.key }).slice(1),
     title: e.key,
     code: true,
+    tags: [{ icon: kind, title: kind }],
     level: e.lvl,
     levelMark: levelMark(e),
     why: whyOf(cx.m, e),
@@ -409,7 +414,7 @@ function storyBlocks(cx, b, id) {
     case 'order':
       out = [{ block: 'steps', ...own, ...caption, steps: b.steps.map((s) => ({ title: s.title, ...(s.text ? { text: docText(m, s.text) } : {}), line: s.components.map((k) => `{${itemId('component', k)}}`).join(' ') })) }];
       break;
-    case 'notes': out = [{ ...notesGroup(cx, b.notes, id), ...own, ...caption }]; break;
+    case 'notes': out = [{ ...notesGroup(cx, b.notes, id), ...own, ...caption, empty: 'Nothing needs your decision' }]; break;
     default: out = [{ block: 'prose', ...own, text: '' }];
   }
   // the notes placed after the block that first shows their item in full
@@ -431,8 +436,13 @@ const firstSentence = (s) => {
 function strip(cx) {
   const { m } = cx;
   const rows = [];
+  // a row on something the review takes decisions on names its target, so the page says where it stands
+  const on = (type, key) => {
+    const t = cx.onOf.get(`${type}:${key}`);
+    return t ? `on:${t.on}` : undefined;
+  };
   const add = (tag, list, type) => {
-    for (const x of list.filter((y) => y.lvl === 'high')) rows.push({ x, tag, text: `{${itemId(type, x.key)}}`, why: x.why });
+    for (const x of list.filter((y) => y.lvl === 'high')) rows.push({ x, tag, text: `{${itemId(type, x.key)}}`, why: x.why, target: on(type, x.key) });
   };
   add('component', m.components, 'component');
   add('requirement', m.requirements, 'requirement');
@@ -447,7 +457,7 @@ function strip(cx) {
   }
   for (const n of m.notes) {
     if (n.lvl !== 'high') continue;
-    rows.push({ tag: (KIND_LABEL[n.kind] ?? n.kind).toLowerCase(), tone: 'warn', text: `{${noteId(n)}} ${lit(firstSentence(plain(n.text)))}` });
+    rows.push({ tag: (KIND_LABEL[n.kind] ?? n.kind).toLowerCase(), icon: 'note', text: `{${noteId(n)}} ${lit(firstSentence(plain(n.text)))}`, ...(cx.noteTargets.has(n.id) ? { target: `note:${n.key}` } : {}) });
   }
   if (!rows.length) return null;
   const count = rows.reduce((k, r) => k + (r.holder ? 0 : 1) + (r.lines?.length ?? 0), 0);
@@ -458,7 +468,9 @@ function strip(cx) {
     count,
     rows: rows.map((r) => ({
       tag: r.tag,
+      icon: r.icon ?? (r.tag === 'component' ? r.x?.kind : r.tag),
       ...(r.tone ? { tone: r.tone } : {}),
+      ...(r.target ? { target: r.target } : {}),
       text: r.text,
       ...(r.why ? { why: docText(m, r.why) } : {}),
       ...(r.lines ? { lines: r.lines.map((f) => ({ tag: FIELD_LABEL[f.field].toLowerCase(), text: lit(f.line), ...(f.why ? { why: docText(m, f.why) } : {}) })) } : {}),
@@ -546,6 +558,8 @@ export function toDoc(model, { served = false } = {}) {
     // levels act through the level folds only: an item outside them is never folded to its head
     collapse: false,
     groupHeads: { Reference: 'reference' },
+    kicker: 'Solution plan',
+    kindIcon: 'workflow',
     status: m.isDraft ? { text: 'Draft', draft: true } : { text: 'Approved' },
     ...(m.presentationDraft ? { lines: [{ label: 'Presentation draft', text: '(presentation.draft.yaml)' }] } : {}),
     summary: docText(m, m.summary),

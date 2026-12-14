@@ -35,11 +35,10 @@ test('the walkthrough is marked by its addresses, comment only', () => {
   for (const m of walk) assert.deepEqual(m.accepts, ['comment']);
 });
 
-test('levels other than normal are marked (normal goes unmarked), cases are counted on requirements', () => {
+test('every level is marked, cases are counted on requirements', () => {
   for (const m of docMarked.filter((x) => x.target.startsWith('note:'))) {
     const level = model.notes.find((n) => `note:${n.key}` === m.target).lvl;
-    if (level === 'normal') assert.doesNotMatch(m.rest, /data-attention/);
-    else assert.match(m.rest, new RegExp(`data-attention="${level}"`));
+    assert.match(m.rest, new RegExp(`data-attention="${level}"`));
   }
   assert.match(docHtml, /data-target="on:requirements\.[^"]+" data-accepts="cases missing comment" data-attention="high"[^>]* data-cases="\d+"/);
   assert.match(docHtml, /data-case-state/);
