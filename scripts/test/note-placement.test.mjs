@@ -2,9 +2,6 @@
 // full; notes blocks collect the rest.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { highItems, renderPage as renderMarked } from '../page.mjs';
-import { withoutMarkers } from './helpers.mjs';
-const renderPage = (...a) => withoutMarkers(renderMarked(...a));
 import { buildModel, problemLines } from '../resolve.mjs';
 import { allIds, balanceErrors, fixtureLoaded } from './helpers.mjs';
 
@@ -16,7 +13,6 @@ const build = (edit = () => {}) => {
 const keysOf = (notes) => notes.map((n) => n.key);
 const placedAt = (m, s, b) => keysOf(m.sections[s].blocks[b].placed);
 const notesIn = (m, s, b) => keysOf(m.sections[s].blocks[b].notes);
-const between = (s, a, b) => s.slice(s.indexOf(a), s.indexOf(b, s.indexOf(a)));
 
 test('placement: after the first components, requirements, constraints or no-gos block that shows the item', () => {
   const m = build();
@@ -38,25 +34,6 @@ test('placement: a connection note goes after the first components block showing
   const m = build((p) => p.story[0].blocks.push({ block: 'components', items: ['solution-spec.components.write-reminder'] }));
   assert.deepEqual(placedAt(m, 0, 2), ['wording-is-a-skill', 'one-call-per-invoice']);
   assert.ok(!placedAt(m, 3, 1).includes('one-call-per-invoice'));
-});
-
-test('placement on the page: its own element after the block, high first, same note markup', () => {
-  const m = build();
-  const html = renderPage(m);
-  assert.deepEqual(balanceErrors(html), []);
-  const ids = allIds(html);
-  assert.equal(new Set(ids).size, ids.length, 'duplicate ids');
-  // the block keeps its id; the notes follow it directly, in an element of their own
-  assert.match(html, /<\/div><div class="block-notes placed-notes" id="s4-b2-notes">/);
-  assert.ok(html.indexOf('id="s4-b2"') < html.indexOf('id="s4-b2-notes"'));
-  const placed = between(html, 'id="s4-b2-notes"', 'id="s4-b3"');
-  for (const k of ['wording-is-a-skill', 'one-call-per-invoice', 'not-breaking', 'due-rule-in-script']) {
-    assert.match(placed, new RegExp(`<aside class="note [^"]*" id="note-\\d+" data-note="${k}">`), k);
-  }
-  const high = placed.indexOf('lvl-high');
-  assert.ok(high > -1 && high < placed.indexOf('data-fold="normal"'), 'high first, the rest in the normal fold');
-  // nothing placed, no element
-  assert.doesNotMatch(html, /id="s4-b1-notes" class|id="s6-b1-notes"/);
 });
 
 test('no repetition: a later notes block leaves out a placed note', () => {
@@ -119,15 +96,10 @@ test('links to a note land where its card first appears', () => {
   assert.equal(m.noteHome.get(byKey('billing-roadmap-owner').id), 's7-b1-notes');
   assert.equal(m.noteHome.get(byKey('one-contact-per-client').id), 's1-b2', 'collected before anything shows it');
   assert.equal(m.noteHome.get(byKey('no-sms').id), 's8-b1');
-  const html = renderPage(m);
-  const id = byKey('wording-is-a-skill').id;
-  assert.match(highItems(m).find((r) => r.note).link, new RegExp(`href="#${id}"`));
-  assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) ?? []).length, 1);
-  assert.ok(between(html, 'id="s4-b2-notes"', 'id="s4-b3"').includes(`id="${id}"`));
 });
 
-// The doc page (doc-page.mjs) places them the same way, under the same ids.
-test('doc page: placed notes follow their block under the same id, high first, each note written out once where it first appears', async () => {
+// On the page (doc-page.mjs).
+test('on the page: placed notes follow their block under the same id, high first, each note written out once where it first appears', async () => {
   const { JSDOM } = await import('jsdom');
   const { renderDocPage } = await import('../doc-page.mjs');
   const m = build();

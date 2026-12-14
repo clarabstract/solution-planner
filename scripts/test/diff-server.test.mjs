@@ -104,38 +104,23 @@ test('git: sources, the comparison as JSON, and the page with it baked in', asyn
     assert.equal(src.custom, true);
 
     const c = await s.changes('last-commit');
-    const row = (type, key) => c.rows.find((r) => r.type === type && r.key === key);
-    assert.equal(row('component', 'client-directory').change, 'removed');
-    assert.equal(row('connection', 'wording-reads-billing').change, 'added');
-    assert.equal(row('connection', 'script-reads-clients').change, 'removed');
-    const req = row('requirement', 'remind.after-a-week');
-    const st = req.fields.find((f) => f.field === 'statement');
-    assert.match(st.new, /Even in holiday weeks/);
-    assert.doesNotMatch(st.old, /holiday/);
-    const cases = req.fields.find((f) => f.field === 'cases');
-    assert.ok(cases.cases.some((x) => x.change === 'added'));
-    assert.ok(cases.cases.some((x) => x.change === 'removed'));
-    assert.ok(c.rows.some((r) => r.type === 'note' && r.change === 'changed'));
-    assert.match(c.counts, /component removed/);
-    // the removed box is drawn on the maps that showed it
+    assert.match(c.counts.text, /component removed/);
+    // the removed box is drawn on the maps that showed it, with the subtitle the old story gave it
     assert.ok(Object.values(c.maps).some((svg) => svg.includes('href="#component-client-directory"')));
-    // with the subtitle the old story gave it
     assert.ok(Object.values(c.maps).some((svg) => svg.includes('looks up contacts')));
-    // groups run from added/removed down to presentation
-    assert.deepEqual(c.rows.map((r) => r.group), [...c.rows.map((r) => r.group)].sort());
 
     // a range and a single ref give the same answer here
     const range = await s.changes('git:HEAD~1..HEAD');
-    assert.equal(range.counts, c.counts);
+    assert.deepEqual(range.counts, c.counts);
     const single = await s.changes('git:HEAD~1');
-    assert.equal(single.counts, c.counts);
+    assert.deepEqual(single.counts, c.counts);
 
     // the page: off by default (only the control), on with ?changes=
     const plain = await s.get('');
     assert.equal(pageData(plain.text).comparison, null);
     const on = await s.get('?changes=last-commit');
     assert.equal(on.status, 200);
-    assert.equal(pageData(on.text).comparison.counts, c.counts);
+    assert.deepEqual(pageData(on.text).comparison.counts, c.counts);
     const bad = await s.get('?changes=git:--output=x');
     assert.equal(bad.status, 200);
     assert.match(pageData(bad.text).error, /\S/);
@@ -153,7 +138,8 @@ test('git: uncommitted changes against HEAD', async () => {
   try {
     assert.ok((await s.sources()).sources.some((x) => x.id === 'uncommitted'));
     const c = await s.changes('uncommitted');
-    assert.deepEqual(c.rows.map((r) => `${r.type}:${r.key}:${r.change}`), ['requirement:report.what-went-out:changed']);
+    assert.deepEqual(c.items.map((r) => `${r.key}:${r.change}`), ['requirement:report.what-went-out:changed']);
+    assert.deepEqual([...c.gone, ...c.sections, ...c.blocks], []);
   } finally {
     await s.close();
   }
@@ -182,12 +168,10 @@ test('drafts beside approved files, with no git', async () => {
     assert.equal(src.repo, false);
     assert.equal(src.sources[0].id, 'draft');
     const c = await s.changes('draft');
-    const r = c.rows.find((x) => x.key === 'remind.gentler-for-long-standing');
+    const r = c.items.find((x) => x.key === 'requirement:remind.gentler-for-long-standing');
     assert.equal(r.change, 'changed');
-    assert.match(r.fields.find((f) => f.field === 'statement').new, /reach the bookkeeper/);
-    const cases = r.fields.find((f) => f.field === 'cases');
-    assert.equal(cases.matched.title, 1);
-    assert.ok(cases.cases[0].steps.some(([op, t]) => op === '+' && /phone number/.test(t)));
+    assert.ok(r.fields.some((f) => f.words?.some(([op, t]) => op === '+' && /reach the bookkeeper/.test(t))));
+    assert.ok(r.cases[0].steps.some(([op, t]) => op === '+' && /phone number/.test(t)));
   } finally {
     await s.close();
   }
@@ -216,28 +200,25 @@ test('the static export bakes the comparison in with --diff, and is unchanged wi
   let r = spawnSync(process.execPath, [script, dir], { env, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const plain = readFileSync(path.join(dir, 'review', 'index.html'), 'utf8');
-  assert.doesNotMatch(plain, /changes-data/);
+  assert.doesNotMatch(plain, /id="changes-data"/);
   r = spawnSync(process.execPath, [script, dir, '--diff', 'draft'], { env, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const baked = readFileSync(path.join(dir, 'review', 'index.html'), 'utf8');
   const cfg = pageData(baked);
   assert.equal(cfg.mode, 'static');
-  assert.ok(cfg.comparison.rows.length);
-  assert.doesNotMatch(baked, /REVIEW_SERVER/);
+  assert.equal(cfg.kind, 'doc');
+  assert.ok(cfg.comparison.items.length);
+  assert.doesNotMatch(baked, /REVIEW_SERVER = /);
   r = spawnSync(process.execPath, [script, dir, '--diff', 'git:HEAD'], { env, encoding: 'utf8' });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /compare/i);
   assert.ok(existsSync(path.join(dir, 'review', 'index.html')));
 });
 
-// ---- The doc page (--doc-page): the same comparisons in review-viewer's shape ----
 
-const { default: docAdapter } = await import('../review-adapter-doc.mjs');
-const serveDoc = async (dir) => wrap(await startServer(dir, { adapter: docAdapter, out: () => {}, log: () => {}, watchFiles: false }));
-
-test('doc page, git: the comparison as review-viewer draws it, and the page with it baked in and no planner client', async () => {
+test('git: the comparison as review-viewer draws it, and the page with it baked in', async () => {
   const { sol } = makeRepo();
-  const s = await serveDoc(sol);
+  const s = await serve(sol);
   try {
     const c = await s.changes('last-commit');
     const item = (key) => c.items.find((r) => r.key === key);
@@ -247,7 +228,7 @@ test('doc page, git: the comparison as review-viewer draws it, and the page with
     const req = item('requirement:remind.after-a-week');
     assert.equal(req.dom, 'requirement-remind.after-a-week');
     assert.equal(req.change, 'changed');
-    // the tag stands for what it does on the classic page: the statement's words and each case
+    // the tag stands for the statement's words and each case
     assert.ok(req.fields.some((f) => /statement/.test(f.label) && f.words.some(([op, t]) => op === '+' && /holiday/.test(t))));
     assert.ok(req.fields.some((f) => /^case added/.test(f.label)));
     assert.ok(req.fields.some((f) => /^case removed/.test(f.label)));
@@ -270,7 +251,6 @@ test('doc page, git: the comparison as review-viewer draws it, and the page with
     assert.deepEqual(cfg.comparison.counts, c.counts);
     for (const r of [...cfg.comparison.items, ...cfg.comparison.blocks.filter((b) => b.dom), ...cfg.comparison.sections.filter((x) => x.dom)]) assert.match(on.text, new RegExp(`id="${r.dom.replace(/\./g, '\\.')}"`), r.dom);
     for (const dom of Object.keys(cfg.comparison.maps)) assert.match(on.text, new RegExp(`id="${dom}"`));
-    assert.doesNotMatch(on.text, /changes-client/);
     const plain = await s.get('');
     assert.equal(pageData(plain.text).kind, 'doc');
     assert.equal(pageData(plain.text).comparison, null);
@@ -281,10 +261,10 @@ test('doc page, git: the comparison as review-viewer draws it, and the page with
   }
 });
 
-test('doc page: drafts beside approved files, and the static export with --doc-page --diff', async () => {
+test('drafts beside approved files, and the static export with --diff (an old --doc-page is ignored)', async () => {
   const dir = tempDir('doc-drafts');
   cpSync(FIXTURE, dir, { recursive: true });
-  const s = await serveDoc(dir);
+  const s = await serve(dir);
   try {
     const c = await s.changes('draft');
     const r = c.items.find((x) => x.key === 'requirement:remind.gentler-for-long-standing');

@@ -1,20 +1,16 @@
-// The "what changed" view's server side: builds a comparison for a source,
-// draws the maps that need removed boxes or arrows shown, and writes what
-// goes into the page (the comparison as JSON, those maps, the client).
+// The "what changed" view's server side: builds a comparison for a source and
+// draws the maps that need removed boxes or arrows shown. diff-doc.mjs puts
+// it in the shape the page draws.
 
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { compareModels } from './diff-model.mjs';
 import { SourceError, listSources, loadStates } from './diff-states.mjs';
 import { layoutMap, renderMap } from './diagrams.mjs';
-import { peekAttr } from './links.mjs';
 import { buildModel } from './resolve.mjs';
 import { readAnswers } from 'review-viewer/review-files.mjs';
-import { plain } from './util.mjs';
+import { esc, plain } from './util.mjs';
 
 export { SourceError, listSources };
-
-const CLIENT_FILE = new URL('./changes-client.js', import.meta.url);
 
 const slug = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'section';
 const sectionAddrs = (m) => {
@@ -104,7 +100,8 @@ export function ghostMaps(oldModel, newModel, cmp) {
         highlight: b.highlight,
         label: plain(b.caption) || 'Component map',
         noteCount: (k) => (newModel.notesByAnchor.get(`component:${k}`) ?? []).length,
-        peek: (k) => peekAttr({ type: 'component', key: k }),
+        // a box previews its component's card, where the page still has one
+        peek: (k) => ` data-peek="${esc(`component-${k}`)}"`,
         level: (k) => byKey.get(k)?.lvl ?? 'normal',
       });
     });
@@ -145,16 +142,4 @@ export async function compareSources(dir, sourceId, reader = undefined) {
   cmp.source = { id: st.id, label: st.label, oldLabel: st.oldLabel, newLabel: st.newLabel };
   if (st.notice) cmp.notice = st.notice;
   return { cmp, oldModel, newModel };
-}
-
-// JSON inside a <script> element: nothing in it can close the element.
-const scriptJson = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, (c) => (c === '\u2028' ? '\\u2028' : '\\u2029'));
-
-// What goes before </body>. `config`: { mode: 'server' | 'static', source,
-// comparison, error }. With no comparison and no source, the page only gets
-// the control (server) or nothing at all (static).
-export function changesTags({ mode, source = null, comparison = null, error = null, script = null } = {}) {
-  if (mode === 'static' && !comparison) return '';
-  const cfg = { mode, source, error, comparison };
-  return `\n<script type="application/json" id="changes-data">${scriptJson(cfg)}</script>\n<script>${script ?? readFileSync(CLIENT_FILE, 'utf8')}</script>\n`;
 }

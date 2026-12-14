@@ -8,10 +8,10 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { render } from '../render-review.mjs';
 import { FIXTURE } from './helpers.mjs';
-import { PAGES, servedPage } from './served-page.mjs';
+import { servedPage } from './served-page.mjs';
 
-for (const { name, docPage } of PAGES) test(`${name}: the served page runs the progress widget; the static export carries no client at all`, async () => {
-  const p = await servedPage({ docPage });
+test(`the served page runs the progress widget; the static export has no review server part`, async () => {
+  const p = await servedPage();
   try {
     assert.deepEqual(p.errors, []);
     assert.equal((p.html.match(/<script data-review-client>/g) || []).length, 1);
@@ -24,17 +24,16 @@ for (const { name, docPage } of PAGES) test(`${name}: the served page runs the p
   const dir = mkdtempSync(path.join(os.tmpdir(), 'progress-static-'));
   try {
     cpSync(FIXTURE, dir, { recursive: true });
-    // the doc page's static export carries the bundle (its sidebar and folds), but no review server part
-    const html = render(dir, { docPage }).html;
-    if (docPage) assert.doesNotMatch(html, /window\.REVIEW_SERVER = /);
-    else assert.doesNotMatch(html, /data-review-client/);
+    // the static export carries the bundle (its sidebar and folds), but no review server part
+    const html = render(dir).html;
+    assert.doesNotMatch(html, /window\.REVIEW_SERVER = /);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-for (const { name, docPage } of PAGES) test(`${name}: the error page has the client but not the progress widget`, async () => {
-  const p = await servedPage({ broken: true, docPage });
+test(`the error page has the client but not the progress widget`, async () => {
+  const p = await servedPage({ broken: true });
   try {
     assert.match(p.html, /The page can't be rendered/);
     assert.equal((p.html.match(/<script data-review-client>/g) || []).length, 1);
@@ -45,8 +44,8 @@ for (const { name, docPage } of PAGES) test(`${name}: the error page has the cli
   }
 });
 
-for (const { name, docPage } of PAGES) test(`${name}: the pill says how many are left, not which one this is`, async () => {
-  const p = await servedPage({ docPage });
+test(`the pill says how many are left, not which one this is`, async () => {
+  const p = await servedPage();
   try {
     const left = p.all('.pw-tab')[0].textContent.match(/\((\d+)\)/)[1];
     assert.equal(p.q('.pw-pill-text').textContent, `${left} left to decide`);

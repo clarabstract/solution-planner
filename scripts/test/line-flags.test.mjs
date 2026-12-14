@@ -5,9 +5,10 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv';
-import { foldedCounts, highItems, renderPage } from '../page.mjs';
+import { JSDOM } from 'jsdom';
+import { renderDocPage } from '../doc-page.mjs';
+import { foldedCounts } from '../plan-counts.mjs';
 import { buildModel, problemLines } from '../resolve.mjs';
-import { CSS } from '../style.mjs';
 import { balanceErrors, fixtureLoaded } from './helpers.mjs';
 
 const C = (k, f) => `solution-spec.components.${k}.${f}`;
@@ -22,8 +23,14 @@ function withFlags(...entries) {
 }
 const build = (...e) => buildModel(withFlags(...e));
 const attention = (...e) => build(...e).problems.attention.join('\n');
-const between = (s, a, b) => s.slice(s.indexOf(a), s.indexOf(b, s.indexOf(a) + a.length));
-const referenceCard = (html, key) => between(html.slice(html.indexOf('id="reference"')), `id="component-${key}"`, '</article>');
+// the page, parsed
+const pageOf = (m, opts) => {
+  const html = renderDocPage(m, opts);
+  return { html, d: new JSDOM(html).window.document };
+};
+const entryOf = (d, key) => d.getElementById(`component-${key}`);
+const peekOf = (d, key) => entryOf(d, key).querySelector(':scope > template[data-peek-body]').content;
+const stripOf = (d) => d.querySelector('section.doc-callout[aria-label="Look at these first"]');
 const componentOf = (m, key) => m.componentsByKey.get(key);
 
 test('line flag: it marks the line and leaves the component at its own level', () => {
@@ -34,41 +41,42 @@ test('line flag: it marks the line and leaves the component at its own level', (
   assert.doesNotMatch(problemLines(m).join('\n'), /covers no component|Unresolved|line was|only goes/);
 });
 
-test('line flag: the card and the reference entry mark it in words, with the why, and say how many beneath a closed card', () => {
-  const html = renderPage(build());
-  assert.deepEqual(balanceErrors(html), []);
-  const card = referenceCard(html, 'send-reminders');
-  assert.match(card, /<span class="to-check">1 line to check<\/span><\/summary>/);
-  // outside the details, so it shows while the card is closed
-  assert.match(card, /<\/details><ul class="card-flags"><li class="line-flag"><span class="lvl-mark">Check<\/span> <span class="line-list">Does not:<\/span> <span class="line-text">write the wording<\/span> <span class="line-why">Someone else has to write it; see <a class="ref" href="#component-write-reminder"/);
-  // and in the list itself
-  assert.match(card, /<h5>Does not<\/h5><ul><li class="line-flag"><span class="lvl-mark">Check<\/span> <span class="line-text">write the wording<\/span>[\s\S]*?<li>store history<\/li>/);
-  assert.doesNotMatch(card, /<span class="lvl-mark">Review<\/span>[\s\S]*<details class="card-more/);
-  // the story's card has the flags too, without being opened
-  assert.match(between(html, 'id="section-4"', 'id="section-5"'), /<ul class="card-flags">/);
-  assert.match(CSS, /\.card-more\[open\]\[data-filled\] \+ \.card-flags, \.card-more\[open\]:not\(\.lazy\) \+ \.card-flags \{ display: none; \}/);
-  assert.match(CSS, /\.line-flag \.line-text \{ font-weight: 700; \}/);
+test('line flag: the reference entry marks it in words, with the why, and says how many while closed', () => {
+  const { html, d } = pageOf(build());
+  assert.deepEqual(balanceErrors(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')), []);
+  const entry = entryOf(d, 'send-reminders');
+  assert.equal(entry.querySelector(':scope > details.doc-body > summary .doc-to-check').textContent, '1 line to check');
+  const line = entry.querySelector('.doc-col li.doc-line-check');
+  assert.equal(line.querySelector('.doc-level-mark').textContent, 'Check');
+  assert.equal(line.querySelector('.doc-line-text').textContent, 'write the wording');
+  assert.match(line.querySelector('.doc-line-why').innerHTML, /Someone else has to write it; see <a class="ref" href="#component-write-reminder"/);
+  assert.equal(line.closest('.doc-col').querySelector('h5').textContent, 'Does not');
+  // the line keeps its place: the next line follows it
+  assert.equal(line.nextElementSibling.textContent, 'store history');
+  // the component itself is not marked Review
+  assert.equal(entry.querySelector(':scope > .doc-head [data-level-mark]'), null);
 });
 
 test('line flag: two on one component count as two, and the preview marks them', () => {
-  const html = renderPage(build(FLAG, { on: C('send-reminders', 'owns'), item: 'which invoices are due a reminder', level: 'high', why: 'x' }));
-  assert.match(referenceCard(html, 'send-reminders'), /2 lines to check/);
-  assert.match(between(html, '<template id="peek-component-send-reminders">', '</template>'), /<li class="line-flag">[\s\S]*<li class="line-flag">/);
+  const { d } = pageOf(build(FLAG, { on: C('send-reminders', 'owns'), item: 'which invoices are due a reminder', level: 'high', why: 'x' }));
+  assert.equal(entryOf(d, 'send-reminders').querySelector('.doc-to-check').textContent, '2 lines to check');
+  assert.equal(peekOf(d, 'send-reminders').querySelectorAll('li.doc-line-check').length, 2);
 });
 
-test('line flag: the strip lists it under its component, with the preview, and counts it', () => {
-  const m = build();
-  const html = renderPage(m);
-  const strip = between(html, '<section class="first"', '</section>');
-  assert.match(strip, /Look at these first <span class="count">5<\/span>/);
-  assert.match(strip, /<li><span class="tag">component<\/span> <a class="ref" href="#component-send-reminders" data-peek="peek-component-send-reminders"><code>send-reminders<\/code><\/a><ul class="first-lines"><li><span class="tag">does not<\/span> <span class="line-text">write the wording<\/span> <span class="first-why">Someone else/);
-  assert.equal(highItems(m).filter((r) => r.holder).length, 1);
+test('line flag: the strip lists it under its component and counts it', () => {
+  const { d } = pageOf(build());
+  const strip = stripOf(d);
+  assert.equal(strip.querySelector('.doc-list-count').textContent, '5');
+  const row = strip.querySelector('a[href="#component-send-reminders"]').closest('li');
+  const sub = row.querySelector('ul.doc-sublines > li');
+  assert.equal(sub.querySelector('.doc-tag').textContent, 'does not');
+  assert.match(sub.textContent, /write the wording Someone else/);
   // under a component that is already high, its own row takes the lines
-  const high = build({ on: C('billing-service', 'owns'), item: componentOfLine('billing-service', 'owns'), level: 'high', why: 'y' });
-  const rows = highItems(high);
-  assert.equal(rows.filter((r) => r.link.includes('#component-billing-service"')).length, 1);
-  assert.equal(rows.find((r) => r.lines).holder, undefined);
-  assert.match(renderPage(high), /Look at these first <span class="count">5<\/span>/);
+  const high = pageOf(build({ on: C('billing-service', 'owns'), item: componentOfLine('billing-service', 'owns'), level: 'high', why: 'y' })).d;
+  const rows = [...stripOf(high).querySelectorAll(':scope > ul > li')].filter((li) => li.querySelector(':scope > a[href="#component-billing-service"]'));
+  assert.equal(rows.length, 1);
+  assert.ok(rows[0].querySelector('ul.doc-sublines'));
+  assert.equal(stripOf(high).querySelector('.doc-list-count').textContent, '5');
 });
 
 function componentOfLine(key, field) {
@@ -78,19 +86,11 @@ function componentOfLine(key, field) {
 test('line flag: it keeps a low component out of the folds, so High only still shows it', () => {
   // client-directory is rated low in the fixture
   const m = build({ on: C('client-directory', 'does-not'), item: 'track invoices', level: 'high', why: 'z' });
-  const html = renderPage(m);
-  const part = between(html, 'id="reference-components"', 'id="reference-requirements"');
-  const at = part.indexOf('id="component-client-directory"');
-  const fold = part.search(/<summary>\d+ (more components?|components? rated Skip)<\/summary>/);
-  assert.ok(at > -1 && fold > -1 && at < fold, 'before any fold of components');
+  const { d } = pageOf(m);
+  assert.equal(entryOf(d, 'client-directory').closest('details.doc-level-fold'), null, 'in no fold of components');
+  assert.ok(entryOf(pageOf(buildModel(fixtureLoaded())).d, 'client-directory').closest('details.doc-level-fold'), 'folded without the flag');
   assert.ok(foldedCounts(buildModel(fixtureLoaded())).some(([k]) => k === 'component'));
   assert.ok(!foldedCounts(m).some(([k]) => k === 'component'), 'it is no longer counted as folded');
-});
-
-test('line flag: the export has it too', () => {
-  const html = renderPage(build());
-  assert.match(html, /class="card-flags"/);
-  assert.match(html, /class="first-lines"/);
 });
 
 test('line flag check: a line that is no longer there is named', () => {
@@ -122,8 +122,10 @@ test('line flag check: flagged lines count towards too much rated high', () => {
 test('line flag: the line and why are escaped', () => {
   const l = withFlags({ ...FLAG, item: '<img src=x>', why: '<script>1</script>' });
   l.spec.components['send-reminders']['does-not'] = ['<img src=x>'];
-  const html = renderPage(buildModel(l));
-  assert.match(html, /<span class="line-text">&lt;img src=x&gt;<\/span> <span class="line-why">&lt;script&gt;1&lt;\/script&gt;/);
+  const { html, d } = pageOf(buildModel(l));
+  const line = entryOf(d, 'send-reminders').querySelector('li.doc-line-check');
+  assert.equal(line.querySelector('.doc-line-text').textContent, '<img src=x>');
+  assert.equal(line.querySelector('.doc-line-why').textContent, '<script>1</script>');
   assert.doesNotMatch(html, /<img src=x>|<script>1<\/script>/);
 });
 
@@ -145,50 +147,47 @@ test('line flag: the schema takes high and low, and refuses it elsewhere, at nor
 // ---- Low lines -------------------------------------------------------------
 
 const LOW = { on: C('send-reminders', 'does-not'), item: 'write the wording', level: 'low' };
-const lowLine = /<li class="line-low" title="Routine"><span class="sr-only">Routine: <\/span>write the wording<\/li>/;
+const lowLineIn = (root) => [...root.querySelectorAll('li.doc-line-routine')].find((li) => /write the wording/.test(li.textContent));
 
-test('low line: dimmed on the reference entry, the preview and the served page, with a cue in words', () => {
+test('low line: dimmed on the reference entry and the preview, with a cue in words', () => {
   const m = build(LOW);
-  const html = renderPage(m);
-  assert.deepEqual(balanceErrors(html), []);
+  const { d } = pageOf(m);
   assert.deepEqual(componentOf(m, 'send-reminders').lowLines, [{ field: 'does-not', line: 'write the wording', why: '' }]);
-  assert.match(referenceCard(html, 'send-reminders'), lowLine);
-  assert.match(between(html, '<template id="peek-component-send-reminders">', '</template>'), lowLine);
-  assert.match(referenceCard(renderPage(m, { bodyEnd: '<!-- served -->' }), 'send-reminders'), lowLine);
+  for (const root of [entryOf(d, 'send-reminders'), peekOf(d, 'send-reminders')]) {
+    const li = lowLineIn(root);
+    assert.ok(li);
+    assert.equal(li.getAttribute('title'), 'Routine');
+    assert.equal(li.querySelector('.doc-sr-only').textContent.trim(), 'Routine:');
+  }
 });
 
 test('low line: it keeps its place in the list', () => {
-  const lines = (h) => [...referenceCard(h, 'send-reminders').matchAll(/<li(?: class="line-low"[^>]*)?>(?:<span class="sr-only">Routine: <\/span>)?([^<]*)<\/li>/g)].map((x) => x[1]);
-  const before = lines(renderPage(buildModel(fixtureLoaded())));
+  const lines = (m) => [...entryOf(pageOf(m).d, 'send-reminders').querySelectorAll('.doc-col li')].map((li) => li.textContent.replace(/^Routine:\s*/, ''));
+  const before = lines(buildModel(fixtureLoaded()));
   assert.ok(before.includes('write the wording'));
-  assert.deepEqual(lines(renderPage(build(LOW))), before);
-});
-
-test('low line: the muted colour, not opacity, and the cue is hidden from sight only', () => {
-  const rule = /\.line-low \{([^}]*)\}/.exec(CSS)[1];
-  assert.match(rule, /color: var\(--muted\)/);
-  assert.doesNotMatch(rule, /opacity|display|visibility/);
-  assert.doesNotMatch(/\.sr-only \{([^}]*)\}/.exec(CSS)[1], /display|visibility/);
+  assert.deepEqual(lines(build(LOW)), before);
 });
 
 test('low line: nothing in the strip, the counts, the level or the folds', () => {
   const base = buildModel(fixtureLoaded());
   const m = build(LOW, { on: C('client-directory', 'does-not'), item: 'track invoices', level: 'low' });
   assert.deepEqual(m.problems.attention, []);
-  assert.deepEqual(highItems(m).map((r) => r.link), highItems(base).map((r) => r.link));
+  const links = (model) => [...stripOf(pageOf(model).d).querySelectorAll('a')].map((a) => a.getAttribute('href'));
+  assert.deepEqual(links(m), links(base));
   assert.deepEqual(foldedCounts(m), foldedCounts(base));
   assert.equal(componentOf(m, 'send-reminders').lvl, 'normal');
   assert.equal(componentOf(m, 'client-directory').lvl, 'low');
-  const html = renderPage(m);
-  assert.doesNotMatch(html, /class="card-flags"|class="to-check"|class="first-lines"/);
-  assert.match(referenceCard(html, 'client-directory'), /class="line-low"/);
+  const { d } = pageOf(m);
+  assert.equal(d.querySelector('.doc-to-check, .doc-line-check, .doc-sublines'), null);
+  assert.ok(entryOf(d, 'client-directory').querySelector('li.doc-line-routine'));
 });
 
 test('low line: a why is only the title, as plain escaped text, and its references are checked', () => {
-  const html = renderPage(build({ ...LOW, why: 'Zebra {solution-spec.components.write-reminder} "q" <b>' }));
-  assert.match(referenceCard(html, 'send-reminders'), /title="Routine: Zebra write-reminder &quot;q&quot; &lt;b&gt;"/);
-  // once on the reference entry and nowhere else in its text
-  assert.equal(referenceCard(html, 'send-reminders').split('Zebra').length, 2);
+  const { d } = pageOf(build({ ...LOW, why: 'Zebra {solution-spec.components.write-reminder} "q" <b>' }));
+  const entry = entryOf(d, 'send-reminders');
+  assert.equal(lowLineIn(entry).getAttribute('title'), 'Routine: Zebra write-reminder "q" <b>');
+  // only in the title: nowhere in the entry's text
+  assert.doesNotMatch(entry.textContent, /Zebra/);
   assert.match(problemLines(build({ ...LOW, why: '{solution-spec.components.nope}' })).join('\n'), /Unresolved reference in attention\[0\]\.why/);
 });
 
@@ -201,9 +200,9 @@ test('low line: beside a high line in a low component, only the high one is what
   assert.equal(c.flaggedLines.length, 1);
   assert.equal(c.lowLines.length, 1);
   assert.ok(!foldedCounts(m).some(([k]) => k === 'component'));
-  const card = referenceCard(renderPage(m), 'client-directory');
-  assert.match(card, /1 line to check/);
-  assert.match(card, /class="line-low"/);
+  const entry = entryOf(pageOf(m).d, 'client-directory');
+  assert.equal(entry.querySelector('.doc-to-check').textContent, '1 line to check');
+  assert.ok(entry.querySelector('li.doc-line-routine'));
 });
 
 test('low line check: both high and low is reported and shows as high, in either order', () => {

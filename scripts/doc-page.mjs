@@ -1,10 +1,8 @@
-// The review page as a ReviewDoc (review-viewer's review-doc.mjs): the same
-// plan, ids and addresses as the classic page (page.mjs), drawn by the
-// viewer's generic renderer. Opt-in for now (--doc-page); see
-// review-adapter-doc.mjs.
+// The review page as a ReviewDoc (review-viewer's review-doc.mjs): the plan
+// drawn by the viewer's generic renderer, for the planner's adapter
+// (review-adapter.mjs).
 //
-// Every item is written out once with its classic id, where the classic page
-// gives it one: components, requirements, connections, constraints and
+// Every item is written out once with its own id: components, requirements, connections, constraints and
 // no-gos in the reference, a note where it first appears in the story
 // (model.noteHome), or in the check results when the story never shows it.
 // Everywhere else it is an occurrence ({ ref }) that the viewer draws as a
@@ -12,15 +10,17 @@
 
 import { renderDoc } from 'review-viewer/review-doc.mjs';
 import { countCases } from './load.mjs';
-import { FIELD_LABEL, KIND_LABEL, hasFlags } from './cards.mjs';
 import { layoutMap } from './diagrams.mjs';
 import { anchorHref } from './links.mjs';
-import { countLine, foldedCounts } from './page.mjs';
+import { countLine, foldedCounts, hasFlags } from './plan-counts.mjs';
 import { anchorKey, resolveRef } from './resolve.mjs';
 import { targetsOf } from './review-targets.mjs';
 import { PROSE_TOKENS, noteRefKey, plain, plural, text, toList } from './util.mjs';
 
 // ---- Ids and text -------------------------------------------------------------
+
+export const KIND_LABEL = { choice: 'Choice', inferred: 'Inferred', provisional: 'Provisional', unresolved: 'Unresolved', 'left-out': 'Left out' };
+export const FIELD_LABEL = { owns: 'Owns', 'does-not': 'Does not' };
 
 // An item's id in the document, which {references} in its prose name. A
 // component is named by its key, as maps and flows show it; everything else

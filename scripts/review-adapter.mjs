@@ -9,9 +9,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadRater } from 'review-viewer/attention.mjs';
 import { LoadError, loadSolution, plannerReader } from './load.mjs';
-import { buildComparison, changesTags } from './diff-page.mjs';
+import { changesTags } from 'review-viewer/review-doc.mjs';
+import { buildDocComparison } from './diff-doc.mjs';
+import { renderDocPage } from './doc-page.mjs';
 import { rich } from './links.mjs';
-import { renderPage } from './page.mjs';
 import { PLAN_FILES } from './plan-files.mjs';
 import { buildModel, problemLines } from './resolve.mjs';
 import { targetsOf } from './review-targets.mjs';
@@ -51,22 +52,17 @@ export default {
   },
   isLoadError: (e) => e instanceof LoadError,
 
-  // The page. bodyEnd goes before </body>.
-  render: (model, { bodyEnd = '' } = {}) => renderPage(model, { bodyEnd }),
+  // The page, a ReviewDoc drawn by the viewer (doc-page.mjs). bodyEnd goes before </body>.
+  render: (model, opts = {}) => renderDocPage(model, opts),
   title: (model) => model.name,
   targets: targetsOf,
   // Text in a reply or an outcome besides its Markdown: {references} link to the plan.
   richText: (model) => (s) => rich(model, s),
 
-  // "What changed": the comparison for a source, and what goes in the page for it.
-  // What goes before </body> for that view: `files` are the client scripts
-  // as read for this page (see clientFiles).
-  compare: (dir, source, reader) => buildComparison(dir, source, reader),
-  changesTags: ({ files, ...cfg }) => changesTags({ ...cfg, script: files?.['changes-client.js'] }),
-  // the planner's own client script for that view, read for every page like the viewer's
-  clientFiles: { 'changes-client.js': new URL('./changes-client.js', import.meta.url) },
-  // read once by the renderer, so part of the code a page was served by
-  codeFiles: [new URL('./page-script.js', import.meta.url)],
+  // "What changed": the planner's comparison for a source, in the shape the
+  // viewer's bundle draws (diff-doc.mjs), and what goes before </body> for it.
+  compare: (dir, source, reader) => buildDocComparison(dir, source, reader),
+  changesTags: ({ files, ...cfg }) => changesTags(cfg),
 
   answerer: {
     // what a session that knows only what's on disk reads before its first answer

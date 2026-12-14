@@ -41,10 +41,6 @@ export function allIds(html) {
   return [...html.matchAll(/\sid="([^"]*)"/g)].map((m) => m[1]);
 }
 
-// The page without the review viewer's markers (data-target, data-accepts and
-// the rest; see review-targets.mjs), for tests about the planner's own markup.
-export const MARKERS = /\sdata-(?:target|accepts|attention|about|level-mark|target-head|case-state|cases|cases-fold|progress-after)(?:="[^"]*")?(?=[\s>])/g;
-export const withoutMarkers = (html) => html.replace(MARKERS, '');
 
 // A script by file name: the planner's own, else the review viewer's (the
 // review-viewer package), as a file URL.

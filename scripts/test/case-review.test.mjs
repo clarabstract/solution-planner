@@ -2,39 +2,42 @@
 // and what the served page's browser bundle adds, run in jsdom.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { renderPage as renderMarked } from '../page.mjs';
-import { withoutMarkers } from './helpers.mjs';
-const renderPage = (...a) => withoutMarkers(renderMarked(...a));
+import { JSDOM } from 'jsdom';
+import { renderDocPage } from '../doc-page.mjs';
 import { buildModel } from '../resolve.mjs';
 import { fixtureLoaded, rate } from './helpers.mjs';
-import { PAGES, servedPage, waitFor } from './served-page.mjs';
+import { servedPage, waitFor } from './served-page.mjs';
 
-const html = renderPage(buildModel(fixtureLoaded()));
-const entries = [...html.matchAll(/<article class="req lvl-([a-z]+)" id="requirement-[^"]+">[\s\S]*?<\/article>/g)];
+// each requirement's own entry: [element, level]
+const entriesOf = (loaded) => {
+  const { document } = new JSDOM(renderDocPage(buildModel(loaded))).window;
+  return [...document.querySelectorAll('article.doc-requirement[id^="requirement-"]')].map((e) => [e, e.getAttribute('data-attention') ?? 'normal']);
+};
 
 test('the cases control says "unreviewed" on every requirement that is not high, and on no high one', () => {
+  const entries = entriesOf(fixtureLoaded());
   assert.ok(entries.some((e) => e[1] === 'high') && entries.some((e) => e[1] !== 'high'));
   for (const [entry, level] of entries) {
-    assert.equal(/<summary>[^<]*case[^<]*<span class="case-state"> · unreviewed<\/span><\/summary>/.test(entry), level !== 'high', entry.slice(0, 80));
+    const state = entry.querySelector(':scope > details[data-cases-fold] > summary > [data-case-state]');
+    assert.equal(state?.textContent ?? null, level !== 'high' ? ' · unreviewed' : null, entry.id);
   }
   // folded as before
-  assert.doesNotMatch(html, /<details class="req-more[^>]* open/);
+  assert.equal(entries.filter(([e]) => e.querySelector(':scope > details[data-cases-fold][open]')).length, 0);
 });
 
 test('a requirement rated high through its group is high too: no mark', () => {
   const loaded = fixtureLoaded();
   rate(loaded, Object.fromEntries([...loaded.requirements.keys()].filter((k) => k.startsWith('remind.')).map((k) => [`requirements.${k}`, 'review'])));
-  const out = renderPage(buildModel(loaded));
-  const grouped = [...out.matchAll(/<article class="req lvl-high" id="requirement-remind\.[^"]+">[\s\S]*?<\/article>/g)];
+  const grouped = entriesOf(loaded).filter(([e, level]) => level === 'high' && e.id.startsWith('requirement-remind.'));
   assert.ok(grouped.length > 1);
-  for (const [entry] of grouped) assert.doesNotMatch(entry, /unreviewed/);
+  for (const [entry] of grouped) assert.doesNotMatch(entry.textContent, /unreviewed/);
 });
 
 // a requirement wherever it is drawn with its cases, found by its markers on either page
 const REQ = '[data-target^="on:requirements."][data-cases]';
 
-for (const { name, docPage } of PAGES) test(`${name}: "cases reviewed" and the missing-case box are made only for a high requirement; saved ones still show elsewhere`, async () => {
-  const p = await servedPage({ docPage });
+test(`"cases reviewed" and the missing-case box are made only for a high requirement; saved ones still show elsewhere`, async () => {
+  const p = await servedPage();
   try {
     assert.deepEqual(p.errors, []);
     const high = p.q(`${REQ}[data-attention="high"][id]`);
@@ -53,8 +56,8 @@ for (const { name, docPage } of PAGES) test(`${name}: "cases reviewed" and the m
   }
 });
 
-for (const { name, docPage } of PAGES) test(`${name}: the widget counts and lists high requirements whose cases are not reviewed, and opens them`, async () => {
-  const p = await servedPage({ docPage });
+test(`the widget counts and lists high requirements whose cases are not reviewed, and opens them`, async () => {
+  const p = await servedPage();
   try {
     const item = () => p.all('.pw-item').find((b) => /Read the 3 cases of remind\.at-most-weekly/.test(b.textContent));
     assert.ok(item(), 'listed');

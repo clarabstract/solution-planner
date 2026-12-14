@@ -1,6 +1,6 @@
-// What a review page must keep, whichever renderer made it: the marked places
-// (data-target with what each accepts) and the element ids. Used to compare one
-// renderer's page with another's (see page-parity.test.mjs).
+// What a review page must keep: the marked places (data-target with what each
+// accepts) and the element ids, collected so two renders can be compared (see
+// page-folders.test.mjs).
 
 import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -88,5 +88,4 @@ export function parityFolders() {
   ];
 }
 
-export const renderClassic = (dir) => render(dir).html;
-export const renderDocPage = (dir) => render(dir, { docPage: true }).html;
+export const renderHtml = (dir) => render(dir).html;

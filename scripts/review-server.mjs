@@ -2,7 +2,7 @@
 // The plan's review server: the review viewer's server (the review-viewer
 // package) with the planner's adapter (review-adapter.mjs).
 //
-//   node review-server.mjs <solution folder> [--doc-page] [--port n] [--name <name>] [--allow-host <name>.ts.net]... [--wake-command "<command line>"] [--wake-timeout <seconds>] [--session-id <id>] [--session-title <title>] [--reviewers-root <dir>] [--reviewer <name>]
+//   node review-server.mjs <solution folder> [--port n] [--name <name>] [--allow-host <name>.ts.net]... [--wake-command "<command line>"] [--wake-timeout <seconds>] [--session-id <id>] [--session-title <title>] [--reviewers-root <dir>] [--reviewer <name>]
 //   node review-server.mjs watch <solution folder>
 //   node review-server.mjs reply <solution folder> <id> (--text "..." | --file <path>) [--propose-...]
 //   node review-server.mjs outcome <solution folder> (--note <key> | --on <ref> | --at <address> | --finding <id>) (--text "..." | --file <path>)
@@ -25,10 +25,6 @@
 // reviewed" ticks saved before that was recorded (stamp-ticks.mjs). See
 // references/review-answers-format.md.
 //
-// --doc-page, with any command, draws the page as a ReviewDoc
-// (review-adapter-doc.mjs) instead of the classic page; opt-in until it
-// replaces it.
-//
 // The functions are the package's, with the planner's adapter unless another
 // is passed.
 
@@ -36,7 +32,6 @@ import { pathToFileURL } from 'node:url';
 import * as viewer from 'review-viewer/review-server.mjs';
 import { FileError } from 'review-viewer/review-files.mjs';
 import adapter from './review-adapter.mjs';
-import docAdapter from './review-adapter-doc.mjs';
 import { stampLegacyTicks } from './stamp-ticks.mjs';
 
 export * from 'review-viewer/review-server.mjs';
@@ -71,10 +66,9 @@ const stampTicks = {
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  // --doc-page picks the adapter and is not the viewer's flag, so it goes before runCli reads the rest
+  // --doc-page picked the page before it became the only one: still accepted, and ignored
   const argv = process.argv.filter((a) => a !== '--doc-page');
-  const picked = argv.length < process.argv.length ? docAdapter : adapter;
-  viewer.runCli(argv, { adapter: picked, commands: { 'stamp-ticks': stampTicks } }).then((code) => {
+  viewer.runCli(argv, { adapter, commands: { 'stamp-ticks': stampTicks } }).then((code) => {
     if (code !== null) process.exitCode = code;
   });
 }

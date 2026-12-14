@@ -1,26 +1,17 @@
-// Links to entries, the preview each one carries, and prose with {references}.
+// Links to entries, and prose with {references} (replies and outcomes on the page).
 
 import { resolveRef } from './resolve.mjs';
 import { PROSE_TOKENS, esc, noteRefKey, plain } from './util.mjs';
 
 export { PROSE_TOKENS };
 
-export const compId = (k) => `component-${k}`;
-export const reqId = (k) => `requirement-${k}`;
-
-const PEEKABLE = new Set(['component', 'requirement', 'connection', 'constraint', 'no-go', 'note']);
-
-export const peekId = (type, key) => `peek-${type}-${key}`;
-
-// ` data-peek="..."` for anything that has an entry to preview, else ''.
-export function peekAttr(anchor) {
-  return anchor && PEEKABLE.has(anchor.type) ? ` data-peek="${esc(peekId(anchor.type, anchor.key))}"` : '';
-}
+// what has an entry of its own, named by its key
+const ENTRIES = new Set(['component', 'requirement', 'connection', 'constraint', 'no-go', 'note']);
 
 export function anchorHref(a) {
   switch (a.type) {
-    case 'component': return `#${compId(a.key)}`;
-    case 'requirement': return `#${reqId(a.key)}`;
+    case 'component': return `#component-${a.key}`;
+    case 'requirement': return `#requirement-${a.key}`;
     case 'connection': return `#connection-${a.key}`;
     case 'constraint': return `#constraint-${a.key}`;
     case 'no-go': return `#no-go-${a.key}`;
@@ -29,13 +20,6 @@ export function anchorHref(a) {
     default: return '#top';
   }
 }
-
-export const compLink = (m, key) =>
-  `<a class="ref" href="#${esc(compId(key))}"${peekAttr({ type: 'component', key })}><code>${esc(key)}</code></a>`;
-export const reqLink = (m, key) =>
-  `<a class="ref" href="#${esc(reqId(key))}"${peekAttr({ type: 'requirement', key })}><code>${esc(key)}</code></a>`;
-export const entryLink = (type, key, label = key) =>
-  `<a class="ref" href="${esc(anchorHref({ type, key }))}"${peekAttr({ type, key })}><code>${esc(label)}</code></a>`;
 
 // A note is named by what it says, since its key means nothing to a reader.
 const LABEL_WORDS = 6;
@@ -47,10 +31,10 @@ function noteLabel(n) {
 }
 
 // To the note's first card in the story; a note the story never shows has its
-// card in the check results. The preview is the one its marker shows.
+// card in the check results.
 function noteLink(m, n) {
   const href = m.noteHome.has(n.id) ? `#${n.id}` : '#checks';
-  return `<a class="ref" href="${esc(href)}" data-peek="${esc(peekId('note', n.id))}">${esc(noteLabel(n))}</a>`;
+  return `<a class="ref" href="${esc(href)}">${esc(noteLabel(n))}</a>`;
 }
 
 // The text of prose: `code` and {references}. Everything else is escaped.
@@ -79,18 +63,8 @@ export function rich(m, value) {
       continue;
     }
     const a = r.anchor;
-    const label = a.key !== undefined && PEEKABLE.has(a.type) ? a.key : ref.split(/[.:]/).pop();
-    out += `<a class="ref" href="${esc(anchorHref(a))}"${peekAttr(a)}><code>${esc(label)}</code></a>`;
+    const label = a.key !== undefined && ENTRIES.has(a.type) ? a.key : ref.split(/[.:]/).pop();
+    out += `<a class="ref" href="${esc(anchorHref(a))}"><code>${esc(label)}</code></a>`;
   }
   return out + esc(s.slice(last));
-}
-
-// Paragraphs of rich text.
-export function richParagraphs(m, value) {
-  return String(value ?? '')
-    .split(/\n\s*\n/)
-    .map((p) => p.trim().replace(/\s*\n\s*/g, ' '))
-    .filter(Boolean)
-    .map((p) => `<p>${rich(m, p)}</p>`)
-    .join('\n');
 }

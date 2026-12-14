@@ -1,7 +1,7 @@
 // Checks added after the first review: each one was silent before.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { renderPage } from '../page.mjs';
+import { renderDocPage as renderPage } from '../doc-page.mjs';
 import { buildModel, makeIndex, problemLines, resolveRef } from '../resolve.mjs';
 import { fixtureLoaded } from './helpers.mjs';
 

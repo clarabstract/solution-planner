@@ -107,7 +107,7 @@ const codeOf = (r) => r.errors?.[0]?.extensions?.code;
 
 // ---- The page ------------------------------------------------------------------
 
-test('GET / renders the page fresh, with the client; the static export has none of it', async () => {
+test('GET / renders the page fresh, with the client; the static export has no server part', async () => {
   const s = await serve();
   try {
     const r = await fetch(s.url);
@@ -115,11 +115,12 @@ test('GET / renders the page fresh, with the client; the static export has none 
     const html = await r.text();
     assert.match(html, /window\.REVIEW_SERVER/);
     assert.doesNotMatch(html, /X-Review-Token|\?token=/, 'no token anywhere');
-    assert.match(html, /data-note="wording-is-a-skill"/);
+    assert.match(html, /data-target="note:wording-is-a-skill"/);
     assert.equal(s.out[0], `SERVING ${s.url}`);
     assert.match(s.url, /^http:\/\/127\.0\.0\.1:\d+\/[a-z0-9-]+\/$/);
     const fixed = render(s.dir).html;
-    assert.doesNotMatch(fixed, /REVIEW_SERVER|reviewServer|X-Review-Token/);
+    // the browser bundle is there, but not the review server's part
+    assert.doesNotMatch(fixed, /window\.REVIEW_SERVER = |X-Review-Token/);
     // a change on disk shows on the next request, with no restart
     const pres = path.join(s.dir, 'review', 'presentation.yaml');
     writeFileSync(pres, readFileSync(pres, 'utf8').replace('title: Build order', 'title: Build order, renamed'));
@@ -134,7 +135,7 @@ test('a model renders the same twice (rendering leaves it alone)', () => {
   const r1 = render(FIXTURE);
   const { renderPage } = r1;
   assert.equal(renderPage, undefined);
-  return import('../page.mjs').then(({ renderPage: rp }) => {
+  return import('../doc-page.mjs').then(({ renderDocPage: rp }) => {
     assert.equal(rp(r1.model), rp(r1.model));
   });
 });

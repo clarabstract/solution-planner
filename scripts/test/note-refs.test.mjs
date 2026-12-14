@@ -5,7 +5,8 @@ import { rich } from '../links.mjs';
 import { markdown as md } from 'review-viewer/markdown.mjs';
 
 const markdown = (m, s) => md(s, (t) => rich(m, t));
-import { renderPage } from '../page.mjs';
+import { JSDOM } from 'jsdom';
+import { renderDocPage } from '../doc-page.mjs';
 import { buildModel, problemLines } from '../resolve.mjs';
 import { plain } from '../util.mjs';
 import { fixtureLoaded } from './helpers.mjs';
@@ -16,9 +17,8 @@ const LABEL = 'choice: The wording is a skill rather…';
 
 const base = buildModel(fixtureLoaded());
 const note = base.notes.find((n) => n.key === KEY);
-const LINK = `<a class="ref" href="#${note.id}" data-peek="peek-note-${note.id}">${LABEL}</a>`;
+const LINK = `<a class="ref" href="#${note.id}">${LABEL}</a>`;
 const count = (s, part) => s.split(part).length - 1;
-const between = (s, a, b) => s.slice(s.indexOf(a), s.indexOf(b, s.indexOf(a) + a.length));
 
 test('note reference: replies and outcomes link it wherever other references link', () => {
   for (const s of [`see ${REF}`, `- see ${REF}`, `1. see ${REF}`, `> see ${REF}`, `## see ${REF}`, `**see ${REF}**`, `_see ${REF}_`, `see { note.${KEY} }`]) {
@@ -39,13 +39,15 @@ test('note reference: every kind of presentation prose links it, with the card a
   order.steps[0].text = `Step ${REF}.`;
   const m = buildModel(l);
   assert.deepEqual(m.problems.unresolved, []);
-  const html = renderPage(m);
+  const html = renderDocPage(m);
+  const d = new JSDOM(html).window.document;
+  const links = [...d.querySelectorAll(`a.ref[href="#${note.id}"]`)];
   for (const where of ['Summary', 'Section', 'Caption', 'Text', 'Alternative', 'Step']) {
-    assert.ok(html.includes(`${where} ${LINK}.`), where);
+    assert.ok(links.some((a) => a.textContent === LABEL && a.parentElement.textContent.includes(`${where} ${LABEL}.`)), where);
   }
   assert.equal(count(html, `id="${note.id}"`), 1, 'one card carries the id the link goes to');
-  const template = between(html, `<template id="peek-note-${note.id}">`, '</template>');
-  assert.match(template, new RegExp(`<aside class="note [^>]*data-note="${KEY}"`));
+  // the preview is the card the link goes to
+  assert.equal(d.getElementById(note.id).getAttribute('data-target'), `note:${KEY}`);
 });
 
 test('note reference: a short note is labelled whole, its markup and nested references plain', () => {
@@ -67,7 +69,7 @@ test('note reference: a note the story never shows links to the check results, w
   for (const s of l.presentation.story) s.blocks = s.blocks.filter((b) => b.block !== 'notes' || b.kinds || b.on);
   const m = buildModel(l);
   assert.ok(m.problems.uncollected.some((u) => u.note.key === 'nowhere'));
-  assert.match(markdown(m, '{note.nowhere}'), /<a class="ref" href="#checks" data-peek="peek-note-note-\d+">inferred: On a field\.<\/a>/);
+  assert.match(markdown(m, '{note.nowhere}'), /<a class="ref" href="#checks">inferred: On a field\.<\/a>/);
 });
 
 test('note reference: an unknown key is plain text, and reported for presentation prose', () => {
@@ -81,7 +83,8 @@ test('note reference: an unknown key is plain text, and reported for presentatio
     ['notes[0].alternative', 'note.other-ghost', 'there is no note "other-ghost"'],
   ]);
   assert.match(problemLines(m).join('\n'), /Unresolved reference in summary: note\.ghost/);
-  assert.match(renderPage(m), /See \{note\.ghost\}\./);
+  // the brace is kept apart by an invisible mark, so nothing reads it as a reference again
+  assert.match(renderDocPage(m), /See \{\uFEFF?note\.ghost\}\./);
 });
 
 test('note reference: inside code or a code block it stays literal and is not checked', () => {
@@ -91,7 +94,7 @@ test('note reference: inside code or a code block it stays literal and is not ch
   l.presentation.summary = 'Write `{note.ghost}`.';
   const m = buildModel(l);
   assert.deepEqual(m.problems.unresolved, []);
-  assert.match(renderPage(m), /Write <code>\{note\.ghost\}<\/code>\./);
+  assert.match(renderDocPage(m), /Write <code>\{\uFEFF?note\.ghost\}<\/code>\./);
 });
 
 test('note reference: the label and an unknown key are escaped', () => {

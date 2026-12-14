@@ -175,7 +175,7 @@ Skip is the default, and each Skip is review time handed back. Hidden never mean
 
 ## What changed
 
-After a revision, the page can show what's different from an earlier state of the plan, in the plan's terms: items added, removed or changed, a statement's old and new wording, cases gained, lost or changed, notes and story parts. It's off until asked for. The **Changes** control under the detail control lists the sources the folder has, and the choice goes in the URL as `?changes=<source>`:
+After a revision, the page can show what's different from an earlier state of the plan, in the plan's terms: items added, removed or changed, a statement's old and new wording, cases gained, lost or changed, notes and story parts. It's off until asked for. The **Changes** control in the contents sidebar (the menu, on a phone) lists the sources the folder has, and the choice goes in the URL as `?changes=<source>`:
 
 | Source | Compares | Offered when |
 | --- | --- | --- |
@@ -187,7 +187,7 @@ After a revision, the page can show what's different from an earlier state of th
 
 The read-only export takes the same sources: `node scripts/render-review.mjs <solution folder> --diff <source>`. Cases are matched by title where they have one, else by content, and the page says which. A key that disappears while a very similar one appears is reported as possibly renamed, not paired.
 
-Every added, changed or removed tag opens to the changes it stands for, and what was taken out of a section leaves a line there. A removed note is **settled**, not a change to weigh, if `answers.yaml` has it accepted, or it was `inferred` or `provisional` with no verdict there and no look of a rename. Settled notes get no tag and don't mark their section as changed; each section has one quiet line for them, and so does the list at the top.
+A list at the top names every change, each with its kind and a one-line reason; what was removed is listed only there. Each added or changed item is tagged on its own entry (a changed section, block or summary on itself), and a changed tag opens what changed beside it; a requirement whose cases changed opens on them, with each changed case row by row and the unchanged ones folded away. Maps that showed a removed box or arrow are drawn again with it in. A removed note is **settled**, not a change to weigh, if `answers.yaml` has it accepted, or it was `inferred` or `provisional` with no verdict there and no look of a rename. Settled notes get no row and no tag.
 
 ## Checks
 

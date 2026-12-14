@@ -1,5 +1,5 @@
-// The build the served page and the state report together: the planner's own
-// client file and the viewer's bundle both count towards it.
+// The build the served page and the state report together: the viewer's
+// bundle and the server's modules count towards it.
 import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
@@ -21,15 +21,15 @@ test('build: editing a client file or a server module changes it; the plan alone
     mkdirSync(path.join(dir, 'build'));
     copyFileSync(path.join(viewer, 'build', 'client.js'), path.join(dir, 'build', 'client.js'));
     const start = modulesHash(dir);
-    const first = buildOf(start, readClient(dir, { 'changes-client.js': path.join(dir, 'changes-client.js') }));
+    const first = buildOf(start, readClient(dir));
     assert.match(first, /^[A-Za-z0-9_-]{16}$/);
-    assert.equal(buildOf(start, readClient(dir, { 'changes-client.js': path.join(dir, 'changes-client.js') })), first, 'stable');
-    for (const f of ['build/client.js', 'changes-client.js']) {
-      const before = buildOf(start, readClient(dir, { 'changes-client.js': path.join(dir, 'changes-client.js') }));
+    assert.equal(buildOf(start, readClient(dir)), first, 'stable');
+    for (const f of ['build/client.js']) {
+      const before = buildOf(start, readClient(dir));
       appendFileSync(path.join(dir, f), '//changed');
-      assert.notEqual(buildOf(start, readClient(dir, { 'changes-client.js': path.join(dir, 'changes-client.js') })), before, f);
+      assert.notEqual(buildOf(start, readClient(dir)), before, f);
     }
-    appendFileSync(path.join(dir, 'page.mjs'), '//changed');
+    appendFileSync(path.join(dir, 'doc-page.mjs'), '//changed');
     assert.notEqual(modulesHash(dir), start, 'a server module changed');
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -80,15 +80,11 @@ test('a client file edited while the server runs: the next page and the next sta
       };
       const one = await pair();
       assert.equal(one.page, one.state);
-      appendFileSync(path.join(copy, 'changes-client.js'), '//edited while the server runs');
+      appendFileSync(path.join(copy, 'viewer', 'build', 'client.js'), '//edited while the server runs');
       const two = await pair();
       assert.notEqual(two.state, one.state, 'the edit changes the build');
       assert.equal(two.page, two.state, 'and the page served next carries that build');
-      assert.ok(two.html.includes('edited while the server runs'), 'the page inlines the edited file');
-      appendFileSync(path.join(copy, 'viewer', 'build', 'client.js'), '//and again');
-      const three = await pair();
-      assert.equal(three.page, three.state);
-      assert.notEqual(three.state, two.state);
+      assert.ok(two.html.includes('edited while the server runs'), 'the page inlines the edited bundle');
     } finally {
       await s.close();
     }

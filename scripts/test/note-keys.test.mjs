@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv';
-import { renderPage } from '../page.mjs';
+import { renderDocPage } from '../doc-page.mjs';
 import { buildModel } from '../resolve.mjs';
 import { targetsOf } from '../review-targets.mjs';
 import { fixtureLoaded } from './helpers.mjs';
@@ -49,9 +49,9 @@ test('schema: key is required on a note, kebab-case; optional on a section', () 
 
 test('every note card carries its key; the static page has no review controls', () => {
   const m = buildModel(fixtureLoaded());
-  const html = renderPage(m);
-  for (const n of m.notes) assert.match(html, new RegExp(`data-note="${n.key}"`));
-  assert.doesNotMatch(html, /REVIEW_SERVER|class="rv/);
+  const html = renderDocPage(m);
+  for (const n of m.notes) assert.match(html, new RegExp(`data-target="note:${n.key}"`));
+  assert.doesNotMatch(html, /REVIEW_SERVER = |class="rv-/);
 });
 
 test('walkthrough addresses: by key, else by title; blocks by type and position; repeated titles numbered', () => {

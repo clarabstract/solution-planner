@@ -1,7 +1,7 @@
 // Compares two models of a plan (built by resolve.mjs) in the plan's own
 // terms: which components, requirements, connections, constraints, no-gos,
 // notes and parts of the story were added, removed or changed, and how.
-// The result is plain JSON, used by the page (changes-client.js) and by
+// The result is plain JSON, used by the page (through diff-doc.mjs) and by
 // the review server's /api/changes. `explain` holds, for everything that gets
 // a tag, the changes the tag stands for (see diff-explain.mjs):
 //   <type>:<key>            an item
@@ -13,7 +13,7 @@
 
 import { blockContents, blockEntries, caseEntry, excerpt, shortRef, flowChanges, flowSteps, itemNoun, rowEntries, stepText, trimWords } from './diff-explain.mjs';
 import { seqDiff, similarity, wordDiff } from 'review-viewer/diff-text.mjs';
-import { anchorHref, peekId } from './links.mjs';
+import { anchorHref } from './links.mjs';
 import { BLOCK_TYPES } from './resolve.mjs';
 import { isObject, plain, plural, text, toList } from './util.mjs';
 
@@ -286,10 +286,10 @@ function hrefOf(type, key, newModel) {
   if (type === 'note') {
     const n = newModel.notes.find((x) => x.key === key);
     const home = n && newModel.noteHome?.get(n.id);
-    return { href: home ? `#${n.id}` : '#changes', peek: n ? peekId('note', n.id) : null };
+    return { href: home ? `#${n.id}` : '#changes' };
   }
-  if (type === 'field') return { href: '#top', peek: null };
-  return { href: anchorHref({ type, key }), peek: peekId(type, key) };
+  if (type === 'field') return { href: '#top' };
+  return { href: anchorHref({ type, key }) };
 }
 
 // Compares one kind of item, matched by key; a key that disappears while a
