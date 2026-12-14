@@ -101,9 +101,10 @@ aside.doc-item { border-left: 3px solid var(--warn); }
 .doc-ruled > .doc-item { border: 0; border-radius: 0; background: none; box-shadow: none; padding: 0.5rem 0; }
 .doc-ruled > .doc-item + .doc-item { border-top: 1px solid var(--rule); }
 .doc-ruled > .doc-item[data-attention="high"] { border-left: 3px solid var(--accent); padding-left: 0.6rem; }
-.top .summary { display: flex; gap: 0.5rem; align-items: flex-start; }
-.top .summary-text { flex: 1; min-width: 0; }
-.summary-tags { order: 10; }
+.top .summary { display: flex; flex-wrap: wrap; gap: 0.3rem 0.5rem; align-items: flex-start; }
+.top .summary-text { flex: 1 1 20rem; min-width: 0; }
+.top .summary .ia-acts { order: 5; }
+.summary-tags { order: 10; margin-left: auto; }
 .doc-peek-text { font-weight: 600; }
 .doc-peek-line { color: var(--muted); font-size: 0.9rem; }
 @media (max-width: 560px) { .doc-fields { grid-template-columns: 1fr; } .doc-fields dd { margin-bottom: 0.3rem; } }
