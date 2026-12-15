@@ -15,7 +15,7 @@ import path from 'node:path';
 import { plannerReader, readRequirements } from './load.mjs';
 import { readerAtRef } from 'review-viewer/diff-sources.mjs';
 import { PLAN_FILES } from './plan-files.mjs';
-import { readAnswers, writeAnswers } from 'review-viewer/review-files.mjs';
+import { readAnswers, updateAnswers } from 'review-viewer/review-files.mjs';
 import { casesHash } from './review-targets.mjs';
 
 const unhashedTick = (e) => e && typeof e === 'object' && e.cases === 'reviewed'
@@ -30,21 +30,27 @@ export async function stampLegacyTicks(dir, refs, { write = true } = {}) {
     models.push({ ref, sha, m: { requirements } });
   }
   const reviewDir = path.join(dir, 'review');
-  const entries = readAnswers(reviewDir);
-  const stamped = [];
-  const left = [];
-  const out = entries.map((e) => {
-    if (!unhashedTick(e)) return e;
-    for (const { ref, m } of models) {
-      const h = casesHash(m, e.on);
-      if (h) {
-        stamped.push({ on: e.on, ref });
-        return { ...e, 'reviewed-hash': h };
+  // stamps the answers as they are on disk; when writing, under the file's
+  // lock, so a save from the review page at the same moment isn't lost
+  let stamped, left, out;
+  const stamp = (entries) => {
+    stamped = [];
+    left = [];
+    out = entries.map((e) => {
+      if (!unhashedTick(e)) return e;
+      for (const { ref, m } of models) {
+        const h = casesHash(m, e.on);
+        if (h) {
+          stamped.push({ on: e.on, ref });
+          return { ...e, 'reviewed-hash': h };
+        }
       }
-    }
-    left.push(e.on);
-    return e;
-  });
-  if (write && stamped.length) writeAnswers(reviewDir, out);
+      left.push(e.on);
+      return e;
+    });
+    return stamped.length ? out : entries;
+  };
+  if (write) updateAnswers(reviewDir, stamp);
+  else stamp(readAnswers(reviewDir));
   return { stamped, left, entries: out };
 }
