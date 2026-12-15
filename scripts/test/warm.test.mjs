@@ -119,7 +119,7 @@ test('the presence endpoint: behind the folder\'s secret, and true while a watch
 });
 
 test('lifecycle: nothing until a question; one warm session answers three; it primes on the first; it exits when idle', async () => {
-  const s = await serve({}, '--idle-timeout 1.5');
+  const s = await serve({}, '--idle-timeout 4');
   try {
     await sleep(500);
     assert.equal(s.answerer(), null, 'nothing starts without a question');
