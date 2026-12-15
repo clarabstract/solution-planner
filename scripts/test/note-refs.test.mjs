@@ -1,10 +1,11 @@
 // {note.<key>} in prose and in the Markdown of replies and outcomes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { rich } from '../links.mjs';
+import adapter from '../review-adapter.mjs';
+import { treeHtml } from './tree-html.mjs';
 import { markdown as md } from 'review-viewer/markdown.mjs';
 
-const markdown = (m, s) => md(s, (t) => rich(m, t));
+const markdown = (m, s) => treeHtml(md(s, adapter.linkOf(m)));
 import { JSDOM } from 'jsdom';
 import { renderDocPage } from '../doc-page.mjs';
 import { buildModel, problemLines } from '../resolve.mjs';
@@ -89,7 +90,7 @@ test('note reference: an unknown key is plain text, and reported for presentatio
 
 test('note reference: inside code or a code block it stays literal and is not checked', () => {
   assert.equal(markdown(base, `\`${REF}\``), `<p><code>${REF}</code></p>`);
-  assert.equal(markdown(base, `\`\`\`\n${REF}\n\`\`\``), `<pre><code>${REF}</code></pre>`);
+  assert.equal(markdown(base, `\`\`\`\n${REF}\n\`\`\``), `<pre><code>${REF}\n</code></pre>`);
   const l = fixtureLoaded();
   l.presentation.summary = 'Write `{note.ghost}`.';
   const m = buildModel(l);

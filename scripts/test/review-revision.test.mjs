@@ -1,6 +1,7 @@
 // A revision in progress: the server keeps showing the plan as it was when
 // `revising` ran, until `revised`, or until the mark expires.
 import assert from 'node:assert/strict';
+import { treeHtml } from './tree-html.mjs';
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -35,7 +36,7 @@ const REVIEW = `{ review {
   version
   revision { status started reason newChecks }
   items { on }
-  answers { target note outcomeHtml }
+  answers { target note outcomeTree }
   stale { answers { entry reason } questions { id reason } }
 } }`;
 const state = async (s) => {
@@ -121,7 +122,7 @@ test('save during hold: checked against the held version, so a target the files 
     outcome(s.dir, { note: 'no-sms' }, 'Kept, as you asked.');
     await wait(400);
     const after = (await state(s));
-    assert.match(after.answers.find((x) => x.target === 'note:no-sms').outcomeHtml, /Kept, as you asked/);
+    assert.match(treeHtml(after.answers.find((x) => x.target === 'note:no-sms').outcomeTree), /Kept, as you asked/);
   } finally {
     await s.close();
   }

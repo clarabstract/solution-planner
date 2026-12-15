@@ -12,7 +12,7 @@ import { LoadError, loadSolution, plannerReader } from './load.mjs';
 import { changesTags } from 'review-viewer/review-doc.mjs';
 import { buildDocComparison } from './diff-doc.mjs';
 import { renderDocPage } from './doc-page.mjs';
-import { rich } from './links.mjs';
+import { linkOf } from './links.mjs';
 import { PLAN_FILES } from './plan-files.mjs';
 import { buildModel, problemLines } from './resolve.mjs';
 import { targetsOf } from './review-targets.mjs';
@@ -56,8 +56,8 @@ export default {
   render: (model, opts = {}) => renderDocPage(model, opts),
   title: (model) => model.name,
   targets: targetsOf,
-  // Text in a reply or an outcome besides its Markdown: {references} link to the plan.
-  richText: (model) => (s) => rich(model, s),
+  // {references} in a reply or an outcome link to the plan; code is only code.
+  linkOf: (model) => (name, { code }) => (code ? null : linkOf(model, name)),
 
   // "What changed": the planner's comparison for a source, in the shape the
   // viewer's bundle draws (diff-doc.mjs), and what goes before </body> for it.

@@ -1,9 +1,7 @@
-// Links to entries, and prose with {references} (replies and outcomes on the page).
+// Links to entries, and what {references} in replies and outcomes link to.
 
 import { resolveRef } from './resolve.mjs';
-import { PROSE_TOKENS, esc, noteRefKey, plain } from './util.mjs';
-
-export { PROSE_TOKENS };
+import { noteRefKey, plain } from './util.mjs';
 
 // what has an entry of its own, named by its key
 const ENTRIES = new Set(['component', 'requirement', 'connection', 'constraint', 'no-go', 'note']);
@@ -30,41 +28,18 @@ function noteLabel(n) {
   return `${n.kind.replace(/-/g, ' ')}: ${start}`;
 }
 
-// To the note's first card in the story; a note the story never shows has its
-// card in the check results.
-function noteLink(m, n) {
-  const href = m.noteHome.has(n.id) ? `#${n.id}` : '#checks';
-  return `<a class="ref" href="${esc(href)}">${esc(noteLabel(n))}</a>`;
-}
-
-// The text of prose: `code` and {references}. Everything else is escaped.
-
-export function rich(m, value) {
-  const s = String(value ?? '');
-  let out = '';
-  let last = 0;
-  for (const t of s.matchAll(PROSE_TOKENS)) {
-    out += esc(s.slice(last, t.index));
-    last = t.index + t[0].length;
-    if (t[1] !== undefined) {
-      out += `<code>${esc(t[1])}</code>`;
-      continue;
-    }
-    const ref = t[2].trim();
-    const noteKey = noteRefKey(ref);
-    if (noteKey !== null) {
-      const n = noteKey && m.notes.find((x) => x.key === noteKey);
-      out += n ? noteLink(m, n) : esc(t[0]);
-      continue;
-    }
-    const r = resolveRef(ref, m.index);
-    if (!r.ok) {
-      out += esc(t[0]);
-      continue;
-    }
-    const a = r.anchor;
-    const label = a.key !== undefined && ENTRIES.has(a.type) ? a.key : ref.split(/[.:]/).pop();
-    out += `<a class="ref" href="${esc(anchorHref(a))}"><code>${esc(label)}</code></a>`;
+// What {name} in a reply or an outcome links to: { dom (the element id),
+// label, code (false: the label is words) }, or null when it is nothing in the plan.
+export function linkOf(m, name) {
+  const ref = name.trim();
+  const noteKey = noteRefKey(ref);
+  if (noteKey !== null) {
+    const n = noteKey && m.notes.find((x) => x.key === noteKey);
+    // its first card in the story; a note the story never shows has its card in the check results
+    return n ? { dom: m.noteHome.has(n.id) ? n.id : 'checks', label: noteLabel(n), code: false } : null;
   }
-  return out + esc(s.slice(last));
+  const r = resolveRef(ref, m.index);
+  if (!r.ok) return null;
+  const a = r.anchor;
+  return { dom: anchorHref(a).slice(1), label: a.key !== undefined && ENTRIES.has(a.type) ? a.key : ref.split(/[.:]/).pop() };
 }

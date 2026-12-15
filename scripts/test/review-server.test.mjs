@@ -1,6 +1,7 @@
 // The review server, against a real server on port 0 and a temp copy of the
 // fixture.
 import assert from 'node:assert/strict';
+import { treeHtml } from './tree-html.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -60,7 +61,7 @@ function raw({ port, method = 'GET', path: p = '/', headers = {}, body }) {
 // The events subscription until `until` matches one or the time runs out;
 // resolves with every event seen, as { event: 'state' | 'reload', data }
 // ('reload' is FilesChanged).
-const events_doc = () => `subscription { events { __typename ... on StateChanged { review { version notes { note } items { on dom } walkthrough answers { ${ANSWER_FIELDS} } questions { id status reply replyHtml } } } ... on FilesChanged { unreadable } } }`;
+const events_doc = () => `subscription { events { __typename ... on StateChanged { review { version notes { note } items { on dom } walkthrough answers { ${ANSWER_FIELDS} } questions { id status reply replyTree } } } ... on FilesChanged { unreadable } } }`;
 function events(s, until, ms = 4000) {
   const sub = subscribe(s, events_doc());
   events.ready = (async () => { while (!sub.received.length) await new Promise((r) => setTimeout(r, 10)); })();
@@ -89,7 +90,7 @@ const yamlOf = (f) => parse(readFileSync(f, 'utf8'));
 
 // the review as the page reads it; answers as the file holds them (no nulls, no target)
 const ANSWER_FIELDS = 'target note on at finding verdict answer comment cases missing casesChanged';
-const REVIEW = `{ review { version notes { note } items { on dom } walkthrough answers { ${ANSWER_FIELDS} } questions { id status reply replyHtml } stale { answers { reason } questions { id reason } } } }`;
+const REVIEW = `{ review { version notes { note } items { on dom } walkthrough answers { ${ANSWER_FIELDS} } questions { id status reply replyTree } stale { answers { reason } questions { id reason } } } }`;
 const entry = ({ target, ...a }) => Object.fromEntries(Object.entries(a).filter(([, x]) => x != null));
 async function state(s) {
   const r = await query(s, REVIEW);
@@ -439,8 +440,8 @@ test('the reply command writes the reply, and the running server pushes it to th
     const seen = await got;
     const q = seen.at(-1).data.questions[0];
     assert.equal(q.reply, 'Because tone needs judgement; see {solution-spec.components.send-reminders} and `tone`.');
-    assert.match(q.replyHtml, /<a class="ref" href="#component-send-reminders"[^>]*><code>send-reminders<\/code><\/a>/);
-    assert.match(q.replyHtml, /<code>tone<\/code>/);
+    assert.match(treeHtml(q.replyTree), /<a class="ref" href="#component-send-reminders"[^>]*><code>send-reminders<\/code><\/a>/);
+    assert.match(treeHtml(q.replyTree), /<code>tone<\/code>/);
     assert.equal(seen.at(-1).data.questions[1].status, 'open', 'the other still waits');
     const file = yamlOf(questionsFile(s)).questions[0];
     assert.equal(file.status, 'answered');

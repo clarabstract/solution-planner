@@ -2,13 +2,14 @@
 // replies and outcomes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { rich } from '../links.mjs';
+import adapter from '../review-adapter.mjs';
+import { treeHtml } from './tree-html.mjs';
 import { markdown } from 'review-viewer/markdown.mjs';
 import { buildModel } from '../resolve.mjs';
 import { fixtureLoaded } from './helpers.mjs';
 
 const m = buildModel(fixtureLoaded());
-const md = (s) => markdown(s, (t) => rich(m, t));
+const md = (s) => treeHtml(markdown(s, adapter.linkOf(m)));
 const REF = '{solution-spec.components.send-reminders}';
 
 test('markdown: a reference still links in a paragraph and a list item, not in code', () => {

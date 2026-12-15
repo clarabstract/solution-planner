@@ -1,6 +1,7 @@
 // The planner's outcome on an answer: the outcome command, and a running
 // server that shows it and never lets a save from the page drop it.
 import assert from 'node:assert/strict';
+import { treeHtml } from './tree-html.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -83,9 +84,9 @@ test('outcome command: refuses a bad target, a missing address and empty text; r
 test('round trip: the command writes, a running server pushes it, and a save from the page keeps it', async () => {
   const dir = copyFixture();
   const s = await startServer(dir, { out: () => {}, log: () => {} });
-  const ANSWER = 'mutation($i: AnswerInput!) { answer(input: $i) { target verdict comment outcome outcomeHtml resolved } }';
+  const ANSWER = 'mutation($i: AnswerInput!) { answer(input: $i) { target verdict comment outcome outcomeTree resolved } }';
   const save = (i) => query(s, ANSWER, { i });
-  const sub = subscribe(s, 'subscription { events { __typename ... on StateChanged { review { answers { target verdict comment outcome outcomeHtml resolved } } } } }');
+  const sub = subscribe(s, 'subscription { events { __typename ... on StateChanged { review { answers { target verdict comment outcome outcomeTree resolved } } } } }');
   try {
     const first = await save({ target: 'note:no-sms', verdict: 'overrule', comment: 'SMS is cheap.' });
     assert.equal(first.errors, null, JSON.stringify(first.errors));
@@ -94,7 +95,7 @@ test('round trip: the command writes, a running server pushes it, and a save fro
     execFileSync(process.execPath, [SERVER, 'outcome', dir, '--note', 'no-sms', '--text', 'Added SMS; see {solution-spec.components.send-reminders}.'], { stdio: 'pipe' });
     const st = (await pushed).data.events.review;
     const e = st.answers.find((x) => x.target === 'note:no-sms');
-    assert.match(e.outcomeHtml, /<p>Added SMS; see <a class="ref" href="#component-send-reminders"/);
+    assert.match(treeHtml(e.outcomeTree), /<p>Added SMS; see <a class="ref" href="#component-send-reminders"/);
     // a save from the page can't set an outcome of its own: the input has no field for it
     const forged = await save({ target: 'note:no-sms', comment: 'x', outcome: 'forged', resolved: '2000-01-01T00:00:00.000Z' });
     assert.ok(forged.errors);
@@ -106,7 +107,7 @@ test('round trip: the command writes, a running server pushes it, and a save fro
     assert.equal(saved.comment, 'SMS is cheap, really.');
     assert.equal(saved.outcome, e.outcome);
     assert.equal(saved.resolved, e.resolved);
-    assert.equal(saved.outcomeHtml, undefined);
+    assert.equal(saved.outcomeTree, undefined);
     // emptying the comment and verdict keeps the entry while it has an outcome
     assert.equal((await save({ target: 'note:no-sms' })).errors, null);
     assert.deepEqual(Object.keys(answersOf(dir).find((x) => x.note === 'no-sms')), ['note', 'outcome', 'resolved']);

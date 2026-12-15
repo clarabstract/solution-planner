@@ -27,7 +27,12 @@ function checkDocShape(c, newModel) {
   for (const r of items) {
     const key = `${r.type}:${r.key}`;
     if (r.change === 'removed') {
-      assert.ok(d.gone.some((g) => g.key === key), key);
+      const { was } = d.gone.find((g) => g.key === key) ?? assert.fail(key);
+      // what it was, for a preview of it
+      assert.equal(was.kindSlug, r.type);
+      const said = r.old.statement ?? r.old.purpose ?? r.old.text;
+      if (said) assert.ok(was.body, key);
+      if (r.type === 'connection') assert.deepEqual(was.fields.slice(0, 2).map((f) => f.value), [r.old.from, r.old.to]);
       continue;
     }
     const row = d.items.find((x) => x.key === key);

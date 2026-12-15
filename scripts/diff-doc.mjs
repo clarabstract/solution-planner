@@ -12,7 +12,9 @@
 
 import { compareSources } from './diff-page.mjs';
 import { anchorHref } from './links.mjs';
+import { KIND_LABEL } from './doc-page.mjs';
 import { targetsOf } from './review-targets.mjs';
+import { plain } from './util.mjs';
 
 const ITEM_TYPES = ['component', 'requirement', 'connection', 'constraint', 'no-go', 'note'];
 const REFERENCE = { component: 'reference-components', requirement: 'reference-requirements', connection: 'reference-connections', constraint: 'reference-constraints', 'no-go': 'reference-no-gos' };
@@ -31,6 +33,27 @@ function casesOf(r) {
     ...(c.steps ? { steps: c.steps } : {}),
     ...(c.tables?.length ? { tables: c.tables } : {}),
   }));
+}
+
+// What a removed item was, for the page's preview of it. Its references are
+// words: what they named may be gone too.
+const lit = (v) => plain(v).replace(/\{/g, '{\uFEFF');
+function whatWas({ type, old }) {
+  const list = (label, values) => (values?.length ? [{ label, value: values.map(lit) }] : []);
+  const note = type === 'note';
+  const icon = note ? 'note' : type === 'component' ? old.kind : type;
+  const body = old.statement ?? old.purpose ?? old.text;
+  return {
+    kindSlug: type,
+    ...(icon ? { tags: [{ icon, text: note ? KIND_LABEL[old.kind] ?? old.kind : type === 'component' ? icon : undefined, title: type }] } : {}),
+    ...(body ? { body: lit(body) } : {}),
+    fields: [
+      ...(old.from ? [{ label: 'From', value: lit(old.from) }, { label: 'To', value: lit(old.to) }] : []),
+      ...list('Uses', old.uses),
+      ...list('Owns', old.owns),
+      ...list('Does not', old['does-not']),
+    ],
+  };
 }
 
 // explain entries [{ t, words?, sub? }] as the fields of a row
@@ -63,7 +86,7 @@ export function toDocComparison(cmp, model) {
     if (r.settled) continue;
     if (ITEM_TYPES.includes(r.type)) {
       const row = { key: `${r.type}:${r.key}`, section: sectionOf(model, r.type, r.key), title: r.type === 'note' ? r.label : r.key, code: r.type !== 'note', ...said(r, r.type) };
-      if (r.change === 'removed') gone.push(row);
+      if (r.change === 'removed') gone.push({ ...row, ...(r.old ? { was: whatWas(r) } : {}) });
       else {
         const cases = r.change === 'changed' ? casesOf(r) : [];
         items.push({ ...row, dom: domOf(model, r.type, r.key), change: r.change, fields: fieldsOf(explain[`${r.type}:${r.key}`]), ...(cases.length ? { cases } : {}) });
