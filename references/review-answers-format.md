@@ -83,6 +83,7 @@ One entry per target, under `answers`. Each entry names its target with exactly 
 | | `decision` | A decision the reviewer says they already made, recorded from the popup: `{ quote, date, how: found | typed, question? }`. The server has already written it into `review/provenance.yaml` as `told` and corrected `decided` to yes; see [Already decided](#already-decided-find-where-i-said-it). Nothing to apply but keeping the provenance change |
 | Anything, written by the planner | `outcome` | What was done about the entry. Written like a reply: the Markdown subset described under `reply` below |
 | | `resolved` | When the outcome was written, in ISO 8601 UTC |
+| A finding, written with its outcome | `status` | What became of the finding: `fixed`, `moot` or `not-fixed` (the outcome command's `--status`) |
 | A requirement, written by the server | `reviewed-hash` | A hash of the requirement's title, statement, background and cases as they were when the reviewer ticked `cases`. Never taken from the page |
 | Anything, written by the server | `proposed-by` | The id of the question whose [proposed answer](#proposed-answers) the reviewer recorded here with one click: the fields that proposal set came from it, not from the reviewer's typing. It goes as soon as the reviewer changes the verdict, answer or comment |
 
@@ -101,9 +102,10 @@ Once the title, statement, background or any case changes, the tick no longer co
 ```
 node scripts/review-server.mjs outcome <solution folder> (--note <key> | --on <reference> | --at <address>) --text "..."
 node scripts/review-server.mjs outcome <solution folder> (--note <key> | --on <reference> | --at <address>) --file <path>
+node scripts/review-server.mjs outcome <folder> --finding <id> (--text "..." | --file <path>) --status fixed|moot|not-fixed
 ```
 
-It writes `outcome` and `resolved` on the entry with that address, replacing an earlier outcome. An address already in the file is used as it stands, so an entry whose item has since left the plan still takes one. Any other address is resolved against the plan, and if the entry doesn't exist yet it's added with only the outcome. It doesn't need the server to be running; a running server notices the change and shows the outcome under the comment, or under the note's verdict or answer. An entry with an outcome counts as settled.
+It writes `outcome` and `resolved` on the entry with that address, replacing an earlier outcome. An address already in the file is used as it stands, so an entry whose item has since left the plan still takes one. Any other address is resolved against the plan, and if the entry doesn't exist yet it's added with only the outcome. It doesn't need the server to be running; a running server notices the change and shows the outcome under the comment, or under the note's verdict or answer. An entry with an outcome counts as settled, except a finding's: an outcome on a finding settles it only with `--status fixed` (it was fixed) or `--status moot` (it no longer applies). With `--status not-fixed`, or no status, the finding still waits for the reviewer to dismiss or agree, so use `not-fixed` when you disagree with a finding or leave it for them to decide, and say why in the text. The page never reads the text to tell. A new outcome without `--status` drops the earlier status.
 
 Only this command sets them. The page can't: a save from the page keeps the outcome already on file, and an entry that still has an outcome isn't removed when everything else in it is cleared.
 
