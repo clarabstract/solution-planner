@@ -336,7 +336,7 @@ test('answers: each kind of target round-trips through the file and survives a r
       { at: 'story.whole-shape.map-1', comment: 'Busy.' },
     ];
     assert.deepEqual(yamlOf(answersFile(s)).answers, expected);
-    assert.match(readFileSync(answersFile(s), 'utf8'), /^# .*\n# Working file: the planner applies it and deletes it/);
+    assert.match(readFileSync(answersFile(s), 'utf8'), /^# .*\n# Write an outcome with/);
     // a tick sent without the page version it was made on records nothing of what was read, so the page asks again
     const shown = expected.map((e) => (e.cases ? { ...e, casesChanged: 'unrecorded' } : e));
     assert.deepEqual((await state(s)).answers, shown);
