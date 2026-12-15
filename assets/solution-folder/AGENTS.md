@@ -13,7 +13,7 @@ Everything here except `findings/` belongs to the solution-planner skill. Don't 
 
 ## Handing a component its part of the plan
 
-A component's package gets a slice of the plan rather than this folder: its own entry, its connections, the problem, budget, stakes, constraints and no-gos, its requirement statements and any model provider specs, in `spec/plan/<solution>/`. The slice script writes it, replacing any older slice, and points the solution's line in the package's `spec-locations.yaml` at it. Run it from this folder with the component's key and the package folder:
+A component's package gets a slice of the plan rather than this folder: its own entry, its connections, its requirement statements and, for a service, any model provider specs, in `spec/plan/<solution>/`. The whole plan's problem, budget, stakes, constraints and no-gos go beside them in `plan-context.yaml`, which the slice's own `.gitignore` keeps out of the package's repository. The slice script writes it, replacing any older slice, and points the solution's line in the package's `spec-locations.yaml` at it. Run it from this folder with the component's key and the package folder:
 
 - Windows: `powershell -ExecutionPolicy Bypass -File scripts\slice-component.ps1 <component key> <package folder>`
 - macOS or Linux: `sh scripts/slice-component.sh <component key> <package folder>`

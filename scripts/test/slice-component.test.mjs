@@ -179,8 +179,15 @@ for (const shell of shells) {
       const spec = parse(read(path.join(slice, 'solution-spec.yaml')));
       assert.deepEqual(Object.keys(spec.components), ['booking-skill']);
       assert.deepEqual(Object.keys(spec.connections), ['skill-books-rooms']);
-      assert.deepEqual(Object.keys(spec.constraints), ['two-credentials']);
-      assert.deepEqual(Object.keys(spec['no-gos']), ['recurring-bookings']);
+      // What is about the whole solution is beside the slice, ignored by git.
+      assert.deepEqual(Object.keys(spec), ['format', 'solution', 'components', 'connections']);
+      const context = parse(read(path.join(slice, '..', 'plan-context.yaml')));
+      assert.deepEqual(Object.keys(context), ['problem', 'budget', 'stakes', 'constraints', 'no-gos']);
+      assert.deepEqual(Object.keys(context.constraints), ['two-credentials']);
+      assert.deepEqual(Object.keys(context['no-gos']), ['recurring-bookings']);
+      assert.equal(read(path.join(slice, '..', '.gitignore')), 'plan-context.yaml\n');
+      // Only a service calls a model itself.
+      assert.equal(existsSync(path.join(slice, 'model-providers')), false);
       assert.equal(spec.solution, 'room-booking');
       assert.deepEqual(parse(read(path.join(slice, 'requirements.yaml'))), {
         integrations: { 'hold-then-plan': "A room held in chat shows in that day's plan until it is cancelled.\n" },
@@ -212,6 +219,31 @@ for (const shell of shells) {
       assert.match(text, /# A note on the next component\./);
       assert.doesNotMatch(text, /first connection/);
       assert.equal(read(path.join(slice, 'requirements.yaml')).split('\n').slice(2).join('\n'), '{}\n');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test(`${shell.name}: comments that may be about the whole plan stay out of the slice`, { skip }, () => {
+    const { root, solution, pkg } = setUp();
+    try {
+      const specFile = path.join(solution, 'spec', 'solution-spec.yaml');
+      const text = read(specFile)
+        .replace(/^format: .*$/m, (line) => `# WHOLE top\n${line}  # WHOLE format`)
+        .replace(/^solution: .*$/m, (line) => `${line}  # WHOLE solution`)
+        .replace(/^components:\n/m, '# WHOLE above\ncomponents:\n  # WHOLE first component\n')
+        .replace(/^connections:\n/m, '# WHOLE above connections\nconnections:\n  # WHOLE first connection\n');
+      writeFileSync(specFile, `${text}# WHOLE end\n`);
+      const component = Object.keys(parse(text).components)[0];
+      const r = shell.run('slice-component', [component, pkg], solution);
+      assert.equal(r.status, 0, r.stderr);
+      const slice = path.join(pkg, 'spec', 'plan', 'room-booking');
+      const cut = read(path.join(slice, 'spec', 'solution-spec.yaml'));
+      assert.doesNotMatch(cut, /WHOLE/);
+      assert.equal(parse(cut).solution, 'room-booking');
+      const context = read(path.join(slice, 'plan-context.yaml'));
+      assert.deepEqual(context.match(/# WHOLE.*/g), ['# WHOLE top', '# WHOLE above', '# WHOLE first component', '# WHOLE above connections', '# WHOLE first connection', '# WHOLE end']);
+      assert.doesNotThrow(() => parse(context));
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

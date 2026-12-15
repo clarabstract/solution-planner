@@ -7,12 +7,15 @@
 # <package folder>/spec/plan/<solution>/, replacing any slice already there:
 #
 #   spec/solution-spec.yaml  this solution's spec, cut down to the component's
-#                            entry and its connections, keeping the problem,
-#                            budget, stakes, constraints and no-gos
+#                            entry and its connections
 #   spec/requirements.yaml   the statements of the component's requirements,
 #                            from list-requirement-statements.sh --yaml
-#   spec/model-providers/    any model provider specs, copied
+#   spec/model-providers/    for a service, any model provider specs, copied
 #   README.md                what the slice is
+#   plan-context.yaml        the rest of the spec: the problem, budget, stakes,
+#                            constraints and no-gos of the whole solution
+#   .gitignore               keeps plan-context.yaml out of the package's
+#                            repository, which may be public
 #
 # It then points the solution's line in <package folder>/spec-locations.yaml
 # at the slice, adding the file or the line if needed. Only approved files are
@@ -86,10 +89,24 @@ fail() {
 
 # The cut. Each line belongs to a top-level section and, inside components
 # and connections, to an entry. Blank lines and comments no deeper than an
-# entry belong to whatever follows them. Kept: every section but those two,
-# the component's entry, and each connection from or to it.
-awk -v target="$component" '
+# entry belong to whatever follows them. The slice keeps the format and the
+# solution's name, the component's entry, and each connection from or to it.
+# Every other section goes to the context, so one this script doesn't know
+# is never published. So does a comment that may be about the whole plan: one
+# at the top level, or one above the first entry of components or
+# connections. The schema comment goes: neither file is a whole spec.
+cut_spec() {
+awk -v target="$component" -v part="$1" '
   function indent(s) { match(s, /^ */); return RLENGTH }
+  # Gives the blank lines and comments waiting to what follows them, or to
+  # the context when they may be about the whole plan.
+  function settle(first,   i, l) {
+    for (i = 1; i <= npending; i++) {
+      l = line[pending[i]]
+      owned[pending[i]] = (l ~ /^[ \t]*#/ && (first || l ~ /^#/)) ? "context:" : owner
+    }
+    npending = 0
+  }
   function bad(message) {
     print "spec/solution-spec.yaml line " NR ": " message >"/dev/stderr"
     failed = 1
@@ -114,11 +131,11 @@ awk -v target="$component" '
     next
   }
   comment {
-    for (i = 1; i <= npending; i++) owned[pending[i]] = owner
-    npending = 0
+    settle(0)
     owned[NR] = owner
     next
   }
+  { first = 0 }
   indent($0) == 0 {
     if ($0 !~ /^[^ #][^:]*:([ \t]|$)/) bad("expected a top-level key")
     section = $0
@@ -134,7 +151,7 @@ awk -v target="$component" '
     owner = section ":"
   }
   indent($0) > 0 && sliced {
-    if (entry_indent < 0) entry_indent = indent($0)
+    if (entry_indent < 0) { entry_indent = indent($0); first = 1 }
     if (indent($0) < entry_indent) bad("indented less than the entries before it")
     if (indent($0) == entry_indent) {
       if ($0 ~ /^ *- /) bad(section " must be a mapping of named entries")
@@ -152,12 +169,13 @@ awk -v target="$component" '
     }
   }
   {
-    for (i = 1; i <= npending; i++) owned[pending[i]] = owner
-    npending = 0
+    settle(first)
     owned[NR] = owner
   }
   END {
     if (failed) exit 1
+    owner = "context:"
+    settle(1)
     if (!found) {
       print "No component " target " in spec/solution-spec.yaml" >"/dev/stderr"
       exit 3
@@ -171,16 +189,27 @@ awk -v target="$component" '
       if (o == "") continue
       s = o
       sub(/:.*/, "", s)
-      if ((s != "components" && s != "connections") || (o in keep)) print line[i]
+      if (line[i] ~ /^# yaml-language-server:/) continue
+      if (s == "format" || s == "solution") sub(/[ \t]+#.*$/, "", line[i])
+      inslice = (s == "format" || s == "solution" || s == "components" || s == "connections")
+      if (part == "context" ? !inslice : (s == "format" || s == "solution" || (o in keep))) print line[i]
     }
   }
-' "$spec" >"$work/spec/solution-spec.yaml" || fail
+' "$spec"
+}
+cut_spec slice >"$work/spec/solution-spec.yaml" || fail
+{
+  echo "# The parts of the $name plan that aren't about $component alone."
+  echo "# For speccing and review on this machine; git ignores this file."
+  cut_spec context
+} >"$work/plan-context.yaml" || fail
+echo plan-context.yaml >"$work/.gitignore" || fail
 
 sh "$scripts/list-requirement-statements.sh" --yaml --component "$component" \
   >"$work/spec/requirements.yaml" || fail
 
 providers="$solution_dir/spec/model-providers"
-if [ -d "$providers" ]; then
+if [ -d "$providers" ] && grep -Eq '^ +kind:[[:space:]]*["'\'']?service["'\'']?[[:space:]]*(#.*)?$' "$work/spec/solution-spec.yaml"; then
   for file in "$providers"/*.yaml; do
     [ -f "$file" ] || continue
     case ${file##*/} in *.draft.yaml) continue ;; esac
@@ -191,9 +220,11 @@ fi
 
 cat >"$work/README.md" <<EOF || fail
 A slice of the $name solution: this component's entry, its
-connections, the solution's stakes, budget, constraints and no-gos,
-and the statements of the requirements on this component. Copied, not
-edited. A problem with it goes in the package's findings/.
+connections, and the statements of the requirements on this component.
+Copied, not edited. A problem with it goes in the package's findings/.
+
+The solution's problem, budget, stakes, constraints and no-gos are in
+plan-context.yaml, which git ignores, so a fresh clone lacks it.
 
 The solution's scripts/slice-component script wrote it for
 $component, and writes it again when the plan changes.

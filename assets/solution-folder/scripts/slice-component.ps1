@@ -6,12 +6,15 @@
 # <package folder>\spec\plan\<solution>\, replacing any slice already there:
 #
 #   spec\solution-spec.yaml  this solution's spec, cut down to the component's
-#                            entry and its connections, keeping the problem,
-#                            budget, stakes, constraints and no-gos
+#                            entry and its connections
 #   spec\requirements.yaml   the statements of the component's requirements,
 #                            from list-requirement-statements.ps1 -Yaml
-#   spec\model-providers\    any model provider specs, copied
+#   spec\model-providers\    for a service, any model provider specs, copied
 #   README.md                what the slice is
+#   plan-context.yaml        the rest of the spec: the problem, budget, stakes,
+#                            constraints and no-gos of the whole solution
+#   .gitignore               keeps plan-context.yaml out of the package's
+#                            repository, which may be public
 #
 # It then points the solution's line in <package folder>\spec-locations.yaml
 # at the slice, adding the file or the line if needed. Only approved files are
@@ -88,8 +91,12 @@ if ($name -cnotmatch $kebab) {
 
 # The cut. Each line belongs to a top-level section and, inside components
 # and connections, to an entry. Blank lines and comments no deeper than an
-# entry belong to whatever follows them. Kept: every section but those two,
-# the component's entry, and each connection from or to it.
+# entry belong to whatever follows them. The slice keeps the format and the
+# solution's name, the component's entry, and each connection from or to it.
+# Every other section goes to the context, so one this script doesn't know
+# is never published. So does a comment that may be about the whole plan: one
+# at the top level, or one above the first entry of components or
+# connections. The schema comment goes: neither file is a whole spec.
 $owned = New-Object string[] $lines.Count
 $pending = New-Object System.Collections.Generic.List[int]
 $keep = @{}
@@ -99,6 +106,15 @@ $owner = ''
 $sliced = $false
 $entryIndent = -1
 $found = $false
+# Gives the blank lines and comments waiting to what follows them, or to the
+# context when they may be about the whole plan.
+function Set-Pending([string] $Owner, [bool] $First) {
+    foreach ($p in $pending) {
+        $whole = $lines[$p] -match '^[ \t]*#' -and ($First -or $lines[$p] -match '^#')
+        $owned[$p] = $(if ($whole) { 'context:' } else { $Owner })
+    }
+    $pending.Clear()
+}
 for ($i = 0; $i -lt $lines.Count; $i++) {
     $line = $lines[$i]
     $at = "spec/solution-spec.yaml line $($i + 1)"
@@ -111,6 +127,7 @@ for ($i = 0; $i -lt $lines.Count; $i++) {
         $pending.Add($i)
         continue
     }
+    $first = $false
     if (-not $comment) {
         if ($indent -eq 0) {
             if ($line -notmatch '^[^ #][^:]*:([ \t]|$)') { Fail "${at}: expected a top-level key" }
@@ -122,7 +139,7 @@ for ($i = 0; $i -lt $lines.Count; $i++) {
             }
             $owner = "${section}:"
         } elseif ($sliced) {
-            if ($entryIndent -lt 0) { $entryIndent = $indent }
+            if ($entryIndent -lt 0) { $entryIndent = $indent; $first = $true }
             if ($indent -lt $entryIndent) { Fail "${at}: indented less than the entries before it" }
             if ($indent -eq $entryIndent) {
                 if ($line -match '^ *- ') { Fail "${at}: $section must be a mapping of named entries" }
@@ -136,10 +153,10 @@ for ($i = 0; $i -lt $lines.Count; $i++) {
             }
         }
     }
-    foreach ($p in $pending) { $owned[$p] = $owner }
-    $pending.Clear()
+    Set-Pending $owner $first
     $owned[$i] = $owner
 }
+Set-Pending 'context:' $true
 if (-not $found) { Fail "No component $Component in spec/solution-spec.yaml" }
 
 $keep['components:'] = $true
@@ -148,12 +165,20 @@ foreach ($key in @($keep.Keys)) {
     if ($key -cmatch '^connections:.') { $keep['connections:'] = $true }
 }
 $cut = New-Object System.Text.StringBuilder
+$context = New-Object System.Text.StringBuilder
+[void] $context.Append("# The parts of the $name plan that aren't about $Component alone.`n")
+[void] $context.Append("# For speccing and review on this machine; git ignores this file.`n")
 for ($i = 0; $i -lt $lines.Count; $i++) {
     $o = $owned[$i]
     if (-not $o) { continue }
     $s = ($o -split ':', 2)[0]
-    if (($s -cne 'components' -and $s -cne 'connections') -or $keep.ContainsKey($o)) {
+    if ($lines[$i] -cmatch '^# yaml-language-server:') { continue }
+    if ($s -ceq 'format' -or $s -ceq 'solution') {
+        [void] $cut.Append(($lines[$i] -replace '[ \t]+#.*$', '')).Append("`n")
+    } elseif ($keep.ContainsKey($o)) {
         [void] $cut.Append($lines[$i]).Append("`n")
+    } elseif ($s -cne 'components' -and $s -cne 'connections') {
+        [void] $context.Append($lines[$i]).Append("`n")
     }
 }
 
@@ -167,6 +192,8 @@ $workSpec = Join-Path $work 'spec'
 
 try {
     [System.IO.File]::WriteAllText((Join-Path $workSpec 'solution-spec.yaml'), $cut.ToString(), $utf8)
+    [System.IO.File]::WriteAllText((Join-Path $work 'plan-context.yaml'), $context.ToString(), $utf8)
+    [System.IO.File]::WriteAllText((Join-Path $work '.gitignore'), "plan-context.yaml`n", $utf8)
 
     # The statement script writes to the console, so run it as its own
     # process and keep its output as UTF-8.
@@ -185,7 +212,8 @@ try {
     [System.IO.File]::WriteAllText((Join-Path $workSpec 'requirements.yaml'), ($output -replace "`r", ''), $utf8)
 
     $providers = Join-Path (Join-Path $solutionDir 'spec') 'model-providers'
-    if (Test-Path -LiteralPath $providers -PathType Container) {
+    $isService = $cut.ToString() -cmatch '(?m)^ +kind:[ \t]*["'']?service["'']?[ \t]*(#.*)?$'
+    if ($isService -and (Test-Path -LiteralPath $providers -PathType Container)) {
         $files = @(Get-ChildItem -LiteralPath $providers -Filter '*.yaml' -File |
             Where-Object { $_.Name -notlike '*.draft.yaml' })
         if ($files.Count -gt 0) {
@@ -196,9 +224,11 @@ try {
     }
 
     $readme = "A slice of the $name solution: this component's entry, its`n" +
-        "connections, the solution's stakes, budget, constraints and no-gos,`n" +
-        "and the statements of the requirements on this component. Copied, not`n" +
-        "edited. A problem with it goes in the package's findings/.`n" +
+        "connections, and the statements of the requirements on this component.`n" +
+        "Copied, not edited. A problem with it goes in the package's findings/.`n" +
+        "`n" +
+        "The solution's problem, budget, stakes, constraints and no-gos are in`n" +
+        "plan-context.yaml, which git ignores, so a fresh clone lacks it.`n" +
         "`n" +
         "The solution's scripts/slice-component script wrote it for`n" +
         "$Component, and writes it again when the plan changes.`n"

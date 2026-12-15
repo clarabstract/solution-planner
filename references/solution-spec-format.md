@@ -200,10 +200,12 @@ A component that lives in its own package gets a slice of the plan there, so wor
 
 | Path | Holds |
 | --- | --- |
-| `spec/solution-spec.yaml` | This spec with only the component's entry under `components` and only the connections from or to it. Everything else at the top level is kept as written, `problem`, `budget`, `stakes`, `constraints` and `no-gos` included. The connections still name the components at their other end |
+| `spec/solution-spec.yaml` | This spec with only the component's entry under `components` and only the connections from or to it. Of the rest of the top level, only `format` and `solution` stay. The connections still name the components at their other end |
 | `spec/requirements.yaml` | The statements of the requirements the component lists, as the statement script prints them in YAML mode: keyed by group, then name. Never a case |
-| `spec/model-providers/` | Any model provider specs from this folder's `spec/model-providers/` |
+| `spec/model-providers/` | For a service, any model provider specs from this folder's `spec/model-providers/` |
 | `README.md` | What the slice is, and that a problem with it is a finding in the package |
+| `plan-context.yaml` | Every other top-level section, as written: `problem`, `budget`, `stakes`, `constraints` and `no-gos`. Comments that may be about the whole plan go here too. They're about the whole solution, so they're there for speccing and review on this machine and never committed |
+| `.gitignore` | Keeps `plan-context.yaml` out of the package's repository, which may be public |
 
 It also points the solution's line in the package's `spec-locations.yaml` at the slice (`<solution>: spec/plan/<solution>`), so a reference such as `<solution>:requirements.<group>.<name>` resolves to the slice. A slice is a copy: nobody edits it, and the script writes it again when the plan changes. It reads only approved files, and reads the spec by indentation, so `components` and `connections` must stay in block style.
 
