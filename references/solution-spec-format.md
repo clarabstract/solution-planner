@@ -32,9 +32,9 @@ Everything approved is under `spec/`, and only that: it's what later stages read
     model-providers/             only when a service needs a model provider
   review/
     presentation.yaml            presentation.draft.yaml in a revision
-    provenance.yaml
-    attention.json
-    answers.yaml                 working file
+    provenance.yaml              record, committed
+    attention.json               record, committed
+    answers.yaml                 record, committed: verdicts and cases ticks
     questions.yaml               working file
     seen.yaml                    which replies each reviewer has read; kept, never applied
     index.html                   generated
@@ -47,7 +47,7 @@ Everything approved is under `spec/`, and only that: it's what later stages read
   .gitignore
 ```
 
-`findings/` exists only while a finding is open. `review/` holds the [presentation](presentation-format.md), which says how to walk a person through the plan, the provenance record and the attention-rater's ratings (formats in the attention-rater skill), and the review server's working files (see [review-answers-format.md](review-answers-format.md)). The presentation, the provenance record and the ratings are part of the record and change with the spec. Everything else in `review/` is generated or working state, so `.gitignore` keeps it out of version control. For the rest of the root, see [Keeping cases out of later work](#keeping-cases-out-of-later-work).
+`findings/` exists only while a finding is open. `review/` holds the [presentation](presentation-format.md), which says how to walk a person through the plan, the provenance record and the attention-rater's ratings (formats in the attention-rater skill), and the files the review server writes (see [review-answers-format.md](review-answers-format.md)). The presentation, the provenance record, the ratings and the reviewer's answers (`answers.yaml`: their verdicts and "cases reviewed" ticks) are part of the record and are committed. Everything else in `review/` is generated or working state, so `.gitignore` keeps it out of version control. For the rest of the root, see [Keeping cases out of later work](#keeping-cases-out-of-later-work).
 
 ## Top-level fields
 
@@ -189,7 +189,7 @@ A later chat that loads the cases could overfit to them without meaning to. The 
 | `scripts/slice-component.ps1` and `.sh` | Write one component's slice of the plan into its package, so the package never needs this folder. See [Slices](#slices) |
 | `AGENTS.md` | Says the folder belongs to the planner except `findings/`, how to raise a finding and where to get the skill, and asks agents to leave `spec/requirements/` alone unless they're planning the solution or editing cases at the user's request |
 | `.ignore` | Keeps cases, and the review page that shows them, out of searches by tools that honour it, such as ripgrep. It doesn't stop direct reads |
-| `.gitignore` | Keeps `findings/`, the generated `review/index.html` and the review server's working files (answers, questions, server and revision files) out of version control. Findings are working files, and the spec diff shows what changed |
+| `.gitignore` | Keeps `findings/`, the generated `review/index.html` and the review server's working files (questions, read marks, server and revision files) out of version control. The reviewer's answers are a record and are committed. Findings are working files, and the spec diff shows what changed |
 | `spec/requirements/AGENTS.md` | Tells an agent that has opened a case to stop and tell the user |
 
 Later stages should start in a new session and repeat the request in their own instructions, because not every agent or subagent loads `AGENTS.md`.
