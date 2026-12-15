@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv';
 import { JSDOM } from 'jsdom';
+import { documentIn } from 'review-viewer/document-data.mjs';
 import { renderDocPage } from '../doc-page.mjs';
 import { foldedCounts } from '../plan-counts.mjs';
 import { buildModel, problemLines } from '../resolve.mjs';
@@ -26,10 +27,11 @@ const attention = (...e) => build(...e).problems.attention.join('\n');
 // the page, parsed
 const pageOf = (m, opts) => {
   const html = renderDocPage(m, opts);
-  return { html, d: new JSDOM(html).window.document };
+  return { html, d: new JSDOM(html).window.document, data: documentIn(html) };
 };
 const entryOf = (d, key) => d.getElementById(`component-${key}`);
-const peekOf = (d, key) => entryOf(d, key).querySelector(':scope > template[data-peek-body]').content;
+// the lines a preview of a component shows, marked ones as { text, mark }: the page draws them from its data
+const peekLines = (data, key) => data.items[`component-${key}`].peek.fields.flatMap((f) => f.value);
 const stripOf = (d) => d.querySelector('section.doc-callout[aria-label="Look at these first"]');
 const componentOf = (m, key) => m.componentsByKey.get(key);
 
@@ -58,9 +60,9 @@ test('line flag: the reference entry marks it in words, with the why, and says h
 });
 
 test('line flag: two on one component count as two, and the preview marks them', () => {
-  const { d } = pageOf(build(FLAG, { on: C('send-reminders', 'owns'), item: 'which invoices are due a reminder', level: 'high', why: 'x' }));
+  const { d, data } = pageOf(build(FLAG, { on: C('send-reminders', 'owns'), item: 'which invoices are due a reminder', level: 'high', why: 'x' }));
   assert.equal(entryOf(d, 'send-reminders').querySelector('.doc-to-check').textContent, '2 lines to check');
-  assert.equal(peekOf(d, 'send-reminders').querySelectorAll('li.doc-line-check').length, 2);
+  assert.equal(peekLines(data, 'send-reminders').filter((l) => l.mark === 'check').length, 2);
 });
 
 test('line flag: the strip lists it under its component and counts it', () => {
@@ -153,14 +155,13 @@ const lowLineIn = (root) => [...root.querySelectorAll('li.doc-line-routine')].fi
 
 test('low line: dimmed on the reference entry and the preview, with a cue in words', () => {
   const m = build(LOW);
-  const { d } = pageOf(m);
+  const { d, data } = pageOf(m);
   assert.deepEqual(componentOf(m, 'send-reminders').lowLines, [{ field: 'does-not', line: 'write the wording', why: '' }]);
-  for (const root of [entryOf(d, 'send-reminders'), peekOf(d, 'send-reminders')]) {
-    const li = lowLineIn(root);
-    assert.ok(li);
-    assert.equal(li.getAttribute('title'), 'Routine');
-    assert.equal(li.querySelector('.doc-sr-only').textContent.trim(), 'Routine:');
-  }
+  const li = lowLineIn(entryOf(d, 'send-reminders'));
+  assert.ok(li);
+  assert.equal(li.getAttribute('title'), 'Routine');
+  assert.equal(li.querySelector('.doc-sr-only').textContent.trim(), 'Routine:');
+  assert.deepEqual(peekLines(data, 'send-reminders').filter((l) => l.mark).map((l) => [l.text, l.mark]), [['write the wording', 'routine']]);
 });
 
 test('low line: it keeps its place in the list', () => {
