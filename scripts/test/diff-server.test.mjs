@@ -106,8 +106,8 @@ test('git: sources, the comparison as JSON, and the page with it baked in', asyn
     const c = await s.changes('last-commit');
     assert.match(c.counts.text, /component removed/);
     // the removed box is drawn on the maps that showed it, with the subtitle the old story gave it
-    assert.ok(Object.values(c.maps).some((svg) => svg.includes('href="#component-client-directory"')));
-    assert.ok(Object.values(c.maps).some((svg) => svg.includes('looks up contacts')));
+    assert.ok(Object.values(c.maps).some((map) => map.cells['client-directory']?.href === '#component-client-directory'));
+    assert.ok(Object.values(c.maps).some((map) => map.layout.boxes.some((b) => b.lines.join(' ').includes('looks up contacts'))));
 
     // a range and a single ref give the same answer here
     const range = await s.changes('git:HEAD~1..HEAD');
@@ -241,7 +241,7 @@ test('git: the comparison as review-viewer draws it, and the page with it baked 
     assert.match(req.summary, /case/);
     assert.ok(req.cases.some((x) => x.change === 'added') && req.cases.every((x) => typeof x.label === 'string'));
     // the removed box is drawn on the maps that showed it, keyed by the block's id
-    assert.ok(Object.entries(c.maps).some(([dom, svg]) => /^s\d+-b\d+$/.test(dom) && svg.includes('href="#component-client-directory"')));
+    assert.ok(Object.entries(c.maps).some(([dom, map]) => /^s\d+-b\d+$/.test(dom) && map.cells['client-directory']));
     // the story blocks that changed are rows of their own, on blocks the page has
     assert.ok(c.blocks.length);
     const on = await s.get('?changes=last-commit');

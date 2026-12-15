@@ -5,10 +5,10 @@
 import path from 'node:path';
 import { compareModels } from './diff-model.mjs';
 import { SourceError, listSources, loadStates } from './diff-states.mjs';
-import { layoutMap, renderMap } from './diagrams.mjs';
+import { layoutMap, mapDiagram } from './diagrams.mjs';
 import { buildModel } from './resolve.mjs';
 import { readAnswers } from 'review-viewer/review-files.mjs';
-import { esc, plain } from './util.mjs';
+import { plain } from './util.mjs';
 
 export { SourceError, listSources };
 
@@ -94,14 +94,15 @@ export function ghostMaps(oldModel, newModel, cmp) {
       const layout = layoutMap({ drawable: [...newModel.drawable, ...edges] }, block);
       const byKey = new Map([...oldModel.componentsByKey, ...newModel.componentsByKey]);
       const id = `s${si + 1}-b${bi + 1}`;
-      out[id] = renderMap(layout, {
+      out[id] = mapDiagram(layout, {
         id,
         componentsByKey: byKey,
         highlight: b.highlight,
         label: plain(b.caption) || 'Component map',
         noteCount: (k) => (newModel.notesByAnchor.get(`component:${k}`) ?? []).length,
+        noteHref: (k) => `#${id}-notes-${k}`, // the block's own list of them
         // a box previews its component's card, where the page still has one
-        peek: (k) => ` data-peek="${esc(`component-${k}`)}"`,
+        peek: (k) => `component-${k}`,
         level: (k) => byKey.get(k)?.lvl ?? 'normal',
       });
     });

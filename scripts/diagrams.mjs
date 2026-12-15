@@ -1,9 +1,9 @@
-// The component map and the sequence flow: drawn by the review viewer's
-// diagrams.mjs; laying out a plan's map from its connections is here.
+// The component map and the sequence flow: drawn by the review
+// viewer, from the data its diagrams.mjs gives; laying out a plan's map from its connections is here.
 
 import { layoutGrid } from 'review-viewer/diagrams.mjs';
 
-export { layoutFlow, layoutGrid, renderFlow, renderMap, segmentCrossesBox, spreadVerticals } from 'review-viewer/diagrams.mjs';
+export { layoutFlow, layoutGrid, mapDiagram, segmentCrossesBox, spreadVerticals } from 'review-viewer/diagrams.mjs';
 
 export function layoutMap(model, block) {
   const conns = model.drawable.map((c) => ({ key: c.key, from: c.fromKey, to: c.toKey, label: block.labels[c.key] ?? '' }));

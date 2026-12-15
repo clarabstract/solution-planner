@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { layoutFlow, layoutGrid, layoutMap, renderFlow, renderMap, segmentCrossesBox, spreadVerticals } from '../diagrams.mjs';
+import { layoutFlow, layoutGrid, layoutMap, mapDiagram, segmentCrossesBox, spreadVerticals } from '../diagrams.mjs';
 import { buildModel } from '../resolve.mjs';
-import { balanceErrors, fixtureLoaded } from './helpers.mjs';
+import { fixtureLoaded } from './helpers.mjs';
 
 const model = buildModel(fixtureLoaded());
 const fullMap = model.sections[1].blocks[0];
@@ -77,9 +77,8 @@ test('grid: outside names are boxes too, with their own look', () => {
   assert.equal(o.outside, true);
   assert.equal(o.name, 'your handlers');
   assert.equal(l.routes.length, 1);
-  const svg = renderMap(l, { id: 'm', componentsByKey: new Map(), noteCount: () => 0 });
-  assert.match(svg, /<g class="outside"><rect class="shape shape-plain"[^>]*\/><text class="plain-name"[^>]*>your handlers<\/text>/);
-  assert.deepEqual(balanceErrors(svg), []);
+  const map = mapDiagram(l, { id: 'm', componentsByKey: new Map(), noteCount: () => 0 });
+  assert.deepEqual(Object.keys(map.cells), ['a', 'b'], 'and no item of the page');
 });
 
 test('grid: the same thing twice is drawn once (the checks in resolve.mjs report it)', () => {
@@ -323,15 +322,11 @@ test('groups: a group over two rows gets no frame (the checks in resolve.mjs rep
   assert.equal(two.frames.size, 0);
 });
 
-test('groups: the frame and its title are drawn, and dim with the members', () => {
+test('groups: the map carries the frame, its title and its members', () => {
   const { rows, groups, conns } = adapters();
-  const l = layoutGrid(rows, conns, { groups });
-  const svg = renderMap(l, { id: 'm', componentsByKey: new Map(), highlight: ['host'], noteCount: () => 0 });
-  assert.match(svg, /<g class="frame dim"><rect[^>]*\/><\/g>/);
-  assert.match(svg, /<g class="frame dim"><text[^>]*>Adapters<\/text><\/g>/);
-  const lit = renderMap(l, { id: 'm', componentsByKey: new Map(), highlight: ['a1'], noteCount: () => 0 });
-  assert.match(lit, /<g class="frame"><rect/);
-  assert.deepEqual(balanceErrors(svg), []);
+  const map = mapDiagram(layoutGrid(rows, conns, { groups }), { id: 'm', componentsByKey: new Map(), highlight: ['host'], noteCount: () => 0 });
+  assert.deepEqual(map.layout.frames.map((f) => [f.title, f.members]), groups.map((g) => [g.title, g.items]));
+  assert.deepEqual(map.highlight, ['host']);
 });
 
 // ---- labels -------------------------------------------------------------------
@@ -345,8 +340,6 @@ test('labels sit beside their arrow on an opaque background, inside the canvas a
     for (const box of l.boxes.values()) assert.ok(!(b.x < box.x + box.w && b.x + b.w > box.x && b.y < box.y + box.h && b.y + b.h > box.y), `${r.key} on ${box.id}`);
     for (let i = 0; i + 1 < r.points.length; i++) assert.ok(!segmentCrossesBox(r.points[i], r.points[i + 1], b), `${r.key} on its own arrow`);
   }
-  const svg = renderMap(l, { id: 'm', componentsByKey: new Map(), noteCount: () => 0 });
-  assert.match(svg, /<rect class="label-bg"[^>]*\/><text class="edge-label"[^>]*>mounts<\/text>/);
 });
 
 // ---- the fixture map ---------------------------------------------------------------
@@ -370,24 +363,24 @@ test('the fixture map uses spans, empty cells, an outside name, subtitles, an ex
   for (const r of l.routes.filter((x) => x.kind === 'vertical')) assert.ok(straight(r) && overlapsInX(l.boxes.get(r.from), l.boxes.get(r.to)));
 });
 
-test('map svg: boxes link to entries, subtitles, kinds, labels, highlight, markers', () => {
-  const svg = renderMap(layoutMap(model, fullMap), {
+test('the map as the page carries it: what each box links to, says and previews, and its notes', () => {
+  const map = mapDiagram(layoutMap(model, fullMap), {
     id: 'm1',
     componentsByKey: model.componentsByKey,
     highlight: ['send-reminders'],
     noteCount: (k) => (k === 'billing-service' ? 2 : 0),
-    peek: (k) => ` data-peek="peek-component-${k}"`,
+    peek: (k) => `component-${k}`,
   });
-  assert.deepEqual(balanceErrors(svg), []);
-  assert.doesNotMatch(svg, /NaN|undefined|Infinity/);
-  assert.match(svg, /href="#component-billing-service" class="box dim" data-peek="peek-component-billing-service"/);
-  assert.match(svg, /<text class="box-sub"[^>]*>wording only<\/text>/);
-  assert.match(svg, />asks</);
-  for (const c of ['shape-build', 'shape-modify', 'shape-reuse', 'shape-external', 'shape-plain']) assert.match(svg, new RegExp(c));
-  assert.match(svg, /service · modify/);
-  assert.match(svg, /class="badge" data-peek="m1-notes-billing-service"[^>]*aria-label="2 notes on billing-service"/);
-  assert.match(svg, /<g class="outside dim">/);
-  assert.equal((svg.match(/class="box"/g) ?? []).length, 1);
+  assert.deepEqual(map, JSON.parse(JSON.stringify(map)), 'plain data');
+  const billing = map.cells['billing-service'];
+  assert.equal(billing.href, '#component-billing-service');
+  assert.equal(billing.peek, 'component-billing-service');
+  assert.equal(`${billing.kind} ${billing.shape}`, 'service modify');
+  assert.deepEqual(billing.notes, { count: 2, href: '#m1-notes', peek: 'm1-notes-billing-service' });
+  assert.ok(map.layout.boxes.some((b) => b.lines.includes('wording only')));
+  assert.ok(map.layout.routes.some((r) => r.label === 'asks'));
+  assert.deepEqual([...new Set(Object.values(map.cells).map((c) => c.shape))].sort(), ['build', 'external', 'modify', 'reuse']);
+  assert.ok(map.layout.boxes.some((b) => b.outside));
 });
 
 
@@ -398,14 +391,7 @@ test('flow: lifelines follow first mention and self steps loop', () => {
   const lay = layoutFlow(flow.steps);
   assert.deepEqual(lay.order.map(lay.title), ['bookkeeper', 'send-reminders', 'billing-service', 'write-reminder', 'email-provider']);
   assert.ok(lay.xs.every((x, i) => i === 0 || x > lay.xs[i - 1]));
-  const svg = renderFlow(flow.steps, { peek: (k) => ` data-peek="peek-component-${k}"` });
-  assert.deepEqual(balanceErrors(svg), []);
-  assert.doesNotMatch(svg, /NaN|undefined/);
-  assert.equal((svg.match(/class="lifeline"/g) ?? []).length, 5);
-  assert.equal((svg.match(/<g class="edge">/g) ?? []).length, 6);
-  assert.match(svg, /M[\d.]+ [\d.]+ L[\d.]+ [\d.]+ L[\d.]+ [\d.]+ L[\d.]+ [\d.]+"/);
-  assert.match(svg, /href="#component-write-reminder" class="box" data-peek="peek-component-write-reminder"/);
-  assert.match(svg, /<text class="plain-name"[^>]*>bookkeeper</);
+  assert.equal(lay.ys.length, 6);
 });
 
 test('grid: two arrows in opposite directions between boxes in one row are drawn apart', () => {

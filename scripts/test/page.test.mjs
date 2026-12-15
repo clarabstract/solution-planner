@@ -8,6 +8,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
+import { documentIn } from 'review-viewer/document-data.mjs';
 import { renderDocPage } from '../doc-page.mjs';
 import { loadSolution } from '../load.mjs';
 import { render } from '../render-review.mjs';
@@ -45,10 +46,11 @@ test('every id is unique and every in-page link has a target', () => {
   assert.deepEqual([...new Set(missing)], []);
 });
 
-test('every data-peek names an element on the page', () => {
-  const peeks = [...d.querySelectorAll('[data-peek]')].map((e) => e.getAttribute('data-peek'));
-  assert.ok(peeks.length);
-  assert.deepEqual([...new Set(peeks.filter((id) => !d.getElementById(id)))], []);
+test('what every box and badge of a diagram previews is on the page', () => {
+  const diagrams = documentIn(html).sections.flatMap((x) => x.blocks).filter((b) => b.drawn).map((b) => b.drawn);
+  const shown = diagrams.flatMap((g) => (g.cells ? Object.values(g.cells).flatMap((c) => [c, ...(c.notes ? [c.notes] : [])]) : g.steps.flatMap((x) => [x.from, x.to]).filter((e) => e.component)));
+  assert.ok(shown.length);
+  for (const { peek, href } of shown) assert.ok(d.getElementById(peek) ?? d.getElementById(href.slice(1)), peek);
 });
 
 test('title and top: "Review:" and the name, draft status, summary with references, counts', () => {
