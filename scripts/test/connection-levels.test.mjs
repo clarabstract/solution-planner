@@ -41,7 +41,7 @@ test('connections count toward the one-in-five Review budget', () => {
   assert.equal(attention(refs), '');
   // one more, and it is a connection: over the line
   const over = attention({ ...refs, [`solution-spec.connections.${m0.connections[0].key}`]: 'review' });
-  assert.match(over, new RegExp(`${atLimit + 1} of ${total} items are rated Review`));
+  assert.match(over, new RegExp(`${atLimit + 1} of ${total} items are rated Look`));
 });
 
 test('every rated item on the page carries the data-attention its rating gives', () => {

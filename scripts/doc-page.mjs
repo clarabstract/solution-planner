@@ -77,7 +77,7 @@ function noteLabel(n) {
   return `${n.kind.replace(/-/g, ' ')}: ${start}`;
 }
 
-const levelMark = (x) => (x.lvl === 'high' ? 'Review' : undefined);
+const levelMark = (x) => (x.lvl === 'high' ? 'Look' : undefined);
 const whyOf = (m, x) => (x.lvl === 'high' && x.why ? docText(m, x.why) : undefined);
 
 // ---- The context ---------------------------------------------------------------
@@ -154,11 +154,12 @@ const notesGroup = (cx, notes, here, extra = {}) => ({ block: 'items', group: 'l
 function counts(c) {
   const n = (v) => toList(v).length;
   const parts = [];
-  if (c.action === 'external') parts.push([n(c['relied-on-for']), 'relied on']);
-  else parts.push([n(c.owns), 'owns'], [n(c['does-not']), 'does-not']);
-  if (c.action === 'modify') parts.push([n(c.changes), n(c.changes) === 1 ? 'change' : 'changes']);
-  parts.push([c.requirementKeys.length, c.requirementKeys.length === 1 ? 'requirement' : 'requirements']);
-  return parts.filter(([k]) => k).map(([k, l]) => `${k} ${l}`).join(', ');
+  const one = (k, a, b) => (k === 1 ? a : b);
+  if (c.action === 'external') parts.push([n(c['relied-on-for']), (k) => one(k, 'thing relied on', 'things relied on')]);
+  else parts.push([n(c.owns), (k) => one(k, 'owned behaviour', 'owned behaviours')], [n(c['does-not']), (k) => one(k, 'exclusion', 'exclusions')]);
+  if (c.action === 'modify') parts.push([n(c.changes), (k) => one(k, 'change', 'changes')]);
+  parts.push([c.requirementKeys.length, (k) => one(k, 'requirement', 'requirements')]);
+  return parts.filter(([k]) => k).map(([k, l]) => `${k} ${l(k)}`).join(' · ');
 }
 
 // Owns or does-not: each line marked to check or routine where the presentation rates it.
@@ -255,6 +256,8 @@ function requirementItem(cx, r) {
   const { m } = cx;
   const owners = m.reqOwners.get(r.key) ?? [];
   const n = r.error ? 0 : countCases(r.items);
+  const casesText = r.error ? 'cases unavailable' : plural(n, 'test case');
+  const ownedText = owners.length === 0 ? 'owned by no component' : owners.length === 1 ? 'owned by 1 component' : `shared by ${owners.length} components`;
   const marker = markerBlock(cx, { type: 'requirement', key: r.key });
   return {
     id: itemId('requirement', r.key),
@@ -269,10 +272,10 @@ function requirementItem(cx, r) {
     ...target(cx, 'requirement', r.key),
     body: lit(r.statement),
     ...(marker ? { blocks: [marker] } : {}),
-    peek: { body: lit(r.statement), lines: [`Owners: ${owners.map((k) => `{${itemId('component', k)}}`).join(', ') || 'none'}`, r.error ? 'cases unavailable' : plural(n, 'case')] },
+    peek: { body: lit(r.statement), lines: [`Owners: ${owners.map((k) => `{${itemId('component', k)}}`).join(', ') || 'none'}`, casesText] },
     cases: {
       count: n,
-      summary: `${r.error ? 'cases unavailable' : plural(n, 'case')}, ${plural(owners.length, 'owner')}`,
+      summary: `${casesText} · ${ownedText}`,
       // only a high requirement's cases are reviewed up front; the rest say, quietly, that they weren't
       unreviewed: r.lvl !== 'high' && !r.error && n > 0,
       text: `Owners: ${owners.map((k) => `{${itemId('component', k)}}`).join(', ') || 'none'}`,
@@ -332,7 +335,7 @@ const mapLegend = (states) => ({
   external: 'external',
   outside: 'outside the plan',
   states: 'a state',
-  high: 'rated Review',
+  high: 'rated Look',
   low: 'rated Skip',
   notes: 'has notes',
   dim: 'not in focus',

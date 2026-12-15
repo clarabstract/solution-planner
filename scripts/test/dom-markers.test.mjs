@@ -53,5 +53,5 @@ test('a level on a note is marked for the viewer, with the item its rating would
   const page = renderDocPage(buildModel(l));
   const card = page.slice(page.indexOf(`data-target="note:${n.key}"`)).split('</aside>')[0];
   assert.match(card, /^[^>]* data-about="on:solution-spec\.components\.billing-service"/);
-  assert.match(card, /data-level-mark="">Review<\/span>/);
+  assert.match(card, /data-level-mark="">Look<\/span>/);
 });

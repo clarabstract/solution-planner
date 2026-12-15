@@ -321,7 +321,7 @@ function resolvePresentation(model, pres, tryRef, ratings = null) {
     const high = all.filter((x) => x.lvl === 'high').length + lines;
     if (all.length && high > all.length / 5) {
       const counted = lines ? ` (counting ${lines} flagged ${lines === 1 ? 'line' : 'lines'})` : '';
-      problems.attention.push(`${high} of ${all.length} items are rated Review, more than one in five; aim for about one in seven${counted}`);
+      problems.attention.push(`${high} of ${all.length} items are rated Look, more than one in five; aim for about one in seven${counted}`);
     }
   }
 

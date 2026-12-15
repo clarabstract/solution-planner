@@ -208,7 +208,7 @@ Small choices made while building, where the result differs from the text above:
 - **Tests:** the planner's stay, importing from the package; even the "pure viewer" ones start the server on the planner fixture. Step 3 gave the package its own tests against a stub adapter (a folder of notes), and `send-shortcut` moved there. Porting the rest is still to do.
 - **Two planner shims:** `scripts/review-server.mjs` (the package's `runCli` with the planner adapter, plus `stamp-ticks`) and `scripts/wake-claude-code.mjs` (the package's wake, with the planner adapter when the server names none). The server names its adapter to every wake in `REVIEW_ADAPTER`.
 - **The review folder stays `review`;** no `reviewDir` setting yet.
-- **Planner wording is still in the package** where the page shows it: "Ask the planner", "The plan has changed.", the revision banner, the answers file header, and the reference-shortening in two client scripts. Moving it into the adapter is part of step 4.
+- **Planner wording is still in the package** where the page shows it: "The plan has changed.", the revision banner, the answers file header, and the reference-shortening in two client scripts. Moving it into the adapter is part of step 4.
 - **Server reference:** the server half of `review-answers-format.md` is now the package's `docs/server.md`; the planner's file keeps the commands and what the planner needs, and links to it.
 
 ## 6. As built: first cut of steps 4 and 5

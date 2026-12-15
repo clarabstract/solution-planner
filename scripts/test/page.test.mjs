@@ -59,7 +59,7 @@ test('title and top: "Review:" and the name, draft status, summary with referenc
   assert.equal(top.querySelector('.kicker').textContent, 'Solution plan');
   assert.ok(top.querySelector('[data-left-count]'), 'a place for the live left-to-decide count');
   assert.ok(top.querySelector('.summary a.ref[href="#component-send-reminders"] > code'));
-  assert.match(d.querySelector('p.counts').textContent, /^5 components · 5 requirements, 7 cases · 11 notes · 5 items rated Skip/);
+  assert.match(d.querySelector('p.counts').textContent, /^5 components · 5 requirements, 7 test cases · 11 notes · 5 items rated Skip/);
   assert.equal(doc(page((l) => (l.isDraft = false))).querySelector('header.top .doc-status').textContent, 'Approved');
 });
 

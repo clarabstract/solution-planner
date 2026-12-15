@@ -14,12 +14,12 @@ const entriesOf = (loaded) => {
   return [...document.querySelectorAll('article.doc-requirement[id^="requirement-"]')].map((e) => [e, e.getAttribute('data-attention') ?? 'normal']);
 };
 
-test('the cases control says "unreviewed" on every requirement that is not high, and on no high one', () => {
+test('the cases control says "unchecked" on every requirement that is not high, and on no high one', () => {
   const entries = entriesOf(fixtureLoaded());
   assert.ok(entries.some((e) => e[1] === 'high') && entries.some((e) => e[1] !== 'high'));
   for (const [entry, level] of entries) {
     const state = entry.querySelector(':scope > details[data-cases-fold] > summary > [data-case-state]');
-    assert.equal(state?.textContent ?? null, level !== 'high' ? ' · unreviewed' : null, entry.id);
+    assert.equal(state?.textContent ?? null, level !== 'high' ? ' · unchecked' : null, entry.id);
   }
   // folded as before
   assert.equal(entries.filter(([e]) => e.querySelector(':scope > details[data-cases-fold][open]')).length, 0);
@@ -30,7 +30,7 @@ test('a requirement rated high through its group is high too: no mark', () => {
   rate(loaded, Object.fromEntries([...loaded.requirements.keys()].filter((k) => k.startsWith('remind.')).map((k) => [`requirements.${k}`, 'review'])));
   const grouped = entriesOf(loaded).filter(([e, level]) => level === 'high' && e.id.startsWith('requirement-remind.'));
   assert.ok(grouped.length > 1);
-  for (const [entry] of grouped) assert.doesNotMatch(entry.textContent, /unreviewed/);
+  for (const [entry] of grouped) assert.doesNotMatch(entry.textContent, /unchecked/);
 });
 
 // a requirement wherever it is drawn with its cases, found by its markers on either page
@@ -59,7 +59,7 @@ test(`"cases reviewed" and the missing-case box are made only for a high require
 test(`the widget counts and lists high requirements whose cases are not reviewed, and opens them`, async () => {
   const p = await servedPage();
   try {
-    const item = () => p.all('.pw-item').find((b) => /Read the 3 cases of remind\.at-most-weekly/.test(b.textContent));
+    const item = () => p.all('.pw-item').find((b) => /Read the 3 test cases of remind\.at-most-weekly/.test(b.textContent));
     assert.ok(item(), 'listed');
     const count = () => Number(p.all('.pw-tab')[0].textContent.match(/\((\d+)\)/)[1]);
     const before = count();

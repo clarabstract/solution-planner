@@ -171,7 +171,7 @@ export function compareCases(oldReq, newReq) {
 // ---- Items -------------------------------------------------------------------------
 
 // a level as the page says it: the rater's word for it
-export const LEVEL_NAME = { high: 'Review', normal: 'Maybe', low: 'Skip' };
+export const LEVEL_NAME = { high: 'Look', normal: 'Maybe', low: 'Skip' };
 
 const TYPE_ORDER = ['field', 'component', 'requirement', 'connection', 'constraint', 'no-go', 'note', 'attention', 'story'];
 const NOUN = { field: 'top-level field', component: 'component', requirement: 'requirement', connection: 'connection', constraint: 'constraint', 'no-go': 'no-go', note: 'note', story: 'story part', attention: 'attention level' };

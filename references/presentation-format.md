@@ -143,7 +143,7 @@ Write a note only when the person could reasonably decide differently, or would 
 
 ## Attention
 
-Every reviewable item has an attention level. Item levels come from the ratings file, `review/attention.json`, written by the attention-rater skill (see its SKILL.md), not from this presentation. The page says Review, Maybe and Skip; in its markup and in line flags they are `high`, normal and `low`. Skip is the default: an item is only shown at a higher level because the rater found a reason. An item with no rating (the rater hasn't run yet, or the item was added since) shows at normal with no level pill. Each rated item shows a level pill and a popup with the factors behind it. The reviewer can correct "already decided", impact and reviewer leverage there, and the item is re-rated with the rater's rule. Notes are rated too, under `notes.<key>`. A `level` written on a note is used only until the rater has rated it, and is reported.
+Every reviewable item has an attention level. Item levels come from the ratings file, `review/attention.json`, written by the attention-rater skill (see its SKILL.md), not from this presentation. The page says Look, Maybe and Skip (the ratings file says `review`, `maybe` and `skip`); in its markup and in line flags they are `high`, normal and `low`. Skip is the default: an item is only shown at a higher level because the rater found a reason. An item with no rating (the rater hasn't run yet, or the item was added since) shows at normal with no level pill. Each rated item shows a level pill and a popup with the factors behind it. The reviewer can correct "already decided", impact and reviewer leverage there, and the item is re-rated with the rater's rule. Notes are rated too, under `notes.<key>`. A `level` written on a note is used only until the rater has rated it, and is reported.
 
 The `attention` list holds only single-line flags. They emphasise one line inside a component, not an item level:
 
@@ -165,7 +165,7 @@ A `low` line is a routine one, and `why` is optional. It keeps its place in the 
 
 | Level (rating) | When | The page |
 | --- | --- | --- |
-| `high` (Review) | Getting it wrong is costly at these stakes, it's hard to reverse (a boundary, a contract, who owns data), you guessed with little to go on, or it's at odds with something the person said | Marks it, lists it first in a strip at the top, and shows its statement or purpose with the reason; its details and cases are still a click away |
+| `high` (Look) | Getting it wrong is costly at these stakes, it's hard to reverse (a boundary, a contract, who owns data), you guessed with little to go on, or it's at odds with something the person said | Marks it, lists it first in a strip at the top, and shows its statement or purpose with the reason; its details and cases are still a click away |
 | normal (Maybe) | Everything else | Shows one line, with the rest a click away. A note is short already, so it's shown whole |
 | `low` (Skip) | It's conventional, cheap to change later, or follows mechanically from something already reviewed, and nobody would overrule it | Folds it into a count, such as "12 routine items", that opens on demand |
 

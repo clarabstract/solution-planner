@@ -118,7 +118,7 @@ test('line flag check: flagged lines count towards too much rated high', () => {
   assert.deepEqual(buildModel(fixtureLoaded()).problems.attention, []);
   // the fixture has 28 items (4 are connections) and 4 high; two flagged lines make 6, one more than a fifth
   const second = { ...FLAG, on: C('send-reminders', 'does-not'), item: 'store history' };
-  assert.match(attention(FLAG, second), /^6 of 28 items are rated Review, more than one in five; aim for about one in seven \(counting 2 flagged lines\)$/);
+  assert.match(attention(FLAG, second), /^6 of 28 items are rated Look, more than one in five; aim for about one in seven \(counting 2 flagged lines\)$/);
 });
 
 test('line flag: the line and why are escaped', () => {
