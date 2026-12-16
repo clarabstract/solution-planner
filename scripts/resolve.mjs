@@ -157,6 +157,7 @@ export function buildModel(loaded) {
     name: text(spec.solution) || 'unnamed-solution',
     isDraft: loaded.isDraft,
     presentationDraft: Boolean(loaded.presentationDraft),
+    causes: loaded.causes ?? new Map(), // the finding each item was last changed because of
     spec,
     index,
     components,

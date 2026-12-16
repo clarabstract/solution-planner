@@ -532,6 +532,18 @@ function checksSection(cx) {
   return { key: 'checks', dom: 'checks', target: null, group: 'Checks', title: 'Check results', blocks };
 }
 
+// On each item a finding made the planner change, which one: under its head,
+// where the reader sees it whether or not the rest is folded.
+function withCauses(sections, causes) {
+  const inBlock = (b) => (b.block !== 'items' ? b : { ...b, items: b.items.map((item) => {
+    const cause = item.target?.on != null && causes?.get(item.target.on);
+    const blocks = item.blocks?.map(inBlock);
+    if (!cause) return blocks ? { ...item, blocks } : item;
+    return { ...item, blocks: [{ block: 'prose', lead: true, text: `Changed because of the finding ${lit(`\`${cause.finding}\``)} in ${lit(`\`${cause.package}\``)}.` }, ...(blocks ?? [])] };
+  }) });
+  return causes?.size ? sections.map((s) => ({ ...s, blocks: s.blocks.map(inBlock) })) : sections;
+}
+
 // ---- The document ----------------------------------------------------------------
 
 // The ReviewDoc for a model. `served`: the review server's page (map note
@@ -571,7 +583,7 @@ export function toDoc(model, { served = false } = {}) {
     counts: countLine(m),
     ...(folded ? { countsLink: { text: `${plural(folded, 'item')} rated Skip, folded`, dom: 'folded' } } : {}),
     numbered: true,
-    sections: [...sections, ...referenceSections(cx), checksSection(cx)],
+    sections: withCauses([...sections, ...referenceSections(cx), checksSection(cx)], m.causes),
   };
 }
 

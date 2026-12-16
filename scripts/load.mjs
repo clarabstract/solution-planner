@@ -6,7 +6,7 @@ import { parse } from 'yaml';
 import { AstBuilder, GherkinClassicTokenMatcher, Parser } from '@cucumber/gherkin';
 import { IdGenerator } from '@cucumber/messages';
 import { folderReader } from 'review-viewer/readers.mjs';
-import { readRatings } from 'review-viewer/attention.mjs';
+import { PROVENANCE_FILE, readRatings } from 'review-viewer/attention.mjs';
 import { isObject } from './util.mjs';
 
 export class LoadError extends Error {}
@@ -187,6 +187,19 @@ export function readItemRatings(dir, reader, problems) {
   }
 }
 
+// Which items were changed because of a finding, from the provenance record:
+// reference -> { finding, package } (attention-rater's provenance-format.md,
+// "What made a plan change"). Empty without a record, or one that can't be
+// read: the review server says so when it matters.
+export function readCauses(reader) {
+  let record = null;
+  try {
+    record = reader.exists(PROVENANCE_FILE) ? parse(reader.read(PROVENANCE_FILE), { logLevel: 'silent' }) : null;
+  } catch {}
+  const said = (v) => typeof v === 'string' && v.trim() !== '';
+  return new Map(Object.entries(isObject(record) ? record : {}).filter(([, e]) => isObject(e?.because) && said(e.because.finding) && said(e.because.package)).map(([ref, e]) => [ref, e.because]));
+}
+
 // `reader` defaults to the disk; the review server passes the copy it holds
 // while a revision is in progress (review-revision.mjs).
 export function loadSolution(dir, reader = fsReader(dir)) {
@@ -195,5 +208,5 @@ export function loadSolution(dir, reader = fsReader(dir)) {
   const loadProblems = [];
   const requirements = readRequirements(reader, loadProblems);
   const ratings = readItemRatings(dir, reader, loadProblems);
-  return { dir, specFile, isDraft, spec, presentation, presentationDraft, requirements, ratings, loadProblems };
+  return { dir, specFile, isDraft, spec, presentation, presentationDraft, requirements, ratings, causes: readCauses(reader), loadProblems };
 }
