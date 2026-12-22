@@ -9,7 +9,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadRater } from 'review-viewer/attention.mjs';
 import { LoadError, loadSolution, plannerReader } from './load.mjs';
-import { changesTags } from 'review-viewer/review-doc.mjs';
 import { buildDocComparison } from './diff-doc.mjs';
 import { renderDocPage } from './doc-page.mjs';
 import { linkOf } from './links.mjs';
@@ -60,9 +59,8 @@ export default {
   linkOf: (model) => (name, { code }) => (code ? null : linkOf(model, name)),
 
   // "What changed": the planner's comparison for a source, in the shape the
-  // viewer's bundle draws (diff-doc.mjs), and what goes before </body> for it.
+  // viewer's bundle draws (diff-doc.mjs).
   compare: (dir, source, reader) => buildDocComparison(dir, source, reader),
-  changesTags: ({ files, ...cfg }) => changesTags(cfg),
 
   answerer: {
     // what a session that knows only what's on disk reads before its first answer

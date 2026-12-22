@@ -508,9 +508,9 @@ test('reload: a render error shows an error page that also reloads, and fixing i
     const r = await fetch(s.url);
     assert.equal(r.status, 500);
     const page = await r.text();
-    assert.match(page, /can't be rendered/);
+    assert.match(page, /can’t be rendered/);
     assert.match(page, /Cannot parse the solution spec/);
-    assert.match(page, /window\.REVIEW_SERVER = \{"error":true\}/);
+    assert.match(page, /window\.REVIEW_SERVER = \{"error":true,/);
     assert.equal(codeOf(await query(s, REVIEW)), 'UNAVAILABLE');
     assert.equal(codeOf(await answer(s, { target: 'note:no-sms', verdict: 'accept' })), 'UNAVAILABLE');
     // the stream starts with FilesChanged while the files can't be read; the fix is the one that says they can

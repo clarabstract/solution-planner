@@ -34,7 +34,7 @@ test(`the served page has Ask and Comment on the planner's targets; the static e
 test(`the error page has no item actions`, async () => {
   const p = await servedPage({ broken: true });
   try {
-    assert.match(p.html, /The page can't be rendered/);
+    assert.match(p.html, /The page can’t be rendered/);
     assert.ok(!p.q('.ia-acts'), 'no item actions');
     assert.ok(!p.q('.ia-panel'), 'no panel');
   } finally {

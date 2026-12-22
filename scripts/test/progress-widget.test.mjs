@@ -35,7 +35,7 @@ test(`the served page runs the progress widget; the static export has no review 
 test(`the error page has the client but not the progress widget`, async () => {
   const p = await servedPage({ broken: true });
   try {
-    assert.match(p.html, /The page can't be rendered/);
+    assert.match(p.html, /The page can’t be rendered/);
     assert.equal((p.html.match(/<script data-review-client>/g) || []).length, 1);
     assert.ok(!p.q('.pw-pill'), 'no pill');
     assert.ok(!p.q('.pw-panel'), 'no panel');
