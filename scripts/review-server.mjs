@@ -15,7 +15,7 @@
 // The first serves the review page, rendered fresh from the files on each
 // request, tells the page when spec/ or the presentation changes, and keeps
 // the reviewer's answers and questions in review/answers.yaml and
-// review/questions.yaml. The second waits for the page's questions, the
+// review/questions.yaml (their "cases reviewed" ticks in review/ticks.yaml). The second waits for the page's questions, the
 // third writes the planner's reply to one (a find-decision question's reply
 // proposes a quote with --propose-quote), the fourth the planner's outcome
 // on an answer. The next two mark a revision in progress, during which the

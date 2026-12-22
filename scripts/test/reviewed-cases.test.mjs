@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { parse } from 'yaml';
-import { casesState, stampReviewed } from 'review-viewer/review-files.mjs';
+import { casesState, readAnswers, readReview, readTicks, stampReviewed } from 'review-viewer/review-files.mjs';
 import { casesHash, targetsOf } from '../review-targets.mjs';
 import { buildModel } from '../resolve.mjs';
 import { startServer } from '../review-server.mjs';
@@ -44,7 +44,9 @@ const answer = (s, input, seenVersion) => query(s, 'mutation($input: AnswerInput
 const entryOf = (st) => st.answers.find((a) => a.on === ON);
 // the entry as an answer input: the target, and the fields it holds
 const inputOf = ({ on, cases, comment }) => ({ target: `on:${on}`, ...(cases ? { cases } : {}), ...(comment ? { comment } : {}) });
-const fileEntry = (dir) => parse(readFileSync(path.join(dir, 'review', 'answers.yaml'), 'utf8')).answers.find((a) => a.on === ON);
+// the entry as the files have it: answers.yaml's, with ticks.yaml's tick joined in (review-viewer v0.21.0)
+const fileEntry = (dir) => readReview(path.join(dir, 'review')).find((a) => a.on === ON);
+const tickInAnswers = (dir) => readAnswers(path.join(dir, 'review')).some((a) => a.on === ON && (a.cases || a['reviewed-hash']));
 
 // Waits for the server to see a change on disk.
 async function until(s, check) {
@@ -104,6 +106,8 @@ test('a tick made on the page, then the requirement reworded: the page shows it 
     let r = await answer(s, { target: `on:${ON}`, cases: 'reviewed' }, version);
     assert.equal(r.errors, null, JSON.stringify(r.errors));
     assert.match(fileEntry(dir)['reviewed-hash'], /^[\w-]{16}$/);
+    assert.equal(readTicks(path.join(dir, 'review')).find((t) => t.on === ON)['reviewed-hash'], fileEntry(dir)['reviewed-hash'], 'in ticks.yaml');
+    assert.ok(!tickInAnswers(dir), 'not in answers.yaml');
     assert.equal(fileEntry(dir).seen, undefined, 'the version is not stored');
     assert.equal(entryOf(await state(s)).casesChanged, null);
 
@@ -142,12 +146,15 @@ test('a tick saved before hashes were recorded shows as unrecorded, and untickin
   try {
     const st = await state(s);
     assert.equal(entryOf(st).casesChanged, 'unrecorded');
+    assert.ok(!tickInAnswers(dir), 'the server moved the old tick out of answers.yaml');
+    assert.deepEqual(readTicks(path.join(dir, 'review')), [{ on: ON, cases: 'reviewed' }]);
     let r = await answer(s, { target: `on:${ON}`, cases: 'reviewed' }, st.version);
     assert.equal(r.errors, null, JSON.stringify(r.errors));
     assert.ok(fileEntry(dir)['reviewed-hash']);
     r = await answer(s, { target: `on:${ON}`, comment: 'Not yet.' });
     assert.equal(r.errors, null, JSON.stringify(r.errors));
     assert.deepEqual(fileEntry(dir), { on: ON, comment: 'Not yet.' });
+    assert.deepEqual(readTicks(path.join(dir, 'review')), [], 'unticking takes the tick out of ticks.yaml');
   } finally {
     await s.close();
   }

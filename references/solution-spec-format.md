@@ -34,7 +34,8 @@ Everything approved is under `spec/`, and only that: it's what later stages read
     presentation.yaml            presentation.draft.yaml in a revision
     provenance.yaml              record, committed
     attention.json               record, committed
-    answers.yaml                 record, committed: verdicts and cases ticks
+    answers.yaml                 record, committed: verdicts
+    ticks.yaml                   record, committed: "cases reviewed" ticks, written by the server
     questions.yaml               working file
     seen.yaml                    which replies each reviewer has read; kept, never applied
     index.html                   generated
@@ -47,7 +48,7 @@ Everything approved is under `spec/`, and only that: it's what later stages read
   .gitignore
 ```
 
-`findings/` exists only while a finding is open. `review/` holds the [presentation](presentation-format.md), which says how to walk a person through the plan, the provenance record and the attention-rater's ratings (formats in the attention-rater skill), and the files the review server writes (see [review-answers-format.md](review-answers-format.md)). The presentation, the provenance record, the ratings and the reviewer's answers (`answers.yaml`: their verdicts and "cases reviewed" ticks) are part of the record and are committed. Everything else in `review/` is generated or working state, so `.gitignore` keeps it out of version control. For the rest of the root, see [Keeping cases out of later work](#keeping-cases-out-of-later-work).
+`findings/` exists only while a finding is open. `review/` holds the [presentation](presentation-format.md), which says how to walk a person through the plan, the provenance record and the attention-rater's ratings (formats in the attention-rater skill), and the files the review server writes (see [review-answers-format.md](review-answers-format.md)). The presentation, the provenance record, the ratings, the reviewer's answers (`answers.yaml`: their verdicts) and their ticks (`ticks.yaml`: their "cases reviewed" ticks) are part of the record and are committed. Everything else in `review/` is generated or working state, so `.gitignore` keeps it out of version control. For the rest of the root, see [Keeping cases out of later work](#keeping-cases-out-of-later-work).
 
 ## Top-level fields
 

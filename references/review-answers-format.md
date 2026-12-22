@@ -1,14 +1,14 @@
 # Review answers format
 
-While a person reviews a plan in the review server, what they say is kept in two YAML files in the `review/` folder of the [solution folder](solution-spec-format.md#the-solution-folder): `answers.yaml`, their verdicts and comments, and `questions.yaml`, what they asked and the planner's replies. The server writes both; nobody edits them by hand while it runs.
+While a person reviews a plan in the review server, what they say is kept in three YAML files in the `review/` folder of the [solution folder](solution-spec-format.md#the-solution-folder): `answers.yaml`, their verdicts and comments, `ticks.yaml`, their "cases reviewed" ticks (see [Ticks](#ticks-ticksyaml)), and `questions.yaml`, what they asked and the planner's replies. The server writes all three; nobody edits them by hand while it runs.
 
-The planner reads `answers.yaml`, applies it to the spec and the [presentation](presentation-format.md), and removes from it the entries it has applied, and deletes `questions.yaml` once nothing in it is still open. `questions.yaml` is a working file, like a finding, and is never checked in. `answers.yaml` is a record and is committed: what stays in it after the planner has applied the rest is the person's verdicts on what is still on the page and their "cases reviewed" ticks, and nothing else holds those. The server writes the file and never commits it; the planner does, with `scripts/commit-records.mjs` (see "Review records" in [SKILL.md](../SKILL.md#review-records)). The comment the server writes at the top of the file still says never to check it in. That line is out of date.
+The planner reads `answers.yaml`, applies it to the spec and the [presentation](presentation-format.md), and removes from it the entries it has applied, and deletes `questions.yaml` once nothing in it is still open. `questions.yaml` is a working file, like a finding, and is never checked in. `answers.yaml` is a record and is committed: what stays in it after the planner has applied the rest is the person's verdicts on what is still on the page, and nothing else holds those. `ticks.yaml` is a record too, committed the same way, and the planner never edits or deletes it. The server writes the file and never commits it; the planner does, with `scripts/commit-records.mjs` (see "Review records" in [SKILL.md](../SKILL.md#review-records)). The comment the server writes at the top of the file still says never to check it in. That line is out of date.
 
-Applying `answers.yaml` means writing an [outcome](#outcomes) for every comment and every overruled choice, saying what changed or why nothing did. The planner removes an entry only once the person has seen its outcome, and never one for something still on the page: the page keeps the person's verdicts on a note that stays and the cases tick on a requirement here, so deleting the whole file shows them as undecided again. The file is deleted when nothing in it is left, and the deletion committed.
+Applying `answers.yaml` means writing an [outcome](#outcomes) for every comment and every overruled choice, saying what changed or why nothing did. The planner removes an entry only once the person has seen its outcome, and never one for something still on the page: the page keeps the person's verdicts on a note that stays here, so deleting the whole file shows them as undecided again. Deleting `answers.yaml` never touches the ticks. The file is deleted when nothing in it is left, and the deletion committed.
 
 ## The review server
 
-`scripts/review-server.mjs` in the skill serves the review page from the files, rendered fresh on each request with the same renderer as `render-review.mjs`, which stays the static export. It is the review viewer's server (the `review-viewer` package, installed with the skill's other dependencies) with the planner's adapter, `scripts/review-adapter.mjs`. How the server behaves (its output, the token, watching, waking and what it refuses) is described once, in the package's [server reference](https://github.com/clarabstract/review-viewer/blob/v0.1.1/docs/server.md), also at `scripts/node_modules/review-viewer/docs/server.md` once installed. What follows is what the planner needs to run it.
+`scripts/review-server.mjs` in the skill serves the review page from the files, rendered fresh on each request with the same renderer as `render-review.mjs`, which stays the static export. It is the review viewer's server (the `review-viewer` package, installed with the skill's other dependencies) with the planner's adapter, `scripts/review-adapter.mjs`. How the server behaves (its output, the token, watching, waking and what it refuses) is described once, in the package's [server reference](https://github.com/clarabstract/review-viewer/blob/v0.26.0/docs/server.md), also at `scripts/node_modules/review-viewer/docs/server.md` once installed. What follows is what the planner needs to run it.
 
 ```
 node scripts/review-server.mjs <solution folder> [--port n] [--name <name>] [--allow-host <name>.ts.net]... [--wake-command "<command line>"] [--wake-timeout <seconds>] [--session-id <id>] [--session-title <title>]
@@ -61,7 +61,6 @@ answers:
   - note: tenant-choice-over-mcp
     answer: A tenant parameter on every tool.
   - on: requirements.auth.valid-token
-    cases: reviewed
     missing:
       - a token whose audience is another service
   - on: solution-spec.components.graphql-to-rest
@@ -76,24 +75,41 @@ One entry per target, under `answers`. Each entry names its target with exactly 
 | --- | --- | --- |
 | A note, other than `unresolved` | `verdict` | `accept` or `overrule` |
 | An `unresolved` note | `answer` | The reviewer's answer to the question, as text |
-| A requirement | `cases` | `reviewed` once the reviewer has read its cases. The page asks this only of a `high` requirement; one already saved on another is kept and shown. It counts only while `reviewed-hash` matches the requirement as it is now; see [What a tick is for](#what-a-tick-is-for) |
-| | `missing` | Cases the reviewer thinks are missing, as a list of text. Added on the page only to a `high` requirement; saved ones show on any |
+| A requirement | `missing` | Cases the reviewer thinks are missing, as a list of text. Added on the page only to a `high` requirement; saved ones show on any |
 | Anything | `comment` | Free text |
 | An item the attention-rater rated | `factors` | Corrections to the rater's factors, such as `factors: { impact: medium }`. Written from the page's factor popup. Logged by [`calibrate`](#calibrating) |
 | | `decision` | A decision the reviewer says they already made, recorded from the popup: `{ quote, date, how: found | typed, question? }`. The server has already written it into `review/provenance.yaml` as `told` and corrected `decided` to yes; see [Already decided](#already-decided-find-where-i-said-it). Nothing to apply but keeping the provenance change |
 | Anything, written by the planner | `outcome` | What was done about the entry. Written like a reply: the Markdown subset described under `reply` below |
 | | `resolved` | When the outcome was written, in ISO 8601 UTC |
 | A finding, written with its outcome | `status` | What became of the finding: `fixed`, `moot` or `not-fixed` (the outcome command's `--status`) |
-| A requirement, written by the server | `reviewed-hash` | A hash of the requirement's title, statement, background and cases as they were when the reviewer ticked `cases`. Never taken from the page |
 | Anything, written by the server | `proposed-by` | The id of the question whose [proposed answer](#proposed-answers) the reviewer recorded here with one click: the fields that proposal set came from it, not from the reviewer's typing. It goes as soon as the reviewer changes the verdict, answer or comment |
 
 A note's other fields are `comment` only; a component, connection, constraint, no-go or part of the walkthrough takes only `comment`.
+
+### Ticks: ticks.yaml
+
+The reviewer's "cases reviewed" ticks are in `review/ticks.yaml`, not in `answers.yaml` (review-viewer v0.21.0 on). Only the review server writes it; the server and its API join each tick into the requirement's answer, so the page and `api/state` show one entry per target as before. A page older than v0.21.0 saved ticks in `answers.yaml`; the server moves them to `ticks.yaml` the first time it reads the folder, and so does `stamp-ticks`.
+
+```yaml
+ticks:
+  - on: requirements.auth.valid-token
+    cases: reviewed
+    reviewed-hash: 4gitJDxBLrw3UyVv
+```
+
+| Field | Holds |
+| --- | --- |
+| `on` | The requirement |
+| `cases` | `reviewed` once the reviewer has read its cases. The page asks this only of a `high` requirement; one already saved on another is kept and shown. It counts only while `reviewed-hash` matches the requirement as it is now; see [What a tick is for](#what-a-tick-is-for) |
+| `reviewed-hash` | Written by the server: a hash of the requirement's title, statement, background and cases as they were when the reviewer ticked `cases`. Never taken from the page |
+
+To read ticks from a script, use `readTicks` or `readReview` (the answers with their ticks joined in) from `review-viewer/review-files.mjs`, never `answers.yaml` alone.
 
 ### What a tick is for
 
 A `cases: reviewed` tick is for the requirement as it read when it was made. When the reviewer ticks the box, the page sends the version of the plan it was drawn from (`seen`, never stored); the server refuses the tick if the plan has changed since ("Reload to read the cases as they are now"), and otherwise stores `reviewed-hash`, worked out from the plan it is showing (the [held copy](#revisions-in-progress) during a revision). A save that doesn't tick the box keeps the hash on file, so a comment or a missing case never makes an old tick current; clearing the tick removes it. The requirement's tags and attention level aren't in the hash.
 
-Once the title, statement, background or any case changes, the tick no longer counts. It stays in the file, but the page shows the box unticked with "Changed since you marked the cases checked", the reference entry says "changed since checked" instead of "unchecked", and the to-do list asks to read the cases again. A tick with no `reviewed-hash` (saved before the server recorded one) is treated the same way, with its own wording. To bring such ticks forward, the planner runs `node scripts/review-server.mjs stamp-ticks <solution folder> --as-of <commit>[,<commit>...]` once, with the server stopped: each unhashed tick gets the hash of its requirement at the first named commit that has it, so a tick on a requirement that changed after that commit still shows as changed. Nothing on file says when an old tick was made, so name the commit the reviewer was looking at (usually the last approved one), never a later one; `--dry-run` lists what it would stamp. The server's state marks such entries with `casesChanged: changed | unrecorded` (worked out, never stored), and stderr says, for each, that the cases of that requirement are marked reviewed but count as unreviewed. When applying the file, count a `high` requirement as reviewed only if the server doesn't report it so. The page doesn't yet show what changed since the tick; the "what changed" view, compared with the commit the review was made on, does.
+Once the title, statement, background or any case changes, the tick no longer counts. It stays in the file, but the page shows the box unticked with "Changed since you marked the cases checked", the reference entry says "changed since checked" instead of "unchecked", and the to-do list asks to read the cases again. A tick with no `reviewed-hash` (saved before the server recorded one) is treated the same way, with its own wording. To bring such ticks forward, the planner runs `node scripts/review-server.mjs stamp-ticks <solution folder> --as-of <commit>[,<commit>...]` once, with the server stopped: it first moves any ticks still in `answers.yaml` into `ticks.yaml`, then each unhashed tick there gets the hash of its requirement at the first named commit that has it, so a tick on a requirement that changed after that commit still shows as changed. Nothing on file says when an old tick was made, so name the commit the reviewer was looking at (usually the last approved one), never a later one; `--dry-run` lists what it would stamp, and moves nothing. The server's state marks such entries with `casesChanged: changed | unrecorded` (worked out, never stored), and stderr says, for each, that the cases of that requirement are marked reviewed but count as unreviewed. When applying the file, count a `high` requirement as reviewed only if the server doesn't report it so. The page doesn't yet show what changed since the tick; the "what changed" view, compared with the commit the review was made on, does.
 
 **Entries that no longer fit** are kept, never dropped. If a note's key, an item or a section is gone, or a note changed kind so its field no longer applies, the server keeps the entry, prints it to stderr, and the page lists it. The planner reports each one when applying the file.
 
@@ -251,4 +267,4 @@ A section without a `key` is addressed by its title, so retitling it orphans its
 
 ## What the server refuses
 
-It writes only the files above, `review/seen.yaml` (which replies and outcomes each reviewer has opened, so the page's "new" badges agree across their devices; the planner neither applies nor deletes it) and `review/server.json`, and refuses any request from another host, any write from another origin or not sent as JSON, any request over 64 KB, or naming a target that doesn't resolve. The [server reference](https://github.com/clarabstract/review-viewer/blob/v0.1.1/docs/server.md#what-the-server-refuses) has the full list.
+It writes only the files above, `review/seen.yaml` (which replies and outcomes each reviewer has opened, so the page's "new" badges agree across their devices; the planner neither applies nor deletes it) and `review/server.json`, and refuses any request from another host, any write from another origin or not sent as JSON, any request over 64 KB, or naming a target that doesn't resolve. The [server reference](https://github.com/clarabstract/review-viewer/blob/v0.26.0/docs/server.md#what-the-server-refuses) has the full list.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, cpSync, mkdirSync, readdirSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,7 @@ mkdirSync(TMP, { recursive: true });
 process.env.GIT_CEILING_DIRECTORIES = TMP;
 const { stampLegacyTicks } = await import('../stamp-ticks.mjs');
 const { loadSolution } = await import('../load.mjs');
-const { casesState, readAnswers } = await import('review-viewer/review-files.mjs');
+const { casesState, readAnswers, readReview, readTicks } = await import('review-viewer/review-files.mjs');
 
 const made = [];
 after(() => {
@@ -31,9 +31,11 @@ const { buildModel } = await import('../resolve.mjs');
 const { targetsOf } = await import('../review-targets.mjs');
 const model = (dir) => targetsOf(buildModel(loadSolution(dir)));
 
-// Two ticks saved before hashes were recorded. One requirement's wording
+// Three ticks saved before hashes were recorded. One requirement's wording
 // changes in a later commit, the other's doesn't; a third is added after.
-function setUp() {
+// `where` is the file they were saved in: answers.yaml (a page before
+// review-viewer v0.21.0) or ticks.yaml.
+function setUp(where = 'answers') {
   const dir = path.join(TMP, `ticks-${process.pid}-${made.length}`);
   made.push(dir);
   cpSync(FIXTURE, dir, { recursive: true });
@@ -47,7 +49,7 @@ function setUp() {
   g(dir, 'commit', '-q', '-m', 'revised');
   const revised = g(dir, 'rev-parse', 'HEAD');
   mkdirSync(path.join(dir, 'review'), { recursive: true });
-  writeFileSync(path.join(dir, 'review', 'answers.yaml'), stringify({ answers: [
+  writeFileSync(path.join(dir, 'review', `${where}.yaml`), stringify({ [where]: [
     { on: 'requirements.remind.after-a-week', cases: 'reviewed' },
     { on: 'requirements.remind.at-most-weekly', cases: 'reviewed' },
     { on: 'requirements.remind.brand-new', cases: 'reviewed' },
@@ -55,12 +57,34 @@ function setUp() {
   return { dir, ticked, revised };
 }
 
-const states = (dir) => Object.fromEntries(readAnswers(path.join(dir, 'review'))
+// the ticks as the server has them: answers.yaml's entries with ticks.yaml's joined in
+const states = (dir) => Object.fromEntries(readReview(path.join(dir, 'review'))
   .map((e) => [e.on, casesState(model(dir), e)]));
+const fileText = (dir, f) => { const p = path.join(dir, 'review', f); return existsSync(p) ? readFileSync(p, 'utf8') : null; };
 
 test('without a hash every tick counts as unrecorded', () => {
-  const { dir } = setUp();
+  const { dir } = setUp('ticks');
   assert.deepEqual(Object.values(states(dir)), ['unrecorded', 'unrecorded', 'unrecorded']);
+});
+
+test('ticks in ticks.yaml are stamped there, and answers.yaml is not made', async () => {
+  const { dir, ticked } = setUp('ticks');
+  const { stamped } = await stampLegacyTicks(dir, [ticked]);
+  assert.equal(stamped.length, 2);
+  assert.equal(readTicks(path.join(dir, 'review')).filter((t) => t['reviewed-hash']).length, 2);
+  assert.equal(fileText(dir, 'answers.yaml'), null);
+  assert.equal(states(dir)['requirements.remind.at-most-weekly'], null);
+});
+
+test('ticks an older page left in answers.yaml are moved to ticks.yaml and stamped there', async () => {
+  const { dir, ticked } = setUp('answers');
+  await stampLegacyTicks(dir, [ticked]);
+  assert.ok(!readAnswers(path.join(dir, 'review')).some((e) => e.cases), 'no tick left in answers.yaml');
+  assert.deepEqual(readTicks(path.join(dir, 'review')).map((t) => [t.on, Boolean(t['reviewed-hash'])]), [
+    ['requirements.remind.after-a-week', true],
+    ['requirements.remind.at-most-weekly', true],
+    ['requirements.remind.brand-new', false],
+  ]);
 });
 
 test('stamping at the commit reviewed keeps unchanged ticks and flags the changed one', async () => {
@@ -86,8 +110,17 @@ test('a later commit is used only for a requirement the earlier one lacks', asyn
 test('a hash already on file is never replaced, and a dry run writes nothing', async () => {
   const { dir, ticked, revised } = setUp();
   await stampLegacyTicks(dir, [ticked]);
-  const before = readAnswers(path.join(dir, 'review'));
+  const before = [fileText(dir, 'answers.yaml'), fileText(dir, 'ticks.yaml')];
   const { stamped } = await stampLegacyTicks(dir, [revised], { write: false });
   assert.deepEqual(stamped.map((x) => x.on), ['requirements.remind.brand-new']);
-  assert.deepEqual(readAnswers(path.join(dir, 'review')), before);
+  assert.deepEqual([fileText(dir, 'answers.yaml'), fileText(dir, 'ticks.yaml')], before);
+});
+
+test('a dry run sees ticks still in answers.yaml without moving them', async () => {
+  const { dir, ticked } = setUp('answers');
+  const before = [fileText(dir, 'answers.yaml'), fileText(dir, 'ticks.yaml')];
+  const { stamped, left } = await stampLegacyTicks(dir, [ticked], { write: false });
+  assert.equal(stamped.length, 2);
+  assert.deepEqual(left, ['requirements.remind.brand-new']);
+  assert.deepEqual([fileText(dir, 'answers.yaml'), fileText(dir, 'ticks.yaml')], before);
 });

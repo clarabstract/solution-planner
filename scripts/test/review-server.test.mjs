@@ -327,7 +327,7 @@ test('answers: each kind of target round-trips through the file and survives a r
     const expected = [
       { note: 'wording-is-a-skill', verdict: 'accept' },
       { note: 'billing-roadmap-owner', answer: 'The billing team.' },
-      { on: 'requirements.remind.after-a-week', cases: 'reviewed', missing: ['an invoice due on a holiday'] },
+      { on: 'requirements.remind.after-a-week', missing: ['an invoice due on a holiday'] },
       { on: 'solution-spec.components.send-reminders', comment: 'Fine.' },
       { on: 'solution-spec.connections.script-reads-billing', comment: 'c' },
       { on: 'solution-spec.constraints.existing-billing', comment: 'c' },
@@ -338,8 +338,10 @@ test('answers: each kind of target round-trips through the file and survives a r
     ];
     assert.deepEqual(yamlOf(answersFile(s)).answers, expected);
     assert.match(readFileSync(answersFile(s), 'utf8'), /^# .*\n# Write an outcome with/);
+    // the tick is in a record of its own (review-viewer v0.21.0), joined into the answer by the server
+    assert.deepEqual(yamlOf(path.join(s.dir, 'review', 'ticks.yaml')).ticks, [{ on: 'requirements.remind.after-a-week', cases: 'reviewed' }]);
     // a tick sent without the page version it was made on records nothing of what was read, so the page asks again
-    const shown = expected.map((e) => (e.cases ? { ...e, casesChanged: 'unrecorded' } : e));
+    const shown = expected.map((e) => (e.on === 'requirements.remind.after-a-week' ? { on: e.on, cases: 'reviewed', missing: e.missing, casesChanged: 'unrecorded' } : e));
     assert.deepEqual((await state(s)).answers, shown);
     await s.close();
     s = await serve(dir);

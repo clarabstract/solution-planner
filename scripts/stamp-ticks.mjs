@@ -11,11 +11,16 @@
 // The result is only as good as the refs: name the commit the reviewer was
 // looking at, never a later one, or a change made after the tick would be
 // taken as reviewed.
+//
+// Ticks live in review/ticks.yaml (review-viewer v0.21.0 on). Ticks an older
+// page saved in answers.yaml are moved there first, as the review server
+// does the first time it reads the folder, so both kinds are stamped.
 import path from 'node:path';
 import { plannerReader, readRequirements } from './load.mjs';
 import { readerAtRef } from 'review-viewer/diff-sources.mjs';
 import { PLAN_FILES } from './plan-files.mjs';
-import { readAnswers, updateAnswers } from 'review-viewer/review-files.mjs';
+import { moveTicks, readAnswers, readTicks, tickOf, updateTicks } from 'review-viewer/review-files.mjs';
+import { targetId } from 'review-viewer/review-address.mjs';
 import { casesHash } from './review-targets.mjs';
 
 const unhashedTick = (e) => e && typeof e === 'object' && e.cases === 'reviewed'
@@ -30,7 +35,7 @@ export async function stampLegacyTicks(dir, refs, { write = true } = {}) {
     models.push({ ref, sha, m: { requirements } });
   }
   const reviewDir = path.join(dir, 'review');
-  // stamps the answers as they are on disk; when writing, under the file's
+  // stamps the ticks as they are on disk; when writing, under the file's
   // lock, so a save from the review page at the same moment isn't lost
   let stamped, left, out;
   const stamp = (entries) => {
@@ -50,7 +55,18 @@ export async function stampLegacyTicks(dir, refs, { write = true } = {}) {
     });
     return stamped.length ? out : entries;
   };
-  if (write) updateAnswers(reviewDir, stamp);
-  else stamp(readAnswers(reviewDir));
+  if (write) {
+    moveTicks(reviewDir);
+    updateTicks(reviewDir, stamp);
+  } else stamp(ticksOnDisk(reviewDir));
   return { stamped, left, entries: out };
+}
+
+// The ticks as the server would have them, without writing: ticks.yaml's,
+// then any an older page left in answers.yaml for an item ticks.yaml lacks.
+function ticksOnDisk(reviewDir) {
+  const ticks = readTicks(reviewDir);
+  const have = new Set(ticks.map(tickOf).filter(Boolean).map(targetId));
+  const old = readAnswers(reviewDir).map(tickOf).filter((t) => t && !have.has(targetId(t)));
+  return [...ticks, ...old];
 }
