@@ -261,7 +261,7 @@ test('git: the comparison as review-viewer draws it, and the page with it baked 
   }
 });
 
-test('drafts beside approved files, and the static export with --diff (an old --doc-page is ignored)', async () => {
+test('drafts beside approved files, and the static export with --diff', async () => {
   const dir = tempDir('doc-drafts');
   cpSync(FIXTURE, dir, { recursive: true });
   const s = await serve(dir);
@@ -276,7 +276,7 @@ test('drafts beside approved files, and the static export with --diff (an old --
   const script = path.join(HERE, '..', 'render-review.mjs');
   const env = { ...process.env, GIT_CEILING_DIRECTORIES: TMP };
   const out = path.join(dir, 'doc.html');
-  const r = spawnSync(process.execPath, [script, dir, '--doc-page', '--diff', 'draft', '--out', out], { env, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [script, dir, '--diff', 'draft', '--out', out], { env, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const cfg = pageData(readFileSync(out, 'utf8'));
   assert.equal(cfg.kind, 'doc');

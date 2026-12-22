@@ -2,7 +2,6 @@
 // node render-review.mjs <solution folder> [--diff <source>] [--out <file>]
 // Writes <solution folder>/review/index.html (or --out) and prints the checks
 // to stderr. --diff bakes a "what changed" comparison into the file.
-// (--doc-page, from when that page was opt-in, is still accepted and ignored.)
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -24,7 +23,7 @@ export function render(dir, options = {}, reader = undefined) {
 const USAGE = 'Usage: node render-review.mjs <solution folder> [--diff <source>] [--out <file>]\n  <source>: draft, uncommitted, last-commit, since-pull, git:<ref> or git:<ref>..<ref>';
 
 async function main(argv) {
-  const args = argv.slice(2).filter((a) => a !== '--doc-page');
+  const args = argv.slice(2);
   const outAt = args.indexOf('--out');
   const outFile = outAt >= 0 ? args.splice(outAt, 2)[1] : null;
   const at = args.indexOf('--diff');

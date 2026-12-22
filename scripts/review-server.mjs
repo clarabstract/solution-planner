@@ -66,9 +66,7 @@ const stampTicks = {
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  // --doc-page picked the page before it became the only one: still accepted, and ignored
-  const argv = process.argv.filter((a) => a !== '--doc-page');
-  viewer.runCli(argv, { adapter, commands: { 'stamp-ticks': stampTicks } }).then((code) => {
+  viewer.runCli(process.argv, { adapter, commands: { 'stamp-ticks': stampTicks } }).then((code) => {
     if (code !== null) process.exitCode = code;
   });
 }

@@ -233,8 +233,6 @@ test('command line: exit 0 and a written page when the files can be read, 1 when
   assert.equal(ok.status, 0, ok.stderr);
   assert.match(ok.stderr, /Never shown in the story: no-go multiple-contacts/);
   assert.ok(existsSync(path.join(FIXTURE, 'review', 'index.html')));
-  // the flag from when this page was opt-in is still accepted
-  assert.equal(spawnSync(process.execPath, [script, FIXTURE, '--doc-page'], { encoding: 'utf8' }).status, 0);
   const missing = spawnSync(process.execPath, [script, `${FIXTURE}-nope`], { encoding: 'utf8' });
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /Cannot read the solution spec/);

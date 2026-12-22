@@ -30,7 +30,7 @@ const itemId = (type, key) => (type === 'component' ? key : `${type}:${key}`);
 const noteId = (n) => `note:${n.id}`;
 const anchorId = (a) => (a && ITEM_KINDS.has(a.type) && a.key !== undefined ? itemId(a.type, a.key) : null);
 
-// Text the classic page escapes as it is: braces in it must not read as a
+// Text to show as it is: braces in it must not read as a
 // {reference}, so each gets a zero-width no-break space after it (the
 // document's prose has no escape). Backticks still read as code.
 const lit = (v) => String(v ?? '').replace(/\{/g, '{﻿');
