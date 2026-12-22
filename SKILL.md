@@ -109,21 +109,22 @@ As with the first plan, the spec holds the result, not how it was reached. The r
 
 ## Review records
 
-Three files in `review/` are records, committed and kept after approval, because nothing can rebuild them:
+These files in `review/` are records, committed and kept after approval, because nothing can rebuild them:
 
 - `review/provenance.yaml`: where each item came from, with the person's and the specialists' decisions.
 - `review/attention.json`: the ratings, which a later rating starts from.
 - `review/answers.yaml`: once you've applied and removed what was to apply, what's left is the person's verdicts on what is still on the page and their "cases reviewed" ticks, which later stages wait for. Losing it costs them the review again.
+- the reviewer's ticks file, `review/ticks.yaml`, once the page writes the "cases reviewed" ticks there instead of in `answers.yaml`.
 
 `review/presentation.yaml` is part of the plan and is committed with it. The rest of `review/` is working state and stays out of git, through the `.gitignore` you copy in from the assets: `questions.yaml`, `seen.yaml`, the generated page, and the server's and a revision's own files. So does `findings/`.
 
-`node scripts/commit-records.mjs <solution folder>` commits the three records and nothing else, whatever is changed or staged, so a plan edited in place still shows as an uncommitted diff. Run it:
+`node scripts/commit-records.mjs <solution folder>` commits the records and nothing else, whatever is changed or staged, so a plan edited in place still shows as an uncommitted diff. It runs the one shared commit script, the spec-component skill's `scripts/commit-records.mjs` as `--kind plan`, found through `--spec-component <folder>`, the `SPEC_COMPONENT_DIR` environment variable or, if neither is given, the `spec-component` folder beside this skill's own folder. If it can't find it, it says so and commits nothing. Run it:
 
 - in step 9, once the rater has run and any specialist decision is recorded, before you start the review server;
 - each time you apply the person's answers, and when they say they've reviewed the cases (step 11). The page only writes these files. You commit them;
 - whenever you change a record outside a review.
 
-**On approval,** of a first plan or a revision, commit the plan with its records in one commit: `spec/`, the files copied in from the assets, `review/presentation.yaml` and the three records, with a message saying what was approved or why it changed.
+**On approval,** of a first plan or a revision, commit the plan with its records in one commit: `spec/`, the files copied in from the assets, `review/presentation.yaml` and the records, with a message saying what was approved or why it changed.
 
 It prints `COMMITTED`, `UNCHANGED` or `NO-HISTORY`, and an `IGNORED` line for a record the folder's ignore rules keep out (a folder set up by an older version of this skill ignores `answers.yaml`: add the lines the current asset `.gitignore` has and take out the ones it lacks, commit that file, and run it again). `NO-HISTORY` means the records can't be committed, and the line says why: the folder isn't in a git repository, its repository ignores `spec/`, or its ignore rules keep the records themselves out. Pass that on to the person once, in plain words: what has no history, and that nothing can bring it back. Don't create a repository or change its ignore rules to get round it. If it prints no such line or exits with an error, such as during a merge, nothing was committed: tell the person what it said and don't go on as if it had.
 
