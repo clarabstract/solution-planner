@@ -73,8 +73,8 @@ test('note reference: a note the story never shows links to the check results, w
   assert.match(markdown(m, '{note.nowhere}'), /<a class="ref" href="#checks">inferred: On a field\.<\/a>/);
 });
 
-test('note reference: an unknown key is plain text, and reported for presentation prose', () => {
-  assert.equal(markdown(base, 'see {note.ghost} and {note.}'), '<p>see {note.ghost} and {note.}</p>');
+test('note reference: an unknown key is named without a link, and reported for presentation prose', () => {
+  assert.equal(markdown(base, 'see {note.ghost} and {note.}'), '<p>see <code>ghost</code> (not on this page) and {note.}</p>');
   const l = fixtureLoaded();
   l.presentation.summary = 'See {note.ghost}.';
   l.presentation.notes[0].alternative = 'Or {note.other-ghost}.';

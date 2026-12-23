@@ -29,17 +29,20 @@ function noteLabel(n) {
 }
 
 // What {name} in a reply or an outcome links to: { dom (the element id),
-// label, code (false: the label is words) }, or null when it is nothing in the plan.
+// label, code (false: the label is words) }, or null when it is no reference.
+// A reference to something the plan shown doesn't have (one a held revision
+// adds, or a removed one) has dom null: the page names it without a link.
 export function linkOf(m, name) {
   const ref = name.trim();
   const noteKey = noteRefKey(ref);
   if (noteKey !== null) {
     const n = noteKey && m.notes.find((x) => x.key === noteKey);
     // its first card in the story; a note the story never shows has its card in the check results
-    return n ? { dom: m.noteHome.has(n.id) ? n.id : 'checks', label: noteLabel(n), code: false } : null;
+    if (!n) return /^[\w-]+$/.test(noteKey) ? { dom: null, label: noteKey } : null;
+    return { dom: m.noteHome.has(n.id) ? n.id : 'checks', label: noteLabel(n), code: false };
   }
   const r = resolveRef(ref, m.index);
-  if (!r.ok) return null;
+  if (!r.ok) return /^(requirements|solution-spec)(\.[\w-]+)+$/.test(ref) ? { dom: null, label: ref.split('.').pop() } : null;
   const a = r.anchor;
   return { dom: anchorHref(a).slice(1), label: a.key !== undefined && ENTRIES.has(a.type) ? a.key : ref.split(/[.:]/).pop() };
 }

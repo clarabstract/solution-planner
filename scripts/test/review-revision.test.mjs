@@ -288,3 +288,19 @@ test('answerers are pointed at the held version while it holds', () => {
   endRevision(dir);
   assert.equal(revisionNote(dir, adapter), null);
 });
+
+test('a reply written during a revision names what only the new plan has, and links it once revised', async () => {
+  const s = await serve();
+  try {
+    markRevising(s.dir);
+    writeFileSync(path.join(s.dir, 'spec', 'requirements', 'remind', 'added-now.feature'), 'Feature: Added now\n  Added by the revision.\n\n  Scenario: it happens\n    Given a thing\n    Then it happens\n');
+    outcome(s.dir, { on: 'requirements.remind.after-a-week' }, 'See {requirements.remind.added-now} and {name}.');
+    const tree = async () => treeHtml((await state(s)).answers[0]?.outcomeTree ?? []);
+    for (const stop = Date.now() + 4000; !(await tree()).includes('See') && Date.now() < stop;) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(await tree(), '<p>See <code>added-now</code> (not on this page) and {name}.</p>');
+    markRevised(s.dir);
+    const until = Date.now() + 4000;
+    while (!(await tree()).includes('href="#requirement-remind.added-now"') && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+    assert.match(await tree(), /<a [^>]*href="#requirement-remind\.added-now"/);
+  } finally { await s.close(); }
+});
