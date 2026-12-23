@@ -24,7 +24,7 @@ export function countLine(m) {
   // how much is left to decide is the page's own live count, beside its status
   return [
     plural(m.components.length, 'component'),
-    `${plural(m.requirements.length, 'requirement')}, ${plural(c.cases, 'test case')}`,
+    `${plural(m.requirements.length, 'requirement')}, ${!c.cases && m.requirements.some((r) => r.awaitsCases) ? 'no test cases yet' : plural(c.cases, 'test case')}`,
     plural(m.notes.length, 'note'),
   ].join(' · ');
 }

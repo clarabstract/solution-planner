@@ -48,7 +48,7 @@ Ask your agent to plan or break down something new. A rough description is fine.
 - It asks questions one at a time, each with a recommendation
 - It writes a draft spec, `spec/solution-spec.draft.yaml`, for you to refer to, then summarises the breakdown in plain language and waits for your approval
 - The summary lists what it inferred, with where each inference ended up in the draft, so you can object before anything is final
-- Once you approve, it renames the draft to `spec/solution-spec.yaml` and writes the requirement files
+- Once you approve, it renames the draft to `spec/solution-spec.yaml` and adds draft test cases to the requirement files, whose wording you've already read on the review page
 - You review the draft test cases of the `high` requirements, then start later work in a new session. The other cases stay drafts until code fails one, and you decide then what's wrong
 - After approval, the plan changes only through the skill. Later work that finds a problem writes it to `findings/` and stops; you then ask the skill to revise the plan in a new session. Bringing a spec written against an older format up to date works the same way. A revision changes the spec and the requirement files it touches together. If the solution folder is tracked by git, it edits them in place so you review the change with `git diff`, asking you first if any of them has uncommitted changes; otherwise it writes drafts beside them, `solution-spec.draft.yaml` and `<name>.draft.feature`
 

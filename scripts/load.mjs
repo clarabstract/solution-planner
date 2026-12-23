@@ -207,6 +207,10 @@ export function loadSolution(dir, reader = fsReader(dir)) {
   const { presentation, presentationDraft } = readPresentation(reader);
   const loadProblems = [];
   const requirements = readRequirements(reader, loadProblems);
+  // a new plan's requirements hold only their wording until it's approved; a revision's draft without a case is a fault
+  if (isDraft && !reader.exists(SPEC_FILES.approved)) {
+    for (const r of requirements.values()) r.awaitsCases = r.draft && !r.error && !r.items.length;
+  }
   const ratings = readItemRatings(dir, reader, loadProblems);
   return { dir, specFile, isDraft, spec, presentation, presentationDraft, requirements, ratings, causes: readCauses(reader), loadProblems };
 }

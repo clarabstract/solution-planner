@@ -256,7 +256,7 @@ function requirementItem(cx, r) {
   const { m } = cx;
   const owners = m.reqOwners.get(r.key) ?? [];
   const n = r.error ? 0 : countCases(r.items);
-  const casesText = r.error ? 'cases unavailable' : plural(n, 'test case');
+  const casesText = r.error ? 'cases unavailable' : r.awaitsCases ? 'no test cases yet' : plural(n, 'test case');
   const ownedText = owners.length === 0 ? 'owned by no component' : owners.length === 1 ? 'owned by 1 component' : `shared by ${owners.length} components`;
   const marker = markerBlock(cx, { type: 'requirement', key: r.key });
   return {

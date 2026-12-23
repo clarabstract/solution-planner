@@ -28,7 +28,7 @@ Everything approved is under `spec/`, and only that: it's what later stages read
     solution-spec.yaml           solution-spec.draft.yaml while in review
     requirements/
       AGENTS.md
-      <activity>/<name>.feature  <name>.draft.feature in a revision
+      <activity>/<name>.feature  <name>.draft.feature while in review
     model-providers/             only when a service needs a model provider
   review/
     presentation.yaml            presentation.draft.yaml in a revision
@@ -95,6 +95,21 @@ A requirement statement is one thing the solution must do or guarantee, written 
 | The script calls `listOverdue` every Monday | Not solution-neutral |
 | Invoice 1042, due 1 March, gets a reminder on 9 March | A test case, not a statement |
 
+### What a component already guarantees
+
+When a solution uses an existing framework, package or external tool, the plan says to use it, and what this solution needs from it. It doesn't repeat what that component's own contract or docs already promise: how it works, its defaults, how its parts are wired to each other, the protections it brings, or a check that it does its job. None of that is a requirement, constraint, connection, `owns` or `does-not` line, or note. A copy costs review, and goes out of date when the component changes.
+
+| In a plan that uses an existing sign-in package | Verdict |
+| --- | --- |
+| Sign-in uses `sign-in-package` | Good: a constraint |
+| Only the bookkeeper can change an invoice | Good: this solution's own rule |
+| Anyone can read the price list without signing in | Good: a setting, but this solution chooses it |
+| A token with no user claim is refused | The package's contract. Leave it out |
+| `sign-in-package` reads its claim names from `token-package` | The package's own wiring. Leave it out |
+| The package's sign-in check passes before launch | A check of the package. Leave it out |
+
+To test a line, ask whether it would still be true, word for word, of any other solution that uses the component. If it would, it's the component's and not this plan's. Something this solution needs that the contract doesn't promise does belong here: make the component `modify`, or write it as a requirement on a component this plan builds. If you can't tell whether the contract promises it, look or ask; don't write it down just in case.
+
 ### Two kinds of statement
 
 Every statement is one of two kinds. Decide which before writing it, because they are held to opposite standards.
@@ -118,7 +133,7 @@ When a later stage finds that meeting a statement's wording costs more than the 
 
 ## Requirement files
 
-Each requirement is one [Gherkin](https://cucumber.io/docs/gherkin/reference/) file in a `requirements/` folder beside the spec, found from its key: `remind.at-most-weekly` is `spec/requirements/remind/at-most-weekly.feature`. The key is the Feature's title, the statement is its description, and the test cases follow. A revision outside version control drafts a new or changed requirement beside its file, as `spec/requirements/remind/at-most-weekly.draft.feature`; later stages and the statement scripts ignore it until it's renamed:
+Each requirement is one [Gherkin](https://cucumber.io/docs/gherkin/reference/) file in a `requirements/` folder beside the spec, found from its key: `remind.at-most-weekly` is `spec/requirements/remind/at-most-weekly.feature`. The key is the Feature's title, the statement is its description, and the test cases follow. While a new plan is being reviewed, each is `spec/requirements/remind/at-most-weekly.draft.feature` and holds only the title and statement, so the person can read the wording before approving it; the cases are added on approval. A revision outside version control drafts a new or changed requirement beside its file under the same name, with its cases. Later stages and the statement scripts ignore a draft until it's renamed. A finished file:
 
 ```gherkin
 Feature: remind.at-most-weekly
@@ -292,9 +307,10 @@ An approved spec passes all of these:
 - **Format link:** `format` points at a fixed version of this reference, such as a tag, never a moving branch.
 - **No open findings:** the solution folder's `findings/` is empty or absent.
 - **References:** every [reference](#references) resolves, and to the right kind of thing: an entry in `requirements` to a requirement file, and `from`, `to` and `contract-owner` to a component.
-- **Requirement files:** every reference in a `requirements` list has a file at its path, every file in a group folder other than a `.draft.feature` has a key, and each file is valid Gherkin with its key as the Feature title, a statement and at least one case.
+- **Requirement files:** every reference in a `requirements` list has a file at its path, every file in a group folder has a key (in a revision, a `.draft.feature` for a new requirement has one in the draft spec), and each file is valid Gherkin with its key as the Feature title, a statement and at least one case. Before a new plan is approved (there is no `solution-spec.yaml` yet), the files are `.draft.feature` with no case.
 - **Fields:** each entry has the fields its section and action require, and no others.
 - **Statement kind:** each statement is a contract or a problem statement. A protective one names the threat and the harm, and states no limit, timing or mechanism that a caller doesn't code against.
+- **Not restated:** nothing in the plan repeats what a component it uses already guarantees (see [What a component already guarantees](#what-a-component-already-guarantees)). The exception is wording a specialist kept after being shown the contract, which its provenance entry says.
 - **Grouping:** no two requirements on the same component would be reviewed together. If they would, merge them.
 - **Ownership:** every requirement file is listed on at least one component, and every `build` or `modify` component lists at least one requirement.
 - **Shared requirements:** if a requirement is on more than one component, each one's part shows in its `owns`.

@@ -72,7 +72,8 @@ export function targetsOf(m) {
     }));
   const items = [];
   for (const c of m.components) items.push(item('component', c.key));
-  for (const r of m.requirements) items.push({ ...item('requirement', r.key), reviewed: reviewedOf(r) });
+  // one still waiting for its cases has none to tick or to find missing
+  for (const r of m.requirements) items.push({ ...item('requirement', r.key), ...(r.awaitsCases ? { accepts: ['comment'] } : {}), reviewed: reviewedOf(r) });
   for (const c of m.connections) items.push(item('connection', c.key));
   for (const c of m.constraints) items.push(item('constraint', c.key));
   for (const c of m.noGos) items.push(item('no-go', c.key));
