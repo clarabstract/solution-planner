@@ -42,7 +42,9 @@ export function linkOf(m, name) {
     return { dom: m.noteHome.has(n.id) ? n.id : 'checks', label: noteLabel(n), code: false };
   }
   const r = resolveRef(ref, m.index);
-  if (!r.ok) return /^(requirements|solution-spec)(\.[\w-]+)+$/.test(ref) ? { dom: null, label: ref.split('.').pop() } : null;
+  if (!r.ok) const named = /^(requirements|solution-spec)((?:\.[\w-]+)+)$/.exec(ref);
+    // a requirement is named by its key, as its link is
+    return named ? { dom: null, label: named[1] === 'requirements' ? named[2].slice(1) : ref.split('.').pop() } : null;
   const a = r.anchor;
   return { dom: anchorHref(a).slice(1), label: a.key !== undefined && ENTRIES.has(a.type) ? a.key : ref.split(/[.:]/).pop() };
 }

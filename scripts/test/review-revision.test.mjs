@@ -297,7 +297,7 @@ test('a reply written during a revision names what only the new plan has, and li
     outcome(s.dir, { on: 'requirements.remind.after-a-week' }, 'See {requirements.remind.added-now} and {name}.');
     const tree = async () => treeHtml((await state(s)).answers[0]?.outcomeTree ?? []);
     for (const stop = Date.now() + 4000; !(await tree()).includes('See') && Date.now() < stop;) await new Promise((r) => setTimeout(r, 50));
-    assert.equal(await tree(), '<p>See <code>added-now</code> (not on this page) and {name}.</p>');
+    assert.equal(await tree(), '<p>See <code>remind.added-now</code> (not on this page) and {name}.</p>');
     markRevised(s.dir);
     const until = Date.now() + 4000;
     while (!(await tree()).includes('href="#requirement-remind.added-now"') && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
