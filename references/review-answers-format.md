@@ -81,7 +81,8 @@ One entry per target, under `answers`. Each entry names its target with exactly 
 | | `decision` | A decision the reviewer says they already made, recorded from the popup: `{ quote, date, how: found | typed, question? }`. The server has already written it into `review/provenance.yaml` as `told` and corrected `decided` to yes; see [Already decided](#already-decided-find-where-i-said-it). Nothing to apply but keeping the provenance change |
 | Anything, written by the planner | `outcome` | What was done about the entry. Written like a reply: the Markdown subset described under `reply` below |
 | | `resolved` | When the outcome was written, in ISO 8601 UTC |
-| A finding, written with its outcome | `status` | What became of the finding: `fixed`, `moot` or `not-fixed` (the outcome command's `--status`) |
+| A finding, written with its outcome | `status` | What became of the finding: `fixed`, `moot`, `logged` or `not-fixed` (the outcome command's `--status`) |
+| An accepted note, written by the server | `verdict-of` | A sum of the note's wording when it was accepted. When the note has been reworded since and is still rated Look or Maybe, the page asks about it again, and the accept on file no longer counts. Rated Skip, it stands. Without this field (accepted before it was kept), it stands too |
 | Anything, written by the server | `proposed-by` | The id of the question whose [proposed answer](#proposed-answers) the reviewer recorded here with one click: the fields that proposal set came from it, not from the reviewer's typing. It goes as soon as the reviewer changes the verdict, answer or comment |
 
 A note's other fields are `comment` only; a component, connection, constraint, no-go or part of the walkthrough takes only `comment`.

@@ -108,6 +108,9 @@ const codeOf = (r) => r.errors?.[0]?.extensions?.code;
 
 // ---- The page ------------------------------------------------------------------
 
+// what is on file, without the sum the server keeps with an accept (review-viewer v0.30.0)
+const saidIn = (s) => yamlOf(answersFile(s)).answers.map(({ 'verdict-of': _, ...said }) => said);
+
 test('GET / renders the page fresh, with the client; the static export has no server part', async () => {
   const s = await serve();
   try {
@@ -212,7 +215,7 @@ test('security: a cross-origin POST writes nothing', async () => {
     assert.equal(r.status, 403);
     // a same-origin one is fine
     assert.equal((await s.api('POST', '/graphql', { query: ANSWER, variables: { input: { target: 'note:no-sms', verdict: 'accept' } } }, { Origin: `http://localhost:${s.port}` })).status, 200);
-    assert.deepEqual(yamlOf(answersFile(s)).answers, [{ note: 'no-sms', verdict: 'accept' }]);
+    assert.deepEqual(saidIn(s), [{ note: 'no-sms', verdict: 'accept' }]);
   } finally {
     await s.close();
   }
@@ -336,7 +339,7 @@ test('answers: each kind of target round-trips through the file and survives a r
       { at: 'story.whole-shape', comment: 'Good.' },
       { at: 'story.whole-shape.map-1', comment: 'Busy.' },
     ];
-    assert.deepEqual(yamlOf(answersFile(s)).answers, expected);
+    assert.deepEqual(saidIn(s), expected);
     assert.match(readFileSync(answersFile(s), 'utf8'), /^# .*\n# Write an outcome with/);
     // the tick is in a record of its own (review-viewer v0.21.0), joined into the answer by the server
     assert.deepEqual(yamlOf(path.join(s.dir, 'review', 'ticks.yaml')).ticks, [{ on: 'requirements.remind.after-a-week', cases: 'reviewed' }]);
@@ -390,7 +393,7 @@ test('answers: entries for things that no longer exist are kept and reported', a
     assert.deepEqual(kept[0], { note: 'gone-note', verdict: 'accept' });
     // and a new valid answer for the same note replaces the misfit
     await answer(s, { target: 'note:no-sms', verdict: 'accept' });
-    assert.deepEqual(yamlOf(answersFile(s)).answers[2], { note: 'no-sms', verdict: 'accept' });
+    assert.deepEqual(saidIn(s)[2], { note: 'no-sms', verdict: 'accept' });
   } finally {
     await s.close();
   }
