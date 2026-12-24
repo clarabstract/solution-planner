@@ -18,6 +18,8 @@ A revision outside version control drafts its changes as `presentation.draft.yam
 | `story` | Yes | The sections, in reading order. See [Story](#story) |
 | `notes` | No | What the reviewer has to weigh. See [Notes](#notes) |
 | `attention` | No | Single lines of a component's `owns` or `does-not` to flag. Item levels come from `review/attention.json`. See [Attention](#attention) |
+| `relies-on` | When the plan builds or changes a service, UI or workflow | Who runs each one's hosting, data and sign-in. See [Outside systems](#outside-systems) |
+| `outside-names` | When the plan has such names | What each proper name in the plan is, when it isn't an external component's own name. See [Outside systems](#outside-systems) |
 
 ## Story
 
@@ -173,6 +175,49 @@ A requirement rated `high` also asks the person to review its cases; no other ca
 
 Skip is the default, and each Skip is review time handed back. Hidden never means absent: the page says how many items it has folded away and where, the reference at the end is always complete, and one control shows everything.
 
+## Outside systems
+
+A hosted system the plan relies on is easy to leave out, above all when a reused component sets it up and the plan only says it "sets up hosting, database and sign-in". Two fields make the plan answer for them. `scripts/outside-systems.mjs` checks both.
+
+`relies-on` covers each `service`, `ui` and `workflow` with `action: build` or `modify`, by its key:
+
+```yaml
+relies-on:
+  room-booking-service:
+    hosting: solution-spec.components.container-host
+    data: solution-spec.components.hosted-database
+    sign-in: none
+```
+
+| Value | Means |
+| --- | --- |
+| a reference to an `external` component | It runs this, and a connection goes from this component to it |
+| `ourselves` | It's on a machine we run, with nobody else's service |
+| `none` | There is no such thing, such as a page that keeps no data |
+| `undecided` | Nothing in the plan settles it, so the component's own spec will. A plan that uses a component which settles it isn't undecided |
+
+Give a list when more than one runs it, such as a hosted database and a hosted file store. A component of ours is never an answer: if a reused setup script puts the data in a hosted database, the answer is the database.
+
+`outside-names` covers names. Every proper name in the spec, the requirement statements and this file has to be an `external` component, matched by its key or `location`, or be accounted for here. No-gos, `left-out` notes and test cases aren't read.
+
+```yaml
+outside-names:
+  MCP: standard
+  Claude Code: client
+  Postgres: solution-spec.components.hosted-database
+```
+
+| Value | The name is |
+| --- | --- |
+| a reference to an `external` component | Another name for that component |
+| `standard` | A protocol, format or language |
+| `library` | Code that runs inside our components, or a tool used to build them |
+| `client` | An app people already have and reach the solution from |
+| `ours` | Something this solution or its owner defines or runs, such as a role. An account or a project in someone else's system isn't |
+| `not-a-system` | A person, a place, a title |
+
+There is no value for a system someone else runs that keeps the solution's data, signs its users in or runs its code, whoever sets it up: that is a missing component. The page's check results show the `relies-on` answers and anything wrong with either field. The `outside-names` answers aren't shown, so only the independent agent in step 8 of the skill's flow reads those.
+
 ## What changed
 
 After a revision, the page can show what's different from an earlier state of the plan, in the plan's terms: items added, removed or changed, a statement's old and new wording, cases gained, lost or changed, notes and story parts. It's off until asked for. The **Changes** control in the contents sidebar (the menu, on a phone) lists the sources the folder has, and the choice goes in the URL as `?changes=<source>`:
@@ -201,3 +246,6 @@ The renderer reports these and still writes the page:
 - A note with no `key`, or with the same `key` as another; a section `key` that isn't kebab-case or is used twice.
 - A `high` attention entry with no `why`.
 - A component, requirement, constraint or no-go that the story never shows.
+- A service, UI or workflow the plan builds or changes that `relies-on` doesn't fully answer for.
+- A proper name that is neither an `external` component nor in `outside-names`. An approved plan with no `relies-on` or no `outside-names` gets what's missing in one line each.
+- An `external` component with no connection to it, or on no `map` when the story has one.

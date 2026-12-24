@@ -97,7 +97,7 @@ A requirement statement is one thing the solution must do or guarantee, written 
 
 ### What a component already guarantees
 
-When a solution uses an existing framework, package or external tool, the plan says to use it, and what this solution needs from it. It doesn't repeat what that component's own contract or docs already promise: how it works, its defaults, how its parts are wired to each other, the protections it brings, or a check that it does its job. None of that is a requirement, constraint, connection, `owns` or `does-not` line, or note. A copy costs review, and goes out of date when the component changes.
+When a solution uses an existing framework, package or external tool, the plan says to use it, and what this solution needs from it. It doesn't repeat what that component's own contract or docs already promise: how it works, its defaults, how its parts are wired to each other, the protections it brings, or a check that it does its job. None of that is a requirement, constraint, connection, `owns` or `does-not` line, or note. A copy costs review, and goes out of date when the component changes. The systems someone else runs that come with it are not part of this: each is an `external` component of this plan too (see [Component actions](#component-actions)).
 
 | In a plan that uses an existing sign-in package | Verdict |
 | --- | --- |
@@ -293,7 +293,7 @@ Not components of their own:
 
 A component either already exists or gets built under this plan. Something that might come later, like a script that may one day call a service, isn't a component. If the plan needs to support it, write what it needs as a requirement on the component it would call. If it's explicitly out of this plan, list it as a no-go too.
 
-Only list external tools that shape the architecture, such as an identity provider or a database. Ordinary dependencies, like an HTTP client, belong in the component's own spec.
+List every system someone else runs that this solution relies on once it's running: what keeps its data, signs its users in, runs its code, or sends and charges for it. Each is its own `external` component, with a connection from every component here that talks to it: the one that relies on it, and a reused one that sets it up. That holds even when a component this plan reuses sets the system up, or wraps it: the plan's data still lives there, and the person approving the plan has to see that. So a reused setup script that makes a hosted database is one component, the hosted database is another, and the service whose data it holds connects to it. Naming the system in the script's `owns` doesn't list it. Ordinary dependencies, like an HTTP client, belong in the component's own spec.
 
 Adding to something versus changing it isn't a separate action: `breaking` captures that. A plugin or wrapper around someone else's tool is a new component with `action: build`, connected to the `external` one. A fork is `modify`, because you now control your copy.
 
@@ -315,6 +315,7 @@ An approved spec passes all of these:
 - **Ownership:** every requirement file is listed on at least one component, and every `build` or `modify` component lists at least one requirement.
 - **Shared requirements:** if a requirement is on more than one component, each one's part shows in its `owns`.
 - **Used:** every `reuse` or `external` component is the `to` of at least one connection.
+- **Outside systems:** every system someone else runs that the solution relies on once it's running is an `external` component. `node scripts/outside-systems.mjs <solution folder>` makes the plan say who runs each service's hosting, data and sign-in, and finds systems it names and doesn't list; an independent agent checks the answers (see step 8 of the skill's flow).
 - **Dependencies:** connections have no cycles, which is also where build order comes from.
 - **Contracts:** `contract-owner` is the connection's `from` or `to`, and is always the `external` side if there is one.
 - **Workflows:** every `workflow` connects to its engine, usually an `external` component.

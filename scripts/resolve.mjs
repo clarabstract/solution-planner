@@ -4,6 +4,7 @@
 import { PAGE_LEVEL } from 'review-viewer/attention.mjs';
 import { countCases } from './load.mjs';
 import { layoutMap } from './diagrams.mjs';
+import { outsideSystems } from './outside-systems.mjs';
 import { PROSE_TOKENS, isObject, noteRefKey, text, toList } from './util.mjs';
 
 export const SECTIONS = {
@@ -110,10 +111,28 @@ function entries(section, fields) {
   return Object.entries(obj(section)).map(([key, v]) => ({ key, ...fields(obj(v)) }));
 }
 
+// A plan approved before `outside-names` or `relies-on` existed gets what it
+// lacks in one line each, so its page isn't filled; a draft gets a line for
+// every one.
+function outsideProblems(loaded, { names, roles, problems, unsaid }) {
+  const without = (field) => !loaded.isDraft && obj(loaded.presentation)[field] === undefined;
+  const open = names.filter((n) => !n.how).map((n) => n.name);
+  const services = [...new Set(roles.map((r) => r.component))];
+  return [
+    ...(services.length && without('relies-on')
+      ? [`relies-on doesn't say who runs the hosting, data and sign-in of ${services.join(', ')}`]
+      : problems.slice(0, unsaid.roles)),
+    ...(open.length && without('outside-names')
+      ? [`${open.length} names in the plan are not external components, and outside-names doesn't say what they are: ${open.join(', ')}`]
+      : problems.slice(unsaid.roles, unsaid.roles + unsaid.names)),
+    ...problems.slice(unsaid.roles + unsaid.names),
+  ];
+}
+
 export function buildModel(loaded) {
   const { spec, requirements } = loaded;
   const index = makeIndex(spec, requirements);
-  const problems = { unresolved: [], upward: [], uncollected: [], unshown: [], attention: [], other: [...loaded.loadProblems] };
+  const problems = { unresolved: [], upward: [], uncollected: [], unshown: [], attention: [], outside: [], other: [...loaded.loadProblems] };
 
   const tryRef = (ref, where, { local = false, expect } = {}) => {
     const res = resolveRef(ref, index, { local });
@@ -153,6 +172,9 @@ export function buildModel(loaded) {
   const constraints = entries(spec.constraints, (c) => c);
   const noGos = entries(spec['no-gos'], (c) => c);
 
+  const outside = outsideSystems(loaded);
+  problems.outside = outsideProblems(loaded, outside);
+
   const model = {
     name: text(spec.solution) || 'unnamed-solution',
     isDraft: loaded.isDraft,
@@ -168,6 +190,8 @@ export function buildModel(loaded) {
     reqByKey: requirements,
     reqOwners,
     problems,
+    // who runs each service's hosting, data and sign-in, as the plan says
+    reliesOn: outside.roles.filter((r) => r.as),
     notes: [],
     notesByAnchor: new Map(),
     sections: [],
@@ -598,6 +622,7 @@ export function problemLines(model) {
     out.push(`Note shown nowhere in the story (not after its item, not in a notes block): [${u.note.kind}] ${u.note.on ? `on ${u.note.onRef}: ` : ''}${u.note.text.slice(0, 60)}`);
   }
   for (const u of p.unshown) out.push(`Never shown in the story: ${u.label} ${u.key}`);
+  for (const u of p.outside) out.push(`Outside system: ${u}`);
   for (const u of p.attention) out.push(`Attention: ${u}`);
   for (const o of p.other) out.push(`Problem: ${o}`);
   return out;

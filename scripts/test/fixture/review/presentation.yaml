@@ -6,6 +6,12 @@ summary: >
 
 attention: []
 
+relies-on:
+  billing-service:
+    hosting: ourselves
+    data: ourselves
+    sign-in: none
+
 story:
   - title: The problem
     text: >

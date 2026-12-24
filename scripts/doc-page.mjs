@@ -516,6 +516,7 @@ function checksSection(cx) {
   const blocks = [];
   const group = (title, rows) => rows.length && blocks.push({ block: 'list', title, rows: rows.map((t) => ({ text: t })) });
   const link = (u) => `{${itemId(u.type, u.key)}}`;
+  group('Systems someone else runs', p.outside.map(lit));
   group('Never shown in the story', p.unshown.map((u) => `${lit(u.label)} ${link(u)}`));
   group('Unresolved references', p.unresolved.map((u) => `\`${u.ref}\` in ${lit(u.where)}: ${lit(u.reason)}`));
   group('Arrows that point upward', p.upward.map((u) => lit(u.text)));
@@ -527,6 +528,10 @@ function checksSection(cx) {
   group('Attention', p.attention.map(lit));
   group('Other problems', p.other.map(lit));
   if (!blocks.length) blocks.push({ block: 'prose', text: 'No problems.' });
+  // not a problem: answers nobody but the person can overrule, so they're shown
+  const runBy = (as) => as.split(', ').map((a) => (a.includes('.') ? `{${a}}` : lit(a))).join(' and ');
+  group('Who runs what each service needs', [...new Set(m.reliesOn.map((r) => r.component))].map((k) =>
+    `{${itemId('component', k)}}: ${m.reliesOn.filter((r) => r.component === k).map((r) => `${lit(r.role)} ${runBy(r.as)}`).join('; ')}`));
   const folded = foldedCounts(m);
   if (folded.length) blocks.push({ block: 'prose', dom: 'folded', text: `Folded because they’re rated Skip: ${folded.map(([k, c]) => plural(c, k)).join(', ')}.` });
   return { key: 'checks', dom: 'checks', target: null, group: 'Checks', title: 'Check results', blocks };
