@@ -10,6 +10,7 @@
 //   node review-server.mjs outcome <solution folder> (--note <key> | --on <ref> | --at <address> | --finding <id>) (--text "..." | --file <path>)
 //   node review-server.mjs revising <solution folder> [--minutes n]
 //   node review-server.mjs revised <solution folder>
+//   node review-server.mjs hub
 //   node review-server.mjs calibrate <solution folder> [--reviewers-root <dir>] [--reviewer <name>]
 //   node review-server.mjs reviewer [--reviewers-root <dir>] [--reviewer <name>]
 //   node review-server.mjs stamp-ticks <solution folder> --as-of <commit>[,<commit>...] [--dry-run]

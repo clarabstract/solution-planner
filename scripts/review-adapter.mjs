@@ -32,6 +32,8 @@ export default {
 
   // Why `dir` can't be reviewed at all, or null.
   check: (dir) => (existsSync(path.join(dir, 'spec')) ? null : `${dir} has no spec/ folder`),
+  // its components are reviewed as folders of their own, listed under it
+  whole: true,
 
   // Levels come from review/attention.json. A rated ref is an item's reference, or notes.<key>.
   attention: {
