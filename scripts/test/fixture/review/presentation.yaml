@@ -83,6 +83,15 @@ story:
              to: solution-spec.components.email-provider,
              label: sends the email}
         caption: One weekly round.
+      - block: decision
+        questions:
+          paid: {ask: Is the invoice paid?, yes: nothing, no: late}
+          late: {ask: Is it more than a week late?, yes: reminded, no: nothing}
+          reminded: {ask: Was the client reminded in the last week?, yes: nothing, no: send}
+        outcomes:
+          nothing: Nothing is sent
+          send: A reminder is sent
+        caption: Who {solution-spec.components.send-reminders} reminds.
 
   - title: The script and its neighbours
     blocks:

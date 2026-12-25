@@ -1,8 +1,9 @@
-// The component map and the sequence flow: drawn by the review
+// The component map, the decision chart and the sequence flow: drawn by the review
 // viewer, from the data its diagrams.mjs gives; laying out a plan's map from its connections is here.
 
 import { layoutGrid } from 'review-viewer/diagrams.mjs';
 
+export { decisionProblems } from 'review-viewer/decision-layout.mjs';
 export { layoutFlow, layoutGrid, mapDiagram, segmentCrossesBox, spreadVerticals } from 'review-viewer/diagrams.mjs';
 
 export function layoutMap(model, block) {

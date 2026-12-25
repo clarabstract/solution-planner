@@ -390,7 +390,7 @@ function storyBlocks(cx, b, id) {
   const { m } = cx;
   const w = cx.walk.get(id);
   // diagrams and build orders take a comment of their own; other blocks are commented on with their section
-  const own = { dom: id, ...(w && ['map', 'flow', 'order'].includes(b.type) ? { target: w.at, title: w.name } : {}) };
+  const own = { dom: id, ...(w && ['map', 'flow', 'decision', 'order'].includes(b.type) ? { target: w.at, title: w.name } : {}) };
   const caption = b.caption && b.type !== 'map' ? { caption: docText(m, b.caption) } : {};
   const ofLevel = (noun, items) => ({ block: 'items', ...own, ...caption, group: 'level', noun, items });
   let out;
@@ -410,6 +410,9 @@ function storyBlocks(cx, b, id) {
       out = [{ block: 'diagram', ...own, ...caption, diagram: { kind: 'flow', steps: b.steps.map((s) => ({ from: party(s.from), to: party(s.to), label: s.label })), peek: true, label: plain(b.caption) || 'Sequence diagram' } }];
       break;
     }
+    case 'decision':
+      out = [{ block: 'diagram', ...own, ...caption, diagram: { kind: 'decision', questions: b.questions, outcomes: b.outcomes, label: plain(b.caption) || 'Decision chart' } }];
+      break;
     case 'components': out = [ofLevel('components', b.items.map((k) => ({ ref: itemId('component', k), compact: true })))]; break;
     case 'requirements': out = [ofLevel('requirements', b.items.filter((k) => m.reqByKey.has(k)).map((k) => ({ ref: itemId('requirement', k) })))]; break;
     case 'constraints': out = [{ ...ofLevel('constraints', b.items.filter((k) => m.constraints.some((e) => e.key === k)).map((k) => ({ ref: itemId('constraint', k) }))), ruled: true }]; break;

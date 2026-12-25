@@ -38,7 +38,7 @@ test('every field has a description', () => {
 test('the fixture presentation (every block type, every note kind) is valid', () => {
   assert.deepEqual(check(fixtureLoaded().presentation), []);
   const kinds = new Set(fixtureLoaded().presentation.story.flatMap((s) => s.blocks.map((b) => b.block)));
-  assert.deepEqual([...kinds].sort(), ['components', 'constraints', 'facts', 'flow', 'map', 'no-gos', 'notes', 'order', 'requirements']);
+  assert.deepEqual([...kinds].sort(), ['components', 'constraints', 'decision', 'facts', 'flow', 'map', 'no-gos', 'notes', 'order', 'requirements']);
 });
 
 test('the real plan\'s presentation is valid', (t) => {
@@ -74,6 +74,9 @@ test('what it rejects', () => {
   assert.ok(bad((p) => (p.story[1].blocks[0].arrows[0].colour = 'red')).length, 'unknown arrow field (such as a comma that split a mapping)');
   assert.ok(bad((p) => delete p.story[1].blocks[0].layers).length, 'a map needs layers');
   assert.ok(bad((p) => (p.story[2].blocks[0].steps[0].label = '')).length, 'a flow step needs a label');
+  assert.ok(bad((p) => delete p.story[2].blocks[1].questions.paid.no).length, 'a question needs both answers');
+  assert.ok(bad((p) => (p.story[2].blocks[1].questions['Not a key'] = { ask: 'x?', yes: 'send', no: 'nothing' })).length, 'a question has a kebab-case key');
+  assert.ok(bad((p) => (p.story[2].blocks[1].outcomes.send = '')).length, 'an outcome says something');
   assert.ok(bad((p) => (p.notes[0].kind = 'whim')).length, 'unknown note kind');
   assert.ok(bad((p) => delete p.notes[0].alternative).length, 'a choice needs an alternative');
   assert.ok(bad((p) => delete p.notes[1].text).length, 'a note needs text');

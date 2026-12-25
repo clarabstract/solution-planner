@@ -11,7 +11,7 @@
 // `gone` holds, per section, what is no longer there. A note removed after it
 // was accepted is "settled": nothing to weigh, so it gets no tag.
 
-import { blockContents, blockEntries, caseEntry, excerpt, shortRef, flowChanges, flowSteps, itemNoun, rowEntries, stepText, trimWords } from './diff-explain.mjs';
+import { blockContents, blockEntries, caseEntry, excerpt, shortRef, decisionLines, flowChanges, flowSteps, itemNoun, rowEntries, samePlaces, stepText, trimWords } from './diff-explain.mjs';
 import { seqDiff, similarity, wordDiff } from 'review-viewer/diff-text.mjs';
 import { anchorHref } from './links.mjs';
 import { BLOCK_TYPES } from './resolve.mjs';
@@ -349,7 +349,9 @@ function sectionsOf(pres, model) {
       const type = text(b.block);
       const k = (perType.get(type) ?? 0) + 1;
       perType.set(type, k);
-      return { addr: `${type}-${k}`, type, raw: b, view: views[bi], content: stable(b), dom: `s${si + 1}-b${bi + 1}` };
+      // stable() forgets the order of keys, and a decision chart starts at its first question
+      const start = type === 'decision' ? views[bi]?.questions?.[0]?.id : undefined;
+      return { addr: `${type}-${k}`, type, raw: b, view: views[bi], content: stable(start === undefined ? b : [start, b]), dom: `s${si + 1}-b${bi + 1}` };
     });
     return { addr: name, title: text(sec.title), text: norm(sec.text), blocks, dom: `section-${si + 1}` };
   });
@@ -429,6 +431,12 @@ function goneFrom(o, s, match, { settled, newSections, newModel, rows }) {
           kind: 'item', key, after: x.dom, label: `${noun} removed ${row ? 'from the plan' : 'from this list'}: ${key}`,
           full: [readable(said?.statement ?? said?.purpose) || key, ...(row?.renamed ? [`possibly renamed to ${row.renamed.to}`] : [])],
         });
+      }
+    } else if (ox.type === 'decision') {
+      const before = decisionLines(ox.view);
+      const same = samePlaces(before, decisionLines(x.view));
+      for (const [id, { noun: part, text, line }] of before) {
+        if (!same.has(id)) out.push({ kind: part, key: id, after: x.dom, label: `${part} removed: ${excerpt(text, 12)}`, full: [line] });
       }
     } else if (['flow', 'order', 'facts'].includes(ox.type)) {
       let gone;

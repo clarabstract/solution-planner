@@ -3,7 +3,7 @@
 
 import { PAGE_LEVEL } from 'review-viewer/attention.mjs';
 import { countCases } from './load.mjs';
-import { layoutMap } from './diagrams.mjs';
+import { decisionProblems, layoutMap } from './diagrams.mjs';
 import { outsideSystems } from './outside-systems.mjs';
 import { PROSE_TOKENS, isObject, noteRefKey, text, toList } from './util.mjs';
 
@@ -17,7 +17,7 @@ const TOP_FIELDS = ['format', 'solution', 'problem', 'budget', 'stakes'];
 export const NOTE_KINDS = ['choice', 'inferred', 'provisional', 'unresolved', 'left-out'];
 export const ACTIONS = ['build', 'modify', 'reuse', 'external'];
 const FACT_FIELDS = ['problem', 'budget', 'stakes'];
-export const BLOCK_TYPES = ['facts', 'map', 'flow', 'components', 'requirements', 'constraints', 'no-gos', 'order', 'notes'];
+export const BLOCK_TYPES = ['facts', 'map', 'flow', 'decision', 'components', 'requirements', 'constraints', 'no-gos', 'order', 'notes'];
 
 const obj = (v) => (isObject(v) ? v : {});
 
@@ -477,6 +477,24 @@ function resolvePresentation(model, pres, tryRef, ratings = null) {
           });
           break;
         }
+        case 'decision':
+          // a list or a mapping where words belong is reported, not drawn as what it converts to
+          const words = (v, what) => {
+            if (v !== null && typeof v === 'object') return other(`${where}: ${what} is not plain text; put it in quotes`), '';
+            return text(v);
+          };
+          rb.questions = Object.entries(obj(block.questions)).map(([id, x]) => {
+            const q = obj(x);
+            for (const k of Object.keys(q)) if (!['ask', 'yes', 'no'].includes(k)) other(`${where}: "${id}" has an unknown field "${k}" (a comma inside a flow mapping splits it; put the text in quotes)`);
+            return { id, ask: words(q.ask, `the ask of "${id}"`), yes: words(q.yes, `the yes of "${id}"`), no: words(q.no, `the no of "${id}"`) };
+          });
+          rb.outcomes = Object.entries(obj(block.outcomes)).map(([id, x]) => ({ id, text: words(x, `outcome "${id}"`) }));
+          for (const x of rb.questions) if (!x.ask) other(`${where}: "${x.id}" has no ask`);
+          for (const x of rb.outcomes) if (!x.text) other(`${where}: outcome "${x.id}" says nothing`);
+          // a key that is a number would be read before the others, whatever the order in the file
+          for (const { id } of [...rb.questions, ...rb.outcomes]) if (/^\d+$/.test(id)) other(`${where}: the key "${id}" is only digits; give it a name`);
+          for (const p of decisionProblems(rb)) other(`${where}: ${p.text}`);
+          break;
         case 'components':
           rb.items = keys(block.items, 'items', 'component');
           rb.items.forEach((k) => {

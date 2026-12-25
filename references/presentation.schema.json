@@ -138,6 +138,7 @@
             "facts",
             "map",
             "flow",
+            "decision",
             "components",
             "requirements",
             "constraints",
@@ -156,6 +157,9 @@
         },
         {
           "$ref": "#/definitions/flowBlock"
+        },
+        {
+          "$ref": "#/definitions/decisionBlock"
         },
         {
           "$ref": "#/definitions/componentsBlock"
@@ -367,6 +371,70 @@
                 "type": "string",
                 "minLength": 1
               }
+            }
+          }
+        },
+        "caption": {
+          "$ref": "#/definitions/caption"
+        }
+      }
+    },
+    "decisionBlock": {
+      "description": "A decision chart: yes/no questions, each answer leading to another question or to an outcome. Use it for a run of checks, or for rules that branch.",
+      "type": "object",
+      "required": [
+        "block",
+        "questions",
+        "outcomes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "const": "decision"
+        },
+        "questions": {
+          "description": "The questions, each under a key in kebab-case. The first is where the chart starts.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9]*(-[a-z0-9]+)*$": {
+              "type": "object",
+              "required": [
+                "ask",
+                "yes",
+                "no"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "ask": {
+                  "description": "The question, in plain words, answered by yes or no.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "yes": {
+                  "description": "The key of the question or outcome that yes leads to.",
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+                },
+                "no": {
+                  "description": "The key of the question or outcome that no leads to.",
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+                }
+              }
+            }
+          }
+        },
+        "outcomes": {
+          "description": "What the chart can end in, each a few plain words under a key in kebab-case. A key names a question or an outcome, never both.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9]*(-[a-z0-9]+)*$": {
+              "type": "string",
+              "minLength": 1
             }
           }
         },

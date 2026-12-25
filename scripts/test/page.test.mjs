@@ -48,7 +48,7 @@ test('every id is unique and every in-page link has a target', () => {
 
 test('what every box and badge of a diagram previews is on the page', () => {
   const diagrams = documentIn(html).sections.flatMap((x) => x.blocks).filter((b) => b.drawn).map((b) => b.drawn);
-  const shown = diagrams.flatMap((g) => (g.cells ? Object.values(g.cells).flatMap((c) => [c, ...(c.notes ? [c.notes] : [])]) : g.steps.flatMap((x) => [x.from, x.to]).filter((e) => e.component)));
+  const shown = diagrams.flatMap((g) => (g.cells ? Object.values(g.cells).flatMap((c) => [c, ...(c.notes ? [c.notes] : [])]) : (g.steps ?? []).flatMap((x) => [x.from, x.to]).filter((e) => e.component)));
   assert.ok(shown.length);
   for (const { peek, href } of shown) assert.ok(d.getElementById(peek) ?? d.getElementById(href.slice(1)), peek);
 });

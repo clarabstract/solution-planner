@@ -40,6 +40,7 @@ Each block has a `block` field naming its type. References are written from `spe
 | `facts` | `fields`: any of `problem`, `budget`, `stakes` | Those top-level fields of the spec |
 | `map` | `layers`, optional `kind` (`states`), `subtitles`, `labels`, `arrows`, `groups`, `highlight`, `caption` | A diagram of components and their connections |
 | `flow` | `steps`, optional `caption` | A sequence diagram of one path through the components |
+| `decision` | `questions`, `outcomes`, optional `caption` | A decision chart: yes/no questions and what each answer leads to |
 | `components` | `items` | A card per component: purpose, owns, does-not, why-separate, its requirements and its connections |
 | `requirements` | `items` | Each requirement's statement, with its owners and cases a click away |
 | `constraints` | optional `items` | Constraint statements; all of them if `items` is left out |
@@ -105,6 +106,24 @@ Other fields:
   caption: One weekly round.
 ```
 
+### `decision`
+
+A decision chart, for a run of checks (what is asked before a call is let through, and how each check can fail) or for rules that branch. `questions` is a map from a key to a question: `ask`, the question in plain words, and `yes` and `no`, each the key of the question or outcome that answer leads to. The first question is where the chart starts. `outcomes` is a map from a key to a few plain words saying what happens. Keys are in kebab-case, start with a letter, and are never shown.
+
+```yaml
+- block: decision
+  questions:
+    paid: {ask: Is the invoice paid?, yes: nothing, no: late}
+    late: {ask: Is it more than a week late?, yes: reminded, no: nothing}
+    reminded: {ask: Was the client reminded in the last week?, yes: nothing, no: send}
+  outcomes:
+    nothing: Nothing is sent
+    send: A reminder is sent
+  caption: Who gets a reminder in the weekly round.
+```
+
+The page works out where everything goes: questions run down, and an outcome sits to the right of its question. Write each question so that the usual path is the one that carries on. An outcome several answers lead to is drawn once, with an arrow from each; give two outcomes of their own where the difference matters, such as two refusals that say different things. Put a text that holds a comma, or a colon and a space, in quotes. Every question needs both answers, and the chart can't loop: something that goes back to an earlier state is a [state diagram](#state-diagrams). Build it from the statements, not from the cases; an order of checks the statements don't settle goes in an `inferred` note. Keep to about ten questions, most of them in one run: a chart where both answers keep branching gets a column for nearly every outcome and has to be scrolled sideways, so split it into one chart per branch.
+
 ### State diagrams
 
 For an entity with a status or lifecycle that the requirements constrain, which means which changes of state are allowed and which are not, show it as a `map` with `kind: states`, whose boxes are the states, written as plain names, with an extra arrow for each allowed transition. `kind: states` draws the states as solid boxes and gives the legend "can change to" in place of "calls", with no "outside the plan". Order the rows so the arrows run downwards: the starting state at the top and the final one at the bottom. Where two states can change either way, draw one arrow with `both: true`, which has a head at each end. Say in the caption who or what can cause a change and what never happens. Build it from the statements, not from the cases, and leave out a state or move only a draft case mentions. A transition the statements allow but no case covers goes in an `inferred` note.
@@ -137,7 +156,7 @@ Approval settles some notes. Once a plan is approved, its `inferred` and `provis
 
 `on` can name anything a reference can: one component or requirement, a whole section such as `solution-spec.components`, or the spec itself as `solution-spec`.
 
-A decision is shown only once the reader has what they need to make it. So the page places a note on a component, requirement, constraint or no-go right after the block that first shows that item in full: its `components`, `requirements`, `constraints` or `no-gos` block, not a `map` or a `flow`. A note on a connection goes after the first `components` block that shows either end. Several notes after one block are grouped, high first. Notes on a section, a group, a top-level field or the spec aren't placed. The planner writes `notes` blocks only for those and for notes about the whole plan, or to bring a note up again later.
+A decision is shown only once the reader has what they need to make it. So the page places a note on a component, requirement, constraint or no-go right after the block that first shows that item in full: its `components`, `requirements`, `constraints` or `no-gos` block, not a `map`, a `flow` or a `decision`. A note on a connection goes after the first `components` block that shows either end. Several notes after one block are grouped, high first. Notes on a section, a group, a top-level field or the spec aren't placed. The planner writes `notes` blocks only for those and for notes about the whole plan, or to bring a note up again later.
 
 A note with `on` also shows as a marker beside that item wherever the page shows it, and opens in place. A `notes` block collects notes, filtered by `kinds`, by `on`, or both. A block's `on` matches notes on that item and on anything under it, so `on: solution-spec.components` collects the notes on every component. It leaves out a note already placed earlier, unless its `on` names that note's own target. With `remaining: true` it collects only the notes shown nowhere else: not placed, and not in an earlier `notes` block. Every note has to be placed or collected, or the page says which aren't.
 
@@ -241,6 +260,7 @@ The renderer reports these and still writes the page:
 - A reference that doesn't resolve.
 - A connection between two components on a map whose arrow would point upwards, which usually means the rows are in the wrong order.
 - An extra arrow between two components, a group with another box between its members, or a group whose merged arrows carry different labels.
+- A decision chart with an answer that is missing or leads to nothing in it, a question whose answers both lead to the same place, a loop, or a question or outcome no answer leads to.
 - An `attention` entry that covers no component, requirement, constraint or no-go.
 - A note that is neither placed after its item nor collected by a `notes` block.
 - A note with no `key`, or with the same `key` as another; a section `key` that isn't kebab-case or is used twice.

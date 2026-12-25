@@ -125,6 +125,7 @@ function* textsOf(spec, requirements, presentation) {
         for (const t of [...Object.values(obj(b.subtitles)), ...Object.values(obj(b.labels)), ...toList(b.arrows).map((a) => obj(a).label)]) yield [where, t, { list: true }];
         for (const g of toList(b.groups)) yield [where, obj(g).title];
       }
+      if (b.block === 'decision') for (const t of [...Object.values(obj(b.questions)).map((x) => obj(x).ask), ...Object.values(obj(b.outcomes))]) yield [where, t];
       for (const st of toList(b.steps).map(obj)) {
         for (const t of [st.from, st.to, st.label]) yield [where, t, { list: true }];
         for (const t of [st.title, st.text]) yield [where, t];

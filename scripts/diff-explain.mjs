@@ -106,6 +106,35 @@ export const flowSteps = (raw) => toList(raw?.steps).map((s) => (s && typeof s =
   : { from: '', to: '', label: String(s) }));
 export const stepText = (s) => `${s.from} → ${s.to}: ${s.label}`;
 
+// What a decision chart says, by key: each question with where its answers
+// go, and each outcome, both ends named by what they say.
+export function decisionLines(v) {
+  const questions = v?.questions ?? [];
+  const outcomes = v?.outcomes ?? [];
+  const said = new Map([...questions.map((q) => [q.id, q.ask]), ...outcomes.map((o) => [o.id, o.text])]);
+  const to = (id) => said.get(id) || id || 'nowhere';
+  return new Map([
+    ...questions.map((q) => [q.id, { noun: 'question', text: q.ask, yes: q.yes, no: q.no, line: `${q.ask} yes: ${to(q.yes)}; no: ${to(q.no)}` }]),
+    ...outcomes.map((o) => [o.id, { noun: 'outcome', text: o.text, line: o.text }]),
+  ]);
+}
+
+// Which question or outcome of the old chart each one of the new is, by key:
+// the same key, else one that says exactly the same under another.
+export function samePlaces(p, q) {
+  const same = new Map();
+  for (const [id, x] of p) if (q.get(id)?.noun === x.noun) same.set(id, id);
+  const taken = new Set(same.values());
+  for (const [id, x] of p) {
+    if (same.has(id)) continue;
+    const now = [...q].find(([k, y]) => !taken.has(k) && y.noun === x.noun && y.text === x.text)?.[0];
+    if (now === undefined) continue;
+    same.set(id, now);
+    taken.add(now);
+  }
+  return same;
+}
+
 // Which steps of a flow are new and which gone, and which of the new ones are
 // a gone one reworded: between the same two, and enough alike. Each gone step
 // is paired at most once, with the new one most like it.
@@ -213,6 +242,28 @@ export function blockEntries(old, now, { skip = new Set() } = {}) {
     ];
     if (!list.length && x.map(stepText).join('\n') !== y.map(stepText).join('\n')) list.push({ t: 'steps reordered' });
     add(['steps'], list);
+  } else if (type === 'decision') {
+    const p = decisionLines(a);
+    const q = decisionLines(b);
+    const to = (all, id) => all.get(id)?.text || id || 'nowhere';
+    const list = [];
+    const same = samePlaces(p, q);
+    const was = new Map([...same].map(([o, n]) => [n, o]));
+    for (const [id, x] of p) if (!same.has(id)) list.push({ t: `${x.noun} removed: ${x.line}` });
+    for (const [id, y] of q) {
+      const x = p.get(was.get(id));
+      if (!x) {
+        list.push({ t: `${y.noun} added: ${y.line}` });
+        continue;
+      }
+      if (x.text !== y.text) list.push({ t: `${y.noun} reworded`, words: trimWords(wordDiff(x.text, y.text)) });
+      for (const k of ['yes', 'no']) if ((same.get(x[k]) ?? x[k]) !== y[k]) list.push({ t: `“${y.text}” ${k}: ${to(p, x[k])} → ${to(q, y[k])}${to(p, x[k]) === to(q, y[k]) ? ' (another one that says the same)' : ''}` });
+    }
+    // the first question is where the chart starts
+    const start = (v) => v.questions?.[0]?.id;
+    if (start(b) && (same.get(start(a)) ?? start(a)) !== start(b)) list.push({ t: `now starts at “${to(q, start(b))}”` });
+    if (!list.length && JSON.stringify([old.raw.questions, old.raw.outcomes]) !== JSON.stringify([now.raw.questions, now.raw.outcomes])) list.push({ t: 'only the keys or the order in the file changed; the chart says the same' });
+    add(['questions', 'outcomes'], list);
   } else if (type === 'order') {
     const steps = (raw) => new Map(toList(raw.steps).map((s, i) => [norm(s?.title) || `step ${i + 1}`, s ?? {}]));
     const p = steps(old.raw);
@@ -250,6 +301,7 @@ export function blockContents({ raw, view }) {
   else if (v.type === 'facts') out.push(`fields: ${(v.fields ?? []).join(', ')}`);
   else if (v.type === 'map') out.push(`boxes: ${(v.layers ?? []).flat().filter((c) => !c.empty).map(cellName).join(', ')}`);
   else if (v.type === 'flow') out.push(...flowSteps(raw).map(stepText));
+  else if (v.type === 'decision') out.push(...[...decisionLines(v).values()].map((x) => `${x.noun}: ${x.line}`));
   else if (v.type === 'order') out.push(...toList(raw.steps).map((s) => `${norm(s?.title)}: ${toList(s?.components).map(shortRef).join(', ')}`));
   else if (v.type === 'notes') out.push(...(v.notes ?? []).map((n) => `${n.kind} note: ${readable(n.text)}`));
   return out.length ? out : ['it was empty'];
