@@ -4,6 +4,8 @@
 //
 //   node review-server.mjs <solution folder> [--port n] [--name <name>] [--allow-host <name>.ts.net]... [--wake-command "<command line>"] [--wake-timeout <seconds>] [--session-id <id>] [--session-title <title>] [--reviewers-root <dir>] [--reviewer <name>]
 //   node review-server.mjs watch <solution folder>
+//   node review-server.mjs wait <solution folder>
+//   node review-server.mjs received <solution folder>
 //   node review-server.mjs reply <solution folder> <id> (--text "..." | --file <path>) [--propose-...]
 //   node review-server.mjs outcome <solution folder> (--note <key> | --on <ref> | --at <address> | --finding <id>) (--text "..." | --file <path>)
 //   node review-server.mjs revising <solution folder> [--minutes n]

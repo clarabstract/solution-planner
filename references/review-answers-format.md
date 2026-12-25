@@ -16,7 +16,7 @@ node scripts/review-server.mjs <solution folder> [--port n] [--name <name>] [--a
 
 The command serves on the shared review server, which listens on port 8787 unless the `--port` flag, `REVIEW_VIEWER_PORT` or the `port` field of review-viewer's settings.json says another; it never picks a random port, and exits with an error naming the port if something else holds it. The first line on stdout is `SERVING http://127.0.0.1:<port>/<name>/`, where `<name>` is the solution folder's name (`--name` gives another); after it, one [`QUESTION` line](#the-question-line) per question asked. Check results and notices go to stderr. When anything in `spec/` or `review/presentation*.yaml` changes, the page says "The plan has changed." and offers a reload. The page has no token, so the URL stays readable and the server only listens on this machine; never forward its port elsewhere (reach it from other devices with `tailscale serve` and `--allow-host`).
 
-**From an agent session,** start it as a background process and read the `SERVING` line for the URL to give the person. Then run [`watch`](#watching) as a second background process and wait for its `QUESTION ` lines. Each one is a question to answer with [the reply command](#replying). Stop the server when the review is over.
+**From an agent session,** start it as a background process and read the `SERVING` line for the URL to give the person. Then run [`watch`](#watching) as a second background process and wait for its `QUESTION ` lines. Each one is a question to answer with [the reply command](#replying). Run [`wait`](#when-the-review-is-complete) as a background process too. Stop the server when the review is over.
 
 ### Revisions in progress
 
@@ -40,6 +40,15 @@ node scripts/review-server.mjs watch <solution folder>
 ```
 
 It prints one `QUESTION` line for every question still open, then one for each new question. It exits 0 when the server stops, and 1 when there's no server to find.
+
+### When the review is complete
+
+```
+node scripts/review-server.mjs wait <solution folder>
+node scripts/review-server.mjs received <solution folder>
+```
+
+With nothing left to decide, the page offers "Tell the planner I'm done". `wait` prints a `COMPLETE` line and exits 0 when the person presses it, at once if they already had, so run it in the background and act when it ends. It works through a server restart and doesn't count as watching. `received` tells the page the planner has it: run it before applying the answers. It prints the same line, and exits 1 when they haven't said they're done or something is left to decide again.
 
 ### Waking
 
