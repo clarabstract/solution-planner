@@ -122,6 +122,10 @@
           "description": "What type of component it is.",
           "enum": ["service", "skill", "library", "script", "ui", "workflow"]
         },
+        "platform": {
+          "description": "For a ui only: mobile for an app people install on a phone or tablet. Left out, it's a web page.",
+          "enum": ["web", "mobile"]
+        },
         "action": {
           "description": "What this plan does with it. build: we make it new. reuse: we control it and use it unchanged. modify: we control it and change it. external: someone else controls it, and we use it.",
           "enum": ["build", "reuse", "modify", "external"]
@@ -181,6 +185,14 @@
         }
       },
       "allOf": [
+        {
+          "if": {
+            "required": ["platform"]
+          },
+          "then": {
+            "properties": { "kind": { "const": "ui" } }
+          }
+        },
         {
           "if": {
             "required": ["action"],

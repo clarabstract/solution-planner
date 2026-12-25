@@ -88,6 +88,17 @@ test('components: added, removed, field changes with item-level lists', () => {
   assert.match(c.counts, /1 component changed, 1 added/);
 });
 
+test('a ui that becomes a mobile app is a changed component, and a removed one keeps its icon', () => {
+  const ui = (l, platform) => Object.assign(l.spec.components['send-reminders'], { kind: 'ui', ...(platform ? { platform } : {}) });
+  const c = compare((b, a) => { ui(a); ui(b, 'mobile'); });
+  assert.deepEqual(c.rows.find((r) => r.type === 'component').fields.map((f) => [f.field, f.new]), [['platform', 'mobile']]);
+  assert.deepEqual(compare((b, a) => { ui(a); ui(b, 'web'); }).rows, [], 'saying it is a web page changes nothing');
+  let model;
+  const gone = compare((b, a) => { ui(a, 'mobile'); delete b.spec.components['send-reminders']; model = b; });
+  const was = toDocComparison(gone, buildModel(model)).gone.find((g) => g.key === 'component:send-reminders').was;
+  assert.deepEqual(was.tags, [{ icon: 'mobile', text: 'mobile app', title: 'component' }]);
+});
+
 test('a removed component is kept as a ghost, and a renamed one is flagged, not paired', () => {
   let key;
   const c = compare((b) => {

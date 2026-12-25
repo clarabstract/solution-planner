@@ -178,9 +178,12 @@ const NOUN = { field: 'top-level field', component: 'component', requirement: 'r
 // 1 added/removed, 2 statement and boundary, 3 cases, 4 presentation only
 const GROUPS = { 1: 'Added and removed', 2: 'Statements and boundaries', 3: 'Cases', 4: 'Presentation' };
 
+// a ui that says it's a web page is the same as one that says nothing
+const platformOf = (x) => (text(x.platform) === 'mobile' ? { platform: 'mobile' } : {});
+
 function snapshot(type, x, m) {
   switch (type) {
-    case 'component': return { key: x.key, kind: text(x.kind), action: text(x.action), purpose: norm(x.purpose), owns: listOf(x.owns), 'does-not': listOf(x['does-not']), requirements: x.requirementKeys };
+    case 'component': return { key: x.key, kind: text(x.kind), ...platformOf(x), action: text(x.action), purpose: norm(x.purpose), owns: listOf(x.owns), 'does-not': listOf(x['does-not']), requirements: x.requirementKeys };
     case 'requirement': return { key: x.key, statement: norm(x.statement), owners: m.reqOwners.get(x.key) ?? [], cases: flatCases(x.items).length };
     case 'connection': return { key: x.key, from: x.fromKey ?? text(x.from), to: x.toKey ?? text(x.to), uses: listOf(x.uses) };
     case 'note': return { key: x.key, kind: x.kind, text: norm(x.text), on: x.onRef ?? null, level: x.lvl };
@@ -195,6 +198,7 @@ function fieldsOf(type, a, b, mo, mn) {
   switch (type) {
     case 'component':
       for (const [f, label, kind] of COMPONENT_FIELDS) add(FIELD_FN[kind](f, label, a[f], b[f]), 2);
+      add(valueField('platform', 'platform', platformOf(a).platform, platformOf(b).platform), 2);
       add(listField('requirements', 'requirements listed', a.requirementKeys, b.requirementKeys), 2);
       break;
     case 'requirement':

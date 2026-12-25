@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { documentIn } from 'review-viewer/document-data.mjs';
-import { renderDocPage } from '../doc-page.mjs';
+import { renderDocPage, toDoc } from '../doc-page.mjs';
 import { loadSolution } from '../load.mjs';
 import { render } from '../render-review.mjs';
 import { buildModel } from '../resolve.mjs';
@@ -112,6 +112,18 @@ test('component entries follow the action: kind icon and word, external as an ic
   // "Why separate" is a small-caps heading over its text, as the other labels are
   assert.equal(build.querySelector('.doc-headed > .doc-col > h5').textContent, 'Why separate');
   assert.equal(build.querySelector('.doc-fields dt')?.textContent === 'Why separate', false);
+});
+
+test('a mobile app says so and has an icon of its own; any other ui is a ui', () => {
+  const l = fixtureLoaded();
+  const { components } = l.spec;
+  Object.assign(components['send-reminders'], { kind: 'ui', platform: 'mobile' });
+  Object.assign(components['client-directory'], { kind: 'ui' });
+  const doc = toDoc(buildModel(l));
+  const tagOf = (key) => doc.sections.flatMap((s) => s.blocks ?? []).flatMap((b) => b.items ?? []).find((i) => i.kind === 'component' && i.title === key).tags[0];
+  assert.deepEqual(tagOf('send-reminders'), { icon: 'mobile', text: 'mobile app' });
+  assert.deepEqual(tagOf('client-directory'), { icon: 'ui', text: 'ui' });
+  assert.match(renderDocPage(buildModel(l)), /mobile app · build/, 'the map says it too');
 });
 
 test('constraints are a plain ruled list, not a card each', () => {

@@ -12,7 +12,7 @@
 
 import { compareSources } from './diff-page.mjs';
 import { anchorHref } from './links.mjs';
-import { KIND_LABEL } from './doc-page.mjs';
+import { KIND_LABEL, kindTag } from './doc-page.mjs';
 import { targetsOf } from './review-targets.mjs';
 import { plain } from './util.mjs';
 
@@ -41,11 +41,12 @@ const lit = (v) => plain(v).replace(/\{/g, '{\uFEFF');
 function whatWas({ type, old }) {
   const list = (label, values) => (values?.length ? [{ label, value: values.map(lit) }] : []);
   const note = type === 'note';
-  const icon = note ? 'note' : type === 'component' ? old.kind : type;
+  const component = type === 'component' && old.kind ? kindTag(old) : null;
+  const icon = note ? 'note' : type === 'component' ? component?.icon : type;
   const body = old.statement ?? old.purpose ?? old.text;
   return {
     kindSlug: type,
-    ...(icon ? { tags: [{ icon, text: note ? KIND_LABEL[old.kind] ?? old.kind : type === 'component' ? icon : undefined, title: type }] } : {}),
+    ...(icon ? { tags: [{ icon, text: note ? KIND_LABEL[old.kind] ?? old.kind : component?.text, title: type }] } : {}),
     ...(body ? { body: lit(body) } : {}),
     fields: [
       ...(old.from ? [{ label: 'From', value: lit(old.from) }, { label: 'To', value: lit(old.to) }] : []),

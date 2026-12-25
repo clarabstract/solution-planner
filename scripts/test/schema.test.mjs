@@ -51,6 +51,22 @@ test('the real plan\'s presentation is valid', (t) => {
   assert.deepEqual(check(parse(readFileSync(real, 'utf8'))), []);
 });
 
+test('only a ui has a platform, web or mobile', () => {
+  const spec = JSON.parse(readFileSync(path.join(path.dirname(schemaFile), 'solution-spec.schema.json'), 'utf8'));
+  const valid = new Ajv({ allErrors: true, strict: false }).compile(spec);
+  const says = (over) => {
+    const plan = structuredClone(fixtureLoaded().spec);
+    Object.assign(plan.components['send-reminders'], over);
+    valid(plan);
+    return (valid.errors ?? []).map((e) => e.instancePath).filter((p) => /send-reminders\/(kind|platform)$/.test(p));
+  };
+  assert.deepEqual(says({}), []);
+  assert.deepEqual(says({ kind: 'ui' }), []);
+  assert.deepEqual(says({ kind: 'ui', platform: 'mobile' }), []);
+  assert.deepEqual(says({ kind: 'ui', platform: 'watch' }), ['/components/send-reminders/platform']);
+  assert.deepEqual(says({ platform: 'mobile' }), ['/components/send-reminders/kind']);
+});
+
 test('the draft-presentation fixture is valid too', () => {
   const dir = path.join(here, 'fixture-draft-presentation', 'review');
   for (const f of ['presentation.yaml', 'presentation.draft.yaml']) assert.deepEqual(check(parse(readFileSync(path.join(dir, f), 'utf8'))), [], f);

@@ -246,6 +246,7 @@ Which fields a component needs depends on its action. "Yes" means required, and 
 | Field | Holds | `build` | `reuse` | `modify` | `external` |
 | --- | --- | --- | --- | --- | --- |
 | `kind` | What type of component it is. See also [Component kinds](#component-kinds) | Yes | Yes | Yes | Yes |
+| `platform` | For a `ui` only: `mobile` for an app people install, left out for a web page (or `web`) | Optional | Optional | Optional | Optional |
 | `action` | What this plan does with it. See also [Component actions](#component-actions) | Yes | Yes | Yes | Yes |
 | `purpose` | One sentence with no "and" | Yes | Yes | Yes | Yes |
 | `owns` | Data and rules it owns | Yes | Yes | Yes | - |
@@ -274,6 +275,8 @@ A closed list. If a component doesn't fit, the planner stops and says so; a new 
 | `script` | Someone or something runs it once, and it exits |
 | `ui` | People use it directly |
 | `workflow` | Steps defined for a workflow engine to run |
+
+A `ui` that people install on a phone or tablet has `platform: mobile`. A web page that also works on a phone doesn't. If people get both, they're two components. People update an app when they like, and until then the old version goes on calling its services as it was built to. So a plan with a mobile app needs a requirement saying how long an installed version keeps working, listed on the app and on every service of ours it calls. If the request doesn't say, ask or propose one.
 
 A script on a schedule is still a `script`. A workflow is written in its engine's format, so changing engines usually means rewriting it. The planner raises that lock-in for approval.
 

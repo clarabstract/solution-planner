@@ -215,6 +215,8 @@ relies-on:
 | `none` | There is no such thing, such as a page that keeps no data |
 | `undecided` | Nothing in the plan settles it, so the component's own spec will. A plan that uses a component which settles it isn't undecided |
 
+For a mobile app, `hosting` is each app store it's installed from and whatever delivers its notifications, each an `external` component like any other. Data it keeps only on the person's phone is `none`.
+
 Give a list when more than one runs it, such as a hosted database and a hosted file store. A component of ours is never an answer: if a reused setup script puts the data in a hosted database, the answer is the database.
 
 `outside-names` covers names. Every proper name in the spec, the requirement statements and this file has to be an `external` component, matched by its key or `location`, or be accounted for here. No-gos, `left-out` notes and test cases aren't read.

@@ -20,6 +20,8 @@ import { PROSE_TOKENS, noteRefKey, plain, plural, text, toList } from './util.mj
 // ---- Ids and text -------------------------------------------------------------
 
 export const KIND_LABEL = { choice: 'Choice', inferred: 'Inferred', provisional: 'Provisional', unresolved: 'Unresolved', 'left-out': 'Left out' };
+// A component's kind as a tag: an app people install says so, and has its own icon.
+export const kindTag = (c) => (text(c.kind) === 'ui' && text(c.platform) === 'mobile' ? { icon: 'mobile', text: 'mobile app' } : { icon: text(c.kind), text: text(c.kind) });
 export const FIELD_LABEL = { owns: 'Owns', 'does-not': 'Does not' };
 
 // An item's id in the document, which {references} in its prose name. A
@@ -220,7 +222,7 @@ function componentItem(cx, c) {
     code: true,
     // the kind as its icon and word; what is done with it only where it isn't a plain build (external: its own icon)
     tags: [
-      { icon: text(c.kind), text: text(c.kind) },
+      kindTag(c),
       ...(action === 'external' ? [{ icon: 'external', title: 'external' }] : action && action !== 'build' ? [{ text: action }] : []),
     ],
     edge: action,
@@ -357,7 +359,7 @@ function mapBlocks(cx, b, id, own) {
       if (c.outside) return { id: c.id, name: c.name };
       const comp = m.componentsByKey.get(c.key);
       const n = notesOf(c.key).length;
-      return { id: c.key, shape: text(comp?.action), kind: comp?.kind, title: comp?.purpose, level: comp?.lvl ?? 'normal', ...(n ? { notes: { count: n, href: href(c.key) } } : {}) };
+      return { id: c.key, shape: text(comp?.action), kind: comp && kindTag(comp).text, title: comp?.purpose, level: comp?.lvl ?? 'normal', ...(n ? { notes: { count: n, href: href(c.key) } } : {}) };
     }),
   );
   const out = [{
@@ -474,7 +476,7 @@ function strip(cx) {
     count,
     rows: rows.map((r) => ({
       tag: r.tag,
-      icon: r.icon ?? (r.tag === 'component' ? r.x?.kind : r.tag),
+      icon: r.icon ?? (r.tag === 'component' ? r.x && kindTag(r.x).icon : r.tag),
       ...(r.tone ? { tone: r.tone } : {}),
       ...(r.target ? { target: r.target } : {}),
       text: r.text,
