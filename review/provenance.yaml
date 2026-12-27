@@ -1,0 +1,235 @@
+arguments.request:
+  origin: own
+  added: >
+    a rough description is enough, and with nothing to go on the
+    skill asks before reading anything
+arguments.folder:
+  origin: own
+  added: >
+    the person picks the folder, one plan to a folder, and a
+    folder that already holds something is refused
+arguments.change:
+  origin: own
+  added: >
+    the shape of a finding, that it is a file in findings/, and
+    that a change can also be asked for without one
+arguments.failed-case:
+  origin: own
+  added: >
+    who hands a failed case over
+arguments.reviewer:
+  origin: own
+  added: >
+    where the reviewer is looked for, in which order, and that the
+    person is asked once
+arguments.REVIEWER:
+  origin: own
+  added: >
+    the name of the variable
+arguments.REVIEWERS_ROOT:
+  origin: own
+  added: >
+    the name of the variable, and one folder per reviewer
+arguments.ATTENTION_RATER_DIR:
+  origin: own
+  added: >
+    the name of the variable, and the folder beside this one as
+    its default
+arguments.SPEC_COMPONENT_DIR:
+  origin: own
+  added: >
+    the name of the variable, and the folder beside this one as
+    its default
+outputs.plan:
+  origin: own
+  added: >
+    the file, its format, and the draft name that keeps an
+    unapproved plan apart
+outputs.requirement-files:
+  origin: own
+  added: >
+    the files and their format, that cases are written only after
+    a new plan is approved, and who may open them
+outputs.statements:
+  origin: own
+  added: >
+    the two forms it is printed in
+outputs.slice:
+  origin: own
+  added: >
+    what a slice holds and where it goes
+outputs.presentation:
+  origin: own
+  added: >
+    that the explanation is a file of its own, and its format
+outputs.answers:
+  origin: own
+  added: >
+    the two files, their format, and when an answer is taken out
+outputs.folder-guards:
+  origin: own
+  added: >
+    which files do this
+promises.plans-and-stops:
+  origin: own
+  added: >
+    that the plan stands without the conversation, and that no
+    later stage is started
+promises.stops-without-web-search:
+  origin: own
+  added: >
+    web search is required, instead of planning without it
+promises.sorts-the-whole-request:
+  origin: own
+  added: >
+    what can become of each part of a request, and that the
+    reviewer sees what was left out
+promises.asks-together:
+  origin: own
+  added: >
+    the numbered list, and that a question which could not change
+    the plan is not asked
+promises.guesses-only-when-safe:
+  origin: own
+  added: >
+    the four things it never guesses, and that a guess is marked
+    on the review page
+promises.explains-on-a-page:
+  origin: own
+  added: >
+    that the review happens on a page, what can be done there, and
+    what happens without one
+promises.splits-are-choices:
+  origin: own
+  added: >
+    the kind of note, and the file it is in
+promises.choices-comparable:
+  origin: own
+  added: >
+    how often and how much a cost comes up, and that no
+    alternative is made up
+promises.lists-outside-systems:
+  origin: own
+  added: >
+    that each is a component with connections, and that another
+    agent looks for missing ones
+promises.shows-origin:
+  origin: own
+  added: >
+    the file, that the reviewer's own words are kept with the day,
+    and that a specialist's decisions are told apart too
+promises.waits-for-approval:
+  origin: own
+  added: >
+    how approval is given, that cases come after it, and the one
+    kind of change that needs none
+promises.asks-for-case-review:
+  origin: own
+  added: >
+    which cases the reviewer reads, and that a tick stops counting
+    when the requirement or its cases change
+promises.says-when-ready:
+  origin: own
+  added: >
+    the three conditions, and the new session
+promises.keeps-decisions:
+  origin: own
+  added: >
+    which files are committed and when, and that the person is
+    told when they cannot be
+promises.name-is-final:
+  origin: own
+  added: >
+    that the plan has a name, its form, and that it is final once
+    approved
+promises.reviewed-by-another-agent:
+  origin: own
+  added: >
+    that the review comes before the rating
+promises.review-ends:
+  origin: own
+  added: >
+    three reviews at most, where the rest goes, and that fixes
+    taken as only wording are named
+promises.small-problems-wait:
+  origin: own
+  added: >
+    the two files, what is never left, and that each problem is
+    offered once
+promises.specialist-decides:
+  origin: own
+  added: >
+    who runs the specialist, that it works on copies, and that the
+    reviewer's profile says which one decides alone
+promises.security-cases-checked:
+  origin: own
+  added: >
+    three looks at most, where cases still weak go, and that the
+    person is asked when their profile names no test specialist
+    for them
+promises.learns-from-mistakes:
+  origin: own
+  added: >
+    the log they go to, and that it never quotes a case
+promises.holds-back-what-it-touches:
+  origin: own
+  added: >
+    what a finding that names no component does, and that the list
+    is given first
+promises.settles-findings:
+  origin: own
+  added: >
+    who decides, and that the file is deleted either way
+promises.changes-in-place:
+  origin: own
+  added: >
+    changing the files themselves in git, drafts elsewhere, and
+    that a removed key is not reused
+promises.reports-what-a-change-touches:
+  origin: own
+  added: >
+    what the report holds
+promises.settles-failed-cases:
+  origin: own
+  added: >
+    what the person is shown, that the profile has to leave the
+    cases to specialists, and what the report on wrong code says
+promises.keeps-cases-hidden:
+  origin: own
+  added: >
+    where cases are kept, what never holds one, and who is shown
+    one
+promises.unattended-is-a-workflow:
+  origin: own
+  added: >
+    what counts as one, and the exception for a script already on
+    a schedule
+promises.says-where-it-runs:
+  origin: own
+  added: >
+    the field, and that an engine is named only on demand
+promises.plans-missed-and-half-done-runs:
+  origin: own
+  added: >
+    that the person is asked about both, and where the answers go
+promises.list-statements:
+  origin: own
+  added: >
+    the command, its options and how it ends
+promises.write-slice:
+  origin: own
+  added: >
+    the command, what it refuses and how it ends
+promises.print-statements:
+  origin: own
+  added: >
+    the command, that drafts are included, and that it prints all
+    or nothing
+promises.unchecked-cases:
+  origin: own
+  added: >
+    the command, its last line and how it ends
+promises.commit-records:
+  origin: own
+  added: >
+    the command and what it prints
