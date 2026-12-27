@@ -50,6 +50,8 @@ node scripts/review-server.mjs received <solution folder>
 
 With nothing left to decide, the page offers "Tell the planner I'm done". `wait` prints a `COMPLETE` line and exits 0 when the person presses it, at once if they already had, so run it in the background and act when it ends. It works through a server restart and doesn't count as watching. `received` tells the page the planner has it: run it before applying the answers. It prints the same line, and exits 1 when they haven't said they're done or something is left to decide again.
 
+`wait` and `watch` end when the Claude Code session that started them has gone. If nobody is there when the person says they're done, or nobody runs `received` within two minutes, the server sends the session that last ran `wait`, `watch` or `received` a message asking it to run `received`, which starts a stopped session again. That needs Remote Control on for the session. Until `received` has run, the page never says that the planner has the review, and when no message got through it says so, with a link to the session.
+
 ### Waking
 
 `--wake-command` (or `REVIEW_WAKE_COMMAND`) is run to get a question answered when nobody is watching. `scripts/wake-claude-code.mjs` is a ready-made wake for Claude Code:

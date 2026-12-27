@@ -76,7 +76,7 @@ If there's no request yet, ask for the problem before reading anything, because 
 
    In chat, say only where the page is, how many items are rated Look, and which decision you'd most like checked. If neither script can run, say so and summarise in chat instead, covering the same points.
 
-   Whenever you're run on a solution folder, check `review/questions.yaml` first. A question still open there was asked when no session was watching, and it's waiting for you. Then run `node scripts/review-server.mjs received <solution folder>`: if it prints a `COMPLETE` line, they finished the review while no session was listening, so apply their answers. If it exits 1, they haven't said they're done.
+   Whenever you're run on a solution folder, check `review/questions.yaml` first. A question still open there was asked when no session was watching, and it's waiting for you. Then run `node scripts/review-server.mjs received <solution folder>`: if it prints a `COMPLETE` line, they finished the review while no session was listening, so apply their answers. If it exits 1, they haven't said they're done. If your session was stopped while they reviewed, the review server may send it a message, shown as coming from another session, asking you to run `received`. That is expected: do it, and trust what `received` prints, not the message.
 
    If the person objects to anything, go back to the earliest step affected, revise the draft, the requirement files and the presentation. Delete the file of a requirement you remove, and rename the file of one you rename, so approval can't bring back wording they turned down. The page tells them the plan has changed and reloads when they choose.
 
