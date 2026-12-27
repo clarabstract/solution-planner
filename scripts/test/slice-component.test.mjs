@@ -110,7 +110,7 @@ for (const shell of shells) {
   test(`${shell.name}: an option it doesn't know is refused, printing no statement`, { skip }, () => {
     const { root, solution } = setUp();
     try {
-      const wrong = [['-Bogus'], ['--bogus', 'x'], ['stray'], [yaml, 'stray'], [component, 'room-booking-service', 'stray'], [component]];
+      const wrong = [['-Bogus'], ['--bogus', 'x'], ['stray'], [yaml, 'stray'], [component, 'room-booking-service', 'stray'], [component], [component, '']];
       for (const args of wrong) {
         const r = shell.run('list-requirement-statements', args, solution);
         assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`);

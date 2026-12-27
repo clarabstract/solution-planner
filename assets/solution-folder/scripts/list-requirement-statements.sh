@@ -25,7 +25,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --yaml) yaml=1 ;;
     --component)
-      [ $# -gt 1 ] || { echo "--component needs a component key" >&2; exit 2; }
+      [ -n "${2-}" ] || { echo "--component needs a component key" >&2; exit 2; }
       component=$2
       shift
       ;;
