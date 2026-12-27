@@ -32,6 +32,7 @@
 // The functions are the package's, with the planner's adapter unless another
 // is passed.
 
+import { existsSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import * as viewer from 'review-viewer/review-server.mjs';
 import { FileError } from 'review-viewer/review-files.mjs';
@@ -69,7 +70,10 @@ const stampTicks = {
   },
 };
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+// The real path, so it also runs when started through a link to the
+// skill's folder.
+const startedAs = process.argv[1] && existsSync(process.argv[1]) ? realpathSync(process.argv[1]) : '';
+if (startedAs && import.meta.url === pathToFileURL(startedAs).href) {
   viewer.runCli(process.argv, { adapter, commands: { 'stamp-ticks': stampTicks } }).then((code) => {
     if (code !== null) process.exitCode = code;
   });

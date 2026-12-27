@@ -3,7 +3,7 @@
 // Writes <solution folder>/review/index.html (or --out) and prints the checks
 // to stderr. --diff bakes a "what changed" comparison into the file.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { LoadError, loadSolution } from './load.mjs';
@@ -61,4 +61,7 @@ async function main(argv) {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main(process.argv).then((code) => { process.exitCode = code; });
+// The real path, so it also runs when started through a link to the
+// skill's folder.
+const startedAs = process.argv[1] && existsSync(process.argv[1]) ? realpathSync(process.argv[1]) : '';
+if (startedAs && import.meta.url === pathToFileURL(startedAs).href) main(process.argv).then((code) => { process.exitCode = code; });
