@@ -2,7 +2,7 @@
 // specialist, as they are now, before anything is built on them.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -14,7 +14,9 @@ import { FIXTURE, fixtureLoaded } from './helpers.mjs';
 const ON = 'requirements.remind.after-a-week';
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'unchecked-cases.mjs');
 const temps = [];
-after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });
+const links = [];
+// the links go first, so that nothing deletes through one into the skill itself
+after(() => { for (const l of links) unlinkSync(l); for (const d of temps) rmSync(d, { recursive: true, force: true }); });
 
 const decided = { origin: 'specialist', specialist: 'security', decision: 'd' };
 const find = (entry, loaded = fixtureLoaded()) => uncheckedCases(loaded, { [ON]: entry });
@@ -41,6 +43,46 @@ test('a requirement with no cases is not checked', () => {
   const l = fixtureLoaded();
   l.requirements.get('remind.after-a-week').items = [];
   assert.match(find(checked('x'), l)[0].why, /no cases/);
+  // a Rule with no scenario in it is no case
+  l.requirements.get('remind.after-a-week').items = [{ kind: 'rule', name: 'r', tags: [], description: '', background: null, items: [] }];
+  assert.match(find(checked('x'), l)[0].why, /no cases/);
+});
+
+test('the specialist that decided it cannot have checked its cases', () => {
+  const [{ of }] = find(decided);
+  for (const by of ['security', 'Security', 'Specialist agent: security']) assert.match(find(checked(of, { by }))[0].why, /the specialist that decided/);
+  const agreed = (by) => ({ origin: 'told', quote: 'q', 'specialist-review': { specialist: 'security', outcome: 'agrees' }, 'cases-checked': { by, outcome: 'adequate', of } });
+  assert.match(find(agreed('security'))[0].why, /the specialist that decided/);
+  assert.deepEqual(find(agreed('test-adequacy')), []);
+  assert.deepEqual(find(checked(of, { by: 'reviewer' })), [], 'the person can decide the cases');
+});
+
+test('a decided entry that matches no requirement is reported, not skipped', () => {
+  const l = fixtureLoaded();
+  const all = (record) => uncheckedCases(l, record).map((u) => [u.ref, u.why]);
+  for (const key of ['requirements.remind.no-such-file', 'other-plan:requirements.remind.after-a-week', 'requirement.remind.after-a-week']) {
+    const got = all({ [key]: decided });
+    assert.equal(got.length, 1, key);
+    assert.equal(got[0][0], key);
+    assert.match(got[0][1], /matches no requirement file/);
+  }
+  // this solution's own prefix names the same requirement
+  const [{ of }] = find(decided);
+  const prefixed = `${l.spec.solution}:${ON}`;
+  assert.match(all({ [prefixed]: decided })[0][1], /nobody/);
+  assert.deepEqual(all({ [prefixed]: checked(of) }), []);
+  assert.deepEqual(all({ 'requirements.remind.no-such-file': { origin: 'own' }, 'solution-spec.components.x': decided, 'notes.x': decided, 'finding:x': decided }), []);
+});
+
+test('what could not be read is reported, without quoting a case', () => {
+  const l = fixtureLoaded();
+  Object.assign(l.requirements.get('remind.after-a-week'), { error: "got 'Given a secret step'", items: [] });
+  l.loadProblems = ["Requirement file x (remind.after-a-week) is not valid Gherkin: got 'Given a secret step'", 'The ratings file is broken'];
+  const got = uncheckedCases(l, {});
+  assert.deepEqual(got.map((u) => u.ref), [ON, null]);
+  assert.match(got[0].why, /not valid Gherkin/);
+  assert.match(got[1].why, /ratings file is broken/);
+  assert.doesNotMatch(JSON.stringify(got), /secret step/);
 });
 
 test('the command: 1 while any is left, 0 when none is, 2 with no record, and never a case', () => {
@@ -58,5 +100,15 @@ test('the command: 1 while any is left, 0 when none is, 2 with no record, and ne
   assert.ok(of, r.stdout);
   assert.doesNotMatch(r.stdout + r.stderr, /\b(Given|When|Then)\b/);
   writeFileSync(record, stringify({ [ON]: checked(of) }));
-  assert.equal(run().status, 0);
+  const clear = run();
+  assert.equal(clear.status, 0);
+  assert.match(clear.stdout, /^NONE LEFT: /);
+  // started through a link to the skill's folder, as ~/.claude/skills is
+  const link = path.join(dir, 'skill-link');
+  symlinkSync(path.join(path.dirname(SCRIPT), '..'), link, 'junction');
+  links.push(link);
+  const linked = spawnSync(process.execPath, [path.join(link, 'scripts', 'unchecked-cases.mjs'), dir], { encoding: 'utf8' });
+  assert.match(linked.stdout, /^NONE LEFT: /);
+  writeFileSync(record, stringify({ [ON]: decided }));
+  assert.equal(spawnSync(process.execPath, [path.join(link, 'scripts', 'unchecked-cases.mjs'), dir], { encoding: 'utf8' }).status, 1);
 });

@@ -556,7 +556,7 @@
       }
     },
     "noteKind": {
-      "description": "choice: a boundary that could reasonably go another way. inferred: something the planner worked out rather than was told. provisional: a decision made for now, to be confirmed. unresolved: a question nobody has answered. left-out: a part of the request that isn't in the plan.",
+      "description": "choice: a boundary that could reasonably go another way. inferred: something the planner worked out rather than was told. provisional: a guess the planner went ahead on, or a decision made for now, to be confirmed. unresolved: a question nobody has answered. left-out: a part of the request that isn't in the plan.",
       "enum": [
         "choice",
         "inferred",

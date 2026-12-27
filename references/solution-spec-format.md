@@ -173,7 +173,7 @@ Good cases:
 - **Use a table for sets of inputs and outputs:** when cases differ only in their values, write one `Scenario Outline` with an `Examples` table rather than many near-identical cases.
 - **Keep Backgrounds short:** [rethink one that runs past 4 lines](https://cucumber.io/docs/gherkin/reference/).
 
-Cases can be drafted with an agent's help. A person reviews those of a requirement rated `high` (see [Attention](presentation-format.md#attention)) before approving them. Those of a requirement that a specialist decided or agreed with are checked by a test specialist instead, before anything is built on them (step 11 of the skill's flow). All others stay unreviewed drafts until something fails one. The implementing agent never sees or shows the case: it goes back to the planner, and the person, or for a specialist's requirement the specialists, decide whether the case, the statement or the code is wrong. A case that's wrong in the lenient direction passes silently, so rate `high` any requirement where that would be serious, such as isolation or access control.
+Cases can be drafted with an agent's help. A person reviews those of a requirement rated `high` (see [Attention](presentation-format.md#attention)) before approving them. Those of a requirement that a specialist decided or agreed with are checked by a test specialist instead, before anything is built on them (step 11 of the skill's flow). All others stay unreviewed drafts until something fails one. The implementing agent never sees or shows the case: it goes back to the planner, and the person decides, or the specialists do where the reviewer's profile leaves those cases to them, whether the case, the statement or the code is wrong. A case that's wrong in the lenient direction passes silently, so rate `high` any requirement where that would be serious, such as isolation or access control.
 
 ### Integrations
 
@@ -207,7 +207,7 @@ A later chat that loads the cases could overfit to them without meaning to. The 
 | `AGENTS.md` | Says the folder belongs to the planner except `findings/`, how to raise a finding and where to get the skill, and asks agents to leave `spec/requirements/` alone unless they're planning the solution or editing cases at the user's request |
 | `.ignore` | Keeps cases, and the review page that shows them, out of searches by tools that honour it, such as ripgrep. It doesn't stop direct reads |
 | `.gitignore` | Keeps `findings/`, the generated `review/index.html` and the review server's working files (questions, read marks, server and revision files) out of version control. The reviewer's answers are a record and are committed. Findings are working files, and the spec diff shows what changed |
-| `spec/requirements/AGENTS.md` | Tells an agent that has opened a case to stop and tell the user |
+| `spec/requirements/AGENTS.md` | Tells an agent that has opened a case to stop and tell the user, unless it's planning the solution, editing cases at the user's request, or the test specialist the planner started to check them |
 
 Later stages should start in a new session and repeat the request in their own instructions, because not every agent or subagent loads `AGENTS.md`.
 
@@ -325,6 +325,6 @@ An approved spec passes all of these:
 - **Outside systems:** every system someone else runs that the solution relies on once it's running is an `external` component. `node scripts/outside-systems.mjs <solution folder>` makes the plan say who runs each service's hosting, data and sign-in, and finds systems it names and doesn't list; an independent agent checks the answers (see step 8 of the skill's flow).
 - **Dependencies:** connections have no cycles, which is also where build order comes from.
 - **Contracts:** `contract-owner` is the connection's `from` or `to`, and is always the `external` side if there is one.
-- **Workflows:** every job that starts by itself with nobody there is a `workflow`. Each one the plan builds or changes says where it runs, and has a requirement saying what a missed run and a half-done run lead to.
-- **Specialists' cases:** before later stages start (step 11 of the skill's flow), `node scripts/unchecked-cases.mjs <solution folder>` lists nothing.
+- **Workflows:** every job that starts by itself with nobody there is a `workflow`, except a scheduled script the plan uses unchanged (see [Component kinds](#component-kinds)). Each one the plan builds or changes says where it runs, and has a requirement saying what a missed run and a half-done run lead to.
+- **Specialists' cases:** before later stages start (step 11 of the skill's flow), `node scripts/unchecked-cases.mjs <solution folder>` prints `NONE LEFT`.
 - **Integrations:** each one is listed on at least two components, or on one if its statement names an outside caller.

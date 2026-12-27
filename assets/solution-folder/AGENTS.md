@@ -8,7 +8,7 @@ Everything here except `findings/` belongs to the solution-planner skill. Don't 
 
 - If something in the plan is wrong or missing, write a short Markdown file in `findings/` and stop: the component it came from, what you found with a `path:line` citation, what part of the plan it affects, and a suggested change if you have one. Name parts of the plan by their path from `spec/`, such as `solution-spec.components.<key>.owns` or `requirements.<activity>.<name>`. Then tell the user the plan needs revising.
 - If your code fails a requirement case, stop and say which requirement it doesn't meet. Don't open, quote or show the case, or change anything here: the skill has it settled whether the case, the statement or the code is wrong.
-- If a file in `findings/` touches your component, or one it relies on directly or through another, don't start new work on it: tell the user it's held back until the plan is corrected. A finding about other components doesn't hold you back.
+- If a file in `findings/` touches your component, or one it relies on directly or through another, don't start new work on it: tell the user it's held back until the plan is corrected. A finding that names no component holds everyone back until the skill has said which ones it touches. One that names only others doesn't hold you back.
 - The skill makes the change, in a new session. If it isn't installed, it's at https://github.com/clarabstract/solution-planner.
 
 ## Handing a component its part of the plan

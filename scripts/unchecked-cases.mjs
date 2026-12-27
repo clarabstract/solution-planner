@@ -7,14 +7,18 @@
 //
 // Prints one line for each, with the sum of its wording and cases to put in
 // the `of` of its `cases-checked` block (attention-rater's
-// provenance-format.md, "Cases checked"). Exits 1 if there are any, and 2 if
-// the plan or its provenance record can't be read. Never prints a case.
+// provenance-format.md, "Cases checked"), and one for anything that could hide
+// one: a decided entry that matches no requirement, a file that can't be read.
+// When there are none it prints a line starting NONE LEFT, so silence never
+// means they're all checked. Exits 0 then, 1 if there are any, and 2 if the
+// plan or its provenance record can't be read. Never prints a case.
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { PROVENANCE_FILE } from 'review-viewer/attention.mjs';
-import { LoadError, fsReader, loadSolution } from './load.mjs';
+import { LoadError, countCases, fsReader, loadSolution } from './load.mjs';
 import { buildModel } from './resolve.mjs';
 import { casesHash } from './review-targets.mjs';
 import { isObject } from './util.mjs';
@@ -25,21 +29,41 @@ const OUTCOMES = ['adequate', 'corrected'];
 
 const settledBySpecialist = (entry) => entry?.origin === 'specialist' || SETTLED.includes(entry?.['specialist-review']?.outcome);
 
-// [{ ref, of, why }], in the plan's order
+// a specialist's name, however it's written: as the profile's table has it, or in kebab-case
+const nameKey = (name) => String(name ?? '').replace(/^\s*specialist agent:\s*/i, '').split(',')[0].trim().toLowerCase().replace(/[-_\s]+/g, ' ');
+const decidedBy = (entry) => [entry.specialist, entry['specialist-review']?.specialist].filter(Boolean).map(nameKey);
+
+// What else the record has entries for, none of which has cases.
+const NO_CASES = /^(?:solution-spec\.|notes\.|finding:)/;
+
+// [{ ref, of, why }]: the plan's requirements in its order, then the record's
+// entries that match none, then what couldn't be read (with no ref)
 export function uncheckedCases(loaded, record) {
   const model = buildModel(loaded);
   const out = [];
+  const prefix = `${loaded.spec.solution}:`;
+  const entries = Object.entries(isObject(record) ? record : {}).map(([key, entry]) => ({ key, ref: key.startsWith(prefix) ? key.slice(prefix.length) : key, entry }));
   for (const r of model.requirements) {
     const ref = `requirements.${r.key}`;
-    const entry = isObject(record) && Object.hasOwn(record, ref) ? record[ref] : null;
-    if (!settledBySpecialist(entry)) continue;
+    // never the parser's own message, which quotes the line
+    if (r.error) {
+      out.push({ ref, of: null, why: 'its file is not valid Gherkin' });
+      continue;
+    }
+    const entry = entries.find((e) => e.ref === ref && settledBySpecialist(e.entry))?.entry;
+    if (!entry) continue;
     const of = casesHash(model, ref);
     const checked = entry['cases-checked'];
-    if (r.error) out.push({ ref, of: null, why: 'its file is not valid Gherkin' });
-    else if (!r.items?.length) out.push({ ref, of: null, why: 'it has no cases yet' });
+    if (countCases(r.items ?? []) === 0) out.push({ ref, of: null, why: 'it has no cases yet' });
     else if (!isObject(checked) || !checked.by || !OUTCOMES.includes(checked.outcome)) out.push({ ref, of, why: 'nobody has checked its cases' });
+    else if (decidedBy(entry).includes(nameKey(checked.by))) out.push({ ref, of, why: 'the specialist that decided it is down as having checked its cases, which it never sees' });
     else if (checked.of !== of) out.push({ ref, of, why: 'its wording or cases changed since they were checked' });
   }
+  const known = new Set(model.requirements.map((r) => `requirements.${r.key}`));
+  for (const { key, ref, entry } of entries) {
+    if (settledBySpecialist(entry) && !known.has(ref) && !NO_CASES.test(ref)) out.push({ ref: key, of: null, why: 'a specialist decided it, and it matches no requirement file' });
+  }
+  for (const p of loaded.loadProblems ?? []) if (!p.startsWith('Requirement file ')) out.push({ ref: null, of: null, why: p });
   return out;
 }
 
@@ -63,8 +87,9 @@ function main([dir, ...rest]) {
   try {
     const full = path.resolve(dir);
     const left = uncheckedCases(loadSolution(full), readProvenance(fsReader(full)));
-    for (const u of left) console.log(`${u.ref}${u.of ? ` [of ${u.of}]` : ''}: ${u.why}`);
-    console.error(left.length ? `${left.length} to check` : 'The cases of everything a specialist decided have been checked');
+    for (const u of left) console.log(!u.ref ? u.why : `${u.ref}${u.of ? ` [of ${u.of}]` : ''}: ${u.why}`);
+    if (left.length) console.error(`${left.length} to settle`);
+    else console.log('NONE LEFT: the cases of everything a specialist decided have been checked');
     return left.length ? 1 : 0;
   } catch (e) {
     console.error(e instanceof LoadError ? e.message : `Failed: ${e.message}`);
@@ -72,4 +97,6 @@ function main([dir, ...rest]) {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) process.exitCode = main(process.argv.slice(2));
+// The real path, so it also runs when started through a link to the skill's folder.
+const startedAs = process.argv[1] && fs.existsSync(process.argv[1]) ? fs.realpathSync(process.argv[1]) : '';
+if (startedAs && import.meta.url === pathToFileURL(startedAs).href) process.exitCode = main(process.argv.slice(2));
