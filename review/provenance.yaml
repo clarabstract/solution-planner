@@ -35,11 +35,6 @@ arguments.ATTENTION_RATER_DIR:
   added: >
     the name of the variable, and the folder beside this one as
     its default
-arguments.SPEC_COMPONENT_DIR:
-  origin: own
-  added: >
-    the name of the variable, and the folder beside this one as
-    its default
 outputs.plan:
   origin: own
   added: >
@@ -66,6 +61,11 @@ outputs.answers:
   origin: own
   added: >
     the two files, their format, and when an answer is taken out
+outputs.provenance:
+  origin: own
+  added: >
+    that it is a file of its own in the plan's folder, in
+    attention-rater's format
 outputs.folder-guards:
   origin: own
   added: >
@@ -116,8 +116,8 @@ promises.lists-outside-systems:
 promises.shows-origin:
   origin: own
   added: >
-    the file, that the reviewer's own words are kept with the day,
-    and that a specialist's decisions are told apart too
+    that the reviewer's own words are kept with the day, and that
+    a specialist's decisions are told apart too
 promises.waits-for-approval:
   origin: own
   added: >
@@ -135,8 +135,9 @@ promises.says-when-ready:
 promises.keeps-decisions:
   origin: own
   added: >
-    which files are committed and when, and that the person is
-    told when they cannot be
+    which files are committed and when, what is held and until
+    when, who reads the words first, and that the person is told
+    when they cannot be committed
 promises.name-is-final:
   origin: own
   added: >
@@ -145,7 +146,8 @@ promises.name-is-final:
 promises.reviewed-by-another-agent:
   origin: own
   added: >
-    that the review comes before the rating
+    that the review comes before the rating, and that whoever
+    starts an agent chooses its model
 promises.review-ends:
   origin: own
   added: >
@@ -164,9 +166,9 @@ promises.specialist-decides:
 promises.security-cases-checked:
   origin: own
   added: >
-    three looks at most, where cases still weak go, and that the
-    person is asked when their profile names no test specialist
-    for them
+    three looks at most, where cases still weak go, that the
+    person's words are recorded, and that the person is asked when
+    their profile names no test specialist for them
 promises.learns-from-mistakes:
   origin: own
   added: >
@@ -232,4 +234,8 @@ promises.unchecked-cases:
 promises.commit-records:
   origin: own
   added: >
-    the command and what it prints
+    the command, its two steps, what it prints and how it ends
+promises.review-server:
+  origin: own
+  added: >
+    the commands, their first and last lines and how they end

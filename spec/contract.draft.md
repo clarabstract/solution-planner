@@ -6,12 +6,13 @@ components, kept in a folder of its own, and makes every later change
 to that plan. It works with a person, called the reviewer here, who
 approves what it writes. The ratings named here are attention-rater's:
 Look, Maybe or Skip, by how much an item needs the reviewer. The skill
-needs web search, a way to run other agents, the attention-rater and
-spec-component skills, and a Node.js that review-viewer supports
-(22.22.2 or later in version 22, 24.15 or later in 24, or 26 on), with
-`npm install` run once in `scripts/`.
+needs web search, a way to run other agents, the attention-rater
+skill, and a Node.js that review-viewer supports (22.22.2 or later in
+version 22, 24.15 or later in 24, or 26 on), with `npm install` run
+once in `scripts/`.
 
-Commands under `scripts/` that no item here names are its own, and can
+Commands under `scripts/` that no item here names, and options of a
+named one that its item leaves out, are the skill's own, and can
 change without notice. `<skill>` is this skill's folder, and
 `<folder>` a plan's folder.
 
@@ -30,7 +31,6 @@ environment.
 | `REVIEWER` | no | The reviewer's name, such as `dana` | @spec(partly: "spec-pipeline:requirements.setup.any-computer") |
 | `REVIEWERS_ROOT` | no | The folder that holds one folder per reviewer, with their profile | @spec(partly: "spec-pipeline:requirements.setup.any-computer") |
 | `ATTENTION_RATER_DIR` | no | The attention-rater skill's folder. Left out, it is the `attention-rater` folder beside this skill's own | @spec(partly: "spec-pipeline:requirements.setup.any-computer") |
-| `SPEC_COMPONENT_DIR` | no | The spec-component skill's folder, which has the command that commits review records. Left out, it is the `spec-component` folder beside this skill's own | @spec(partly: "spec-pipeline:requirements.setup.any-computer") |
 
 ## Outputs
 
@@ -79,6 +79,12 @@ Paths are inside the plan's folder, unless one says otherwise.
   format](https://github.com/clarabstract/solution-planner/blob/v0.5/references/review-answers-format.md).
   The review page writes them; the skill adds what was done, and takes
   out an answer it has applied once the reviewer has seen that.
+  @spec(partly: "spec-pipeline:requirements.review.decisions-kept")
+- `provenance`: `review/provenance.yaml`, in the [provenance
+  format](https://github.com/clarabstract/attention-rater/blob/v0.2/references/provenance-format.md):
+  where each item and note of the plan came from, and what was decided
+  about it by whom.
+  @spec(partly: "spec-pipeline:requirements.review.origin-shown")
   @spec(partly: "spec-pipeline:requirements.review.decisions-kept")
 - `folder-guards`: `AGENTS.md`, `.ignore`, `.gitignore`,
   `spec/requirements/AGENTS.md` and `scripts/`, added on approval.
@@ -147,11 +153,11 @@ What it does with the person:
   something reused. An agent that didn't write the plan has looked for
   missing ones.
   @spec(spec-pipeline:requirements.plan.outside-systems-listed)
-- `shows-origin`: `review/provenance.yaml` has an entry for each item
-  and note of the plan, written when the item is. It tells apart what
-  the reviewer decided, with their words and the day, what the skill
-  added to that, what it decided alone, and what a specialist decided.
-  The page shows it on the item.
+- `shows-origin`: the `provenance` file has an entry for each item and
+  note of the plan, written when the item is. It tells apart what the
+  reviewer decided, with their words and the day, what the skill added
+  to that, what it decided alone, and what a specialist decided. The
+  page shows it on the item.
   @spec(partly: "spec-pipeline:requirements.review.origin-shown")
 - `waits-for-approval`: a plan, or a change to one, takes effect only
   when the person approves it, on the page or in chat. Until then a
@@ -177,9 +183,16 @@ What it does with the person:
 - `keeps-decisions`: the reviewer's answers and ticks, where each item
   came from and the ratings are committed in the plan's repository,
   before a review starts, each time answers are applied and on
-  approval, without anything else that is changed or staged. If they
-  can't be, because the folder isn't in git or its rules keep them
-  out, the person is told what has no history.
+  approval, without anything else that is changed or staged. The
+  repository can be public, so what they say about something an open
+  finding names is held: git keeps the last committed version of it
+  until the finding is dealt with. An agent's own word that a finding
+  is settled doesn't count when the reviewer should have seen it.
+  Other written words are committed once somebody has read them, and
+  that is the person when nothing says whether a finding is open. The
+  person is told what is held. If the records can't be committed,
+  because the folder isn't in git or its rules keep them out, the
+  person is told what has no history.
   @spec(partly: "spec-pipeline:requirements.review.decisions-kept")
 - `name-is-final`: the plan has a name in kebab-case, which other
   repositories use to refer to its items, as in
@@ -192,8 +205,11 @@ How the plan is checked:
 
 - `reviewed-by-another-agent`: an agent that didn't write the plan
   reviews it before it is rated and before the reviewer sees it, on a
-  different model from the author's when one is available. The
-  ratings, too, are made by an agent that didn't write the plan.
+  different model from the author's when one is available. The same
+  goes for the agent that rates the plan's items, and for a specialist
+  who decides alone. Neither can choose its own model, so the skill
+  names one when it starts them, and tells whoever else starts the
+  specialist which model the plan was written on.
   @spec(partly: "spec-pipeline:requirements.review.independent-of-author")
 - `review-ends`: a plan gets one review of the whole and, unless the
   fixes only made the wording clearer, one follow-up of what changed.
@@ -231,7 +247,8 @@ How the plan is checked:
   then go back to the specialist that decided the requirement, by name
   only, to reword it or hand it to the person. The person is asked
   about cases only when that happens, or when their profile doesn't
-  leave those cases to a test specialist.
+  leave those cases to a test specialist: then what the check finds
+  goes to them, and the record quotes what they said.
   @spec(partly: "spec-pipeline:requirements.test-cases.security-cases-checked")
 - `learns-from-mistakes`: a rating the reviewer corrected, and a
   mistake found in something rated below Look, whether by a finding or
@@ -317,8 +334,8 @@ What its commands do:
   with `-Component` and `-Yaml`. It needs nothing installed. A
   requirement it can't read is named on stderr, without quoting it,
   and left out. It exits 0 when every statement asked for was printed,
-  and not 0 otherwise. On Windows an option it doesn't know is
-  ignored, not refused.
+  2 when called wrongly, an option it doesn't know included, and 1
+  otherwise.
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
   @spec(partly: "spec-pipeline:requirements.setup.any-computer")
 - `write-slice`: `sh <folder>/scripts/slice-component.sh <component
@@ -345,16 +362,33 @@ What its commands do:
 - `unchecked-cases`: `node <skill>/scripts/unchecked-cases.mjs
   <folder>` lists on stdout, by name, each requirement a specialist
   decided or agreed with whose cases haven't been checked as they are
-  now, and anything that could hide one. With none it prints a line
-  starting `NONE LEFT`; printing nothing means that it didn't run. It
-  exits 0 with none left, 1 with some, and 2 when it is called wrongly
-  or can't read the plan, its presentation or the record of where
-  items came from.
+  now, and anything that could hide one. Cases recorded as settled by
+  the reviewer count only with a quote of what they said. With none it
+  prints a line starting `NONE LEFT`; printing nothing means that it
+  didn't run. It exits 0 with none left, 1 with some, and 2 when it is
+  called wrongly or can't read the plan, its presentation or the
+  record of where items came from.
   @spec(partly: "spec-pipeline:requirements.test-cases.security-cases-checked")
 - `commit-records`: `node <skill>/scripts/commit-records.mjs <folder>`
   commits the review records named in `keeps-decisions` and nothing
-  else. Its last line starts `COMMITTED`, `UNCHANGED`, or `NO-HISTORY`
-  with the reason, and it exits 0. An `IGNORED` line before that names
-  a record that git's rules keep out. Any other ending means nothing
-  was committed.
+  else, with the message `-m` gives, if any. Entries without written
+  words go in at once. `--show-verdicts` prints the new written words
+  that could go in, and commits nothing. `--with-text` then commits
+  those that still read as they were shown. The two can't be given
+  together. A `HELD` line names an entry that is held, or how many in
+  a file nobody has read yet, and why, never with its words; the
+  plan's own files aren't changed. An `IGNORED` line names a record
+  that git's rules keep out. The last line starts `COMMITTED`,
+  `UNCHANGED`, `SHOWN`, or `NO-HISTORY` with the reason, and it exits
+  0. It exits 1 when it can't go on, such as when a record or the
+  findings can't be read, and 2 when called wrongly.
+  @spec(partly: "spec-pipeline:requirements.review.decisions-kept")
+- `review-server`: `node <skill>/scripts/review-server.mjs <folder>`
+  serves the plan's review page, and its first line on stdout is
+  `SERVING` and the address. `wait <folder>` ends with a `COMPLETE`
+  line and exits 0 once the reviewer says on the page that they are
+  done, at once if they already have. `received <folder>` tells the
+  page that somebody has the review, and is run before the answers are
+  applied; it exits 1 when they haven't said so, or something is left
+  to decide again.
   @spec(partly: "spec-pipeline:requirements.review.decisions-kept")
