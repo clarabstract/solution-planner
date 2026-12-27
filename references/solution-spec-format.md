@@ -206,7 +206,7 @@ A later chat that loads the cases could overfit to them without meaning to. The 
 | `scripts/slice-component.ps1` and `.sh` | Write one component's slice of the plan into its package, so the package never needs this folder. See [Slices](#slices) |
 | `AGENTS.md` | Says the folder belongs to the planner except `findings/`, how to raise a finding and where to get the skill, and asks agents to leave `spec/requirements/` alone unless they're planning the solution or editing cases at the user's request |
 | `.ignore` | Keeps cases, and the review page that shows them, out of searches by tools that honour it, such as ripgrep. It doesn't stop direct reads |
-| `.gitignore` | Keeps `findings/`, the generated `review/index.html` and the review server's working files (questions, read marks, server and revision files) out of version control. The reviewer's answers are a record and are committed. Findings are working files, and the spec diff shows what changed |
+| `.gitignore` | Keeps `findings/`, the generated `review/index.html` and the review server's working files (questions, read marks, server and revision files) and the weaknesses still open (`review/open-weaknesses.yaml`) out of version control. The reviewer's answers are a record and are committed. Findings are working files, and the spec diff shows what changed |
 | `spec/requirements/AGENTS.md` | Tells an agent that has opened a case to stop and tell the user, unless it's planning the solution, editing cases at the user's request, or the test specialist the planner started to check them |
 
 Later stages should start in a new session and repeat the request in their own instructions, because not every agent or subagent loads `AGENTS.md`.

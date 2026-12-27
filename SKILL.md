@@ -148,7 +148,7 @@ Every review finds something, and every fix can be reviewed again. The aim is th
 
 You wrote the fixes, so whether they "only made the wording clearer" isn't yours alone to say: name in your summary each fix you treated that way, so the person can disagree. The checking of cases has the same limit, in step 11.
 
-A `low` problem that isn't quick to fix can stay. Never leave one that touches who can see or do what, or that could lose data. Add it to `review/logged-findings.yaml`, a list of entries with `on` (the item), `what` (one line, no case text), `why` it can wait and `date`, and commit that file with the plan. Because it's committed, a weakness that is still open never goes in it, however small: keep that as a file in `findings/`, which git ignores, until it's fixed. What the file lists holds nothing up. When a plan is finished, or a good many have built up, offer them to the person once, as one short list with the ones you'd fix marked, and add `offered: <date>` to each.
+A `low` problem that isn't quick to fix can stay. Never leave one that touches who can see or do what, or that could lose data. Add it to `review/logged-findings.yaml`, a list of entries with `on` (the item), `what` (one line, no case text), `why` it can wait and `date`, and commit that file with the plan. Because it's committed, a weakness that is still open never goes in it, however small: keep that in `review/open-weaknesses.yaml`, in the same form, which git ignores, until it's fixed. What either file lists holds nothing up. When a plan is finished, or a good many have built up, offer them to the person once, as one short list with the ones you'd fix marked, and add `offered: <date>` to each.
 
 ## Review records
 
@@ -159,7 +159,7 @@ These files in `review/` are records, committed and kept after approval, because
 - `review/answers.yaml`: once you've applied and removed what was to apply, what's left is the person's verdicts on what is still on the page. Losing it costs them the review again.
 - the reviewer's ticks file, `review/ticks.yaml`: their "cases reviewed" ticks, which later stages wait for. Only the review page writes it; never edit or delete it.
 
-`review/presentation.yaml` is part of the plan and is committed with it, and so is `review/logged-findings.yaml` when there is one. The rest of `review/` is working state and stays out of git, through the `.gitignore` you copy in from the assets: `questions.yaml`, `seen.yaml`, the generated page, and the server's and a revision's own files. So does `findings/`.
+`review/presentation.yaml` is part of the plan and is committed with it, and so is `review/logged-findings.yaml` when there is one. The rest of `review/` is working state and stays out of git, through the `.gitignore` you copy in from the assets: `questions.yaml`, `seen.yaml`, `open-weaknesses.yaml`, the generated page, and the server's and a revision's own files. So does `findings/`.
 
 `node scripts/commit-records.mjs <solution folder>` commits the records and nothing else, whatever is changed or staged, so a plan edited in place still shows as an uncommitted diff. It runs the one shared commit script, the spec-component skill's `scripts/commit-records.mjs` as `--kind plan`, found through `--spec-component <folder>`, the `SPEC_COMPONENT_DIR` environment variable or, if neither is given, the `spec-component` folder beside this skill's own folder. If it can't find it, it says so and commits nothing. Run it:
 
