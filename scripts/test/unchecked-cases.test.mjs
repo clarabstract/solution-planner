@@ -2,7 +2,7 @@
 // specialist, as they are now, before anything is built on them.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -60,7 +60,20 @@ test('the specialist that decided it cannot have checked its cases', () => {
 test('cases settled by the reviewer need their words', () => {
   const [{ of }] = find(decided);
   for (const over of [{}, { quote: '' }, { quote: '  ' }, { quote: null }, { quote: true }]) {
-    for (const by of ['reviewer', 'Reviewer']) assert.match(find(checked(of, { by, ...over }))[0].why, /the reviewer.*no quote/);
+    for (const by of ['reviewer', 'Reviewer', 'the reviewer', 'reviewer (dana)', 'test-adequacy, for the reviewer', 'the person', 'dana', 'Dana Example']) {
+      const [left] = uncheckedCases(fixtureLoaded(), { [ON]: checked(of, { by, ...over }) }, ['dana']);
+      assert.match(left?.why ?? 'none', /the reviewer.*no quote/, by);
+    }
+  }
+  const all = (by, quote) => uncheckedCases(fixtureLoaded(), { [ON]: checked(of, { by, quote }) }, ['dana']);
+  assert.deepEqual(all('dana', 'fine as they are'), []);
+  assert.deepEqual(all('bandana-tests'), [], 'a name that only holds the letters');
+});
+
+test("the plan's author cannot have checked its cases, whatever it quotes", () => {
+  const [{ of }] = find(decided);
+  for (const by of ['planner', 'solution-planner', 'The author', 'planner for the reviewer']) {
+    assert.match(find(checked(of, { by, quote: 'fine' }))[0]?.why ?? 'none', /the plan's author/, by);
   }
 });
 
@@ -96,6 +109,8 @@ test('the command: 1 while any is left, 0 when none is, 2 with no record, and ne
   const dir = mkdtempSync(path.join(os.tmpdir(), 'unchecked-cases-'));
   temps.push(dir);
   cpSync(FIXTURE, dir, { recursive: true });
+  const ratings = path.join(dir, 'review', 'attention.json');
+  writeFileSync(ratings, JSON.stringify({ ...JSON.parse(readFileSync(ratings, 'utf8')), reviewer: 'dana' }));
   const record = path.join(dir, 'review', 'provenance.yaml');
   const run = () => spawnSync(process.execPath, [SCRIPT, dir], { encoding: 'utf8' });
   rmSync(record, { force: true });
@@ -106,6 +121,13 @@ test('the command: 1 while any is left, 0 when none is, 2 with no record, and ne
   const of = /^requirements\.remind\.after-a-week \[of ([\w-]{16})\]: nobody/.exec(r.stdout)?.[1];
   assert.ok(of, r.stdout);
   assert.doesNotMatch(r.stdout + r.stderr, /\b(Given|When|Then)\b/);
+  // the reviewer's own name, as the ratings or this computer's settings have it
+  for (const by of ['dana', 'robin']) {
+    writeFileSync(record, stringify({ [ON]: checked(of, { by }) }));
+    const named = spawnSync(process.execPath, [SCRIPT, dir], { encoding: 'utf8', env: { ...process.env, REVIEWER: 'robin' } });
+    assert.equal(named.status, 1, by);
+    assert.match(named.stdout, /the reviewer.*no quote/);
+  }
   writeFileSync(record, stringify({ [ON]: checked(of) }));
   const clear = run();
   assert.equal(clear.status, 0);
