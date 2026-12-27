@@ -317,7 +317,7 @@ An approved spec passes all of these:
 - **Grouping:** no two requirements on the same component would be reviewed together. If they would, merge them.
 - **Ownership:** every requirement file is listed on at least one component, and every `build` or `modify` component lists at least one requirement.
 - **Shared requirements:** if a requirement is on more than one component, each one's part shows in its `owns`.
-- **Used:** every `reuse` or `external` component is the `to` of at least one connection.
+- **Used:** every `reuse` or `external` component is the `to` of at least one connection. A `reuse` component that people start themselves, such as the skill that runs the others in a plan of what already exists, needs none.
 - **Outside systems:** every system someone else runs that the solution relies on once it's running is an `external` component. `node scripts/outside-systems.mjs <solution folder>` makes the plan say who runs each service's hosting, data and sign-in, and finds systems it names and doesn't list; an independent agent checks the answers (see step 8 of the skill's flow).
 - **Dependencies:** connections have no cycles, which is also where build order comes from.
 - **Contracts:** `contract-owner` is the connection's `from` or `to`, and is always the `external` side if there is one.
