@@ -184,6 +184,7 @@ function componentItem(cx, c) {
     fields.push({ label: FIELD_LABEL.owns, value: lineValues(m, c, 'owns'), empty: 'none', col: true });
     fields.push({ label: FIELD_LABEL['does-not'], value: lineValues(m, c, 'does-not'), empty: 'none', col: true });
   }
+  if (c['runs-on']) fields.push({ label: 'Runs on', value: lit(c['runs-on']) });
   if (c['why-separate']) fields.push({ label: 'Why separate', value: paras(c['why-separate']), heading: true });
   if (action === 'external') {
     fields.push({ label: 'Relied on for', value: listValue(c['relied-on-for']), empty: 'none', col: true });

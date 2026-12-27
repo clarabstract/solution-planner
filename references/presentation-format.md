@@ -156,7 +156,7 @@ Any other kind may have `gets`, `costs` and `alternative` too, all together. Giv
 | --- | --- |
 | `choice` | A boundary that could reasonably go another way |
 | `inferred` | Something the planner worked out rather than was told |
-| `provisional` | A decision made for now, to be confirmed |
+| `provisional` | A guess the planner went ahead on, or a decision made for now, to be confirmed |
 | `unresolved` | A question nobody has answered |
 | `left-out` | A part of the request that isn't in the plan |
 
@@ -223,7 +223,7 @@ A `low` line is a routine one, and `why` is optional. It keeps its place in the 
 | normal (Maybe) | Everything else | Shows one line, with the rest a click away. A note is short already, so it's shown whole |
 | `low` (Skip) | It's conventional, cheap to change later, or follows mechanically from something already reviewed, and nobody would overrule it | Folds it into a count, such as "12 routine items", that opens on demand |
 
-A requirement rated `high` also asks the person to review its cases; no other cases are reviewed up front. If a requirement where a case wrong in the lenient direction, which passes silently, would be serious (isolation or access control, say) isn't rated `high`, say so in a note, unless a specialist that decides alone has decided it.
+A requirement rated `high` also asks the person to review its cases; no other cases are reviewed up front. If a requirement where a case wrong in the lenient direction, which passes silently, would be serious (isolation or access control, say) isn't rated `high`, say so in a note, unless a specialist that decides alone has decided it: a test specialist checks those cases, and the person isn't asked.
 
 Skip is the default, and each Skip is review time handed back. Hidden never means absent: the page says how many items it has folded away and where, the reference at the end is always complete, and one control shows everything.
 

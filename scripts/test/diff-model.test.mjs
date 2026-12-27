@@ -88,6 +88,12 @@ test('components: added, removed, field changes with item-level lists', () => {
   assert.match(c.counts, /1 component changed, 1 added/);
 });
 
+test('a workflow that moves somewhere else is a changed component', () => {
+  const on = (l, where) => Object.assign(l.spec.components['send-reminders'], { kind: 'workflow', 'runs-on': where });
+  const c = compare((b, a) => { on(a, 'my computer'); on(b, 'a cloud job runner'); });
+  assert.deepEqual(c.rows.find((r) => r.type === 'component').fields.map((f) => [f.field, f.old, f.new]), [['runs-on', 'my computer', 'a cloud job runner']]);
+});
+
 test('a ui that becomes a mobile app is a changed component, and a removed one keeps its icon', () => {
   const ui = (l, platform) => Object.assign(l.spec.components['send-reminders'], { kind: 'ui', ...(platform ? { platform } : {}) });
   const c = compare((b, a) => { ui(a); ui(b, 'mobile'); });

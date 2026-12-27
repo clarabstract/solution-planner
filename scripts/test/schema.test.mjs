@@ -70,6 +70,29 @@ test('only a ui has a platform, web or mobile', () => {
   assert.deepEqual(says({ platform: 'mobile' }), ['/components/send-reminders/kind']);
 });
 
+test('only a workflow says where it runs, and one the plan builds or changes has to', () => {
+  const spec = JSON.parse(readFileSync(path.join(path.dirname(schemaFile), 'solution-spec.schema.json'), 'utf8'));
+  const valid = new Ajv({ allErrors: true, strict: false }).compile(spec);
+  const says = (over) => {
+    const plan = structuredClone(fixtureLoaded().spec);
+    Object.assign(plan.components['send-reminders'], over);
+    valid(plan);
+    return (valid.errors ?? []).filter((e) => /send-reminders(\/kind)?$/.test(e.instancePath) && (e.params.missingProperty === 'runs-on' || e.instancePath.endsWith('/kind'))).map((e) => e.params.missingProperty ?? 'kind');
+  };
+  assert.deepEqual(says({}), []);
+  assert.deepEqual(says({ kind: 'workflow' }), ['runs-on']);
+  assert.deepEqual(says({ kind: 'workflow', 'runs-on': 'a cloud job runner' }), []);
+  assert.deepEqual(says({ 'runs-on': 'a cloud job runner' }), ['kind']);
+});
+
+test('the example spec is valid, and links the version the format reference gives', () => {
+  const dir = path.dirname(schemaFile);
+  const valid = new Ajv({ allErrors: true, strict: false }).compile(JSON.parse(readFileSync(path.join(dir, 'solution-spec.schema.json'), 'utf8')));
+  const example = parse(readFileSync(path.join(dir, 'example-solution-spec.yaml'), 'utf8'));
+  assert.ok(valid(example), JSON.stringify(valid.errors));
+  assert.ok(readFileSync(path.join(dir, 'solution-spec-format.md'), 'utf8').includes(`\`${example.format}\``));
+});
+
 test('the draft-presentation fixture is valid too', () => {
   const dir = path.join(here, 'fixture-draft-presentation', 'review');
   for (const f of ['presentation.yaml', 'presentation.draft.yaml']) assert.deepEqual(check(parse(readFileSync(path.join(dir, f), 'utf8'))), [], f);

@@ -2,12 +2,12 @@
 
 A solution spec is a YAML file describing how a solution breaks down into components: what each one is for, what it owns and how they connect. It's named `solution-spec.yaml` and sits in the `spec/` folder of a [solution folder](#the-solution-folder) it has to itself. While it's still being reviewed it's named `solution-spec.draft.yaml`, and later stages ignore it until it's renamed. A revision under version control edits it in place instead, so the change shows as a diff. Its requirements are in [separate files](#requirement-files) beside it. If you've found one in a repo, it records the boundaries someone approved before the parts were specified or built. Problems found after approval are raised as files in a `findings/` folder at the root of the solution folder, and the spec itself changes only through the solution planner.
 
-**This version's link:** `https://github.com/clarabstract/solution-planner/blob/v0.3/references/solution-spec-format.md`
+**This version's link:** `https://github.com/clarabstract/solution-planner/blob/v0.5/references/solution-spec-format.md`
 
 **First line of every spec:** this comment points editors that use the [YAML language server](https://github.com/redhat-developer/yaml-language-server) at [the schema](solution-spec.schema.json), which gives them validation, autocomplete and field descriptions.
 
 ```yaml
-# yaml-language-server: $schema=https://raw.githubusercontent.com/clarabstract/solution-planner/v0.3/references/solution-spec.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/clarabstract/solution-planner/v0.5/references/solution-spec.schema.json
 ```
 
 The spec stays at boundary level: it says what a component owns, not how it works. Implementation choices, like hosting, libraries and protocols, wait for each component's own spec unless a constraint dictates them. It holds what was approved, not how that was reached: where things came from, alternatives and unknowns are reviewed during planning and stay there.
@@ -36,6 +36,7 @@ Everything approved is under `spec/`, and only that: it's what later stages read
     attention.json               record, committed
     answers.yaml                 record, committed: verdicts
     ticks.yaml                   record, committed: "cases reviewed" ticks, written by the server
+    logged-findings.yaml         committed: small problems left as they are
     questions.yaml               working file
     seen.yaml                    which replies each reviewer has read; kept, never applied
     index.html                   generated
@@ -48,7 +49,7 @@ Everything approved is under `spec/`, and only that: it's what later stages read
   .gitignore
 ```
 
-`findings/` exists only while a finding is open. `review/` holds the [presentation](presentation-format.md), which says how to walk a person through the plan, the provenance record and the attention-rater's ratings (formats in the attention-rater skill), and the files the review server writes (see [review-answers-format.md](review-answers-format.md)). The presentation, the provenance record, the ratings, the reviewer's answers (`answers.yaml`: their verdicts) and their ticks (`ticks.yaml`: their "cases reviewed" ticks) are part of the record and are committed. Everything else in `review/` is generated or working state, so `.gitignore` keeps it out of version control. For the rest of the root, see [Keeping cases out of later work](#keeping-cases-out-of-later-work).
+`findings/` exists only while a finding is open. `review/` holds the [presentation](presentation-format.md), which says how to walk a person through the plan, the provenance record and the attention-rater's ratings (formats in the attention-rater skill), and the files the review server writes (see [review-answers-format.md](review-answers-format.md)). The presentation, the provenance record, the ratings, the reviewer's answers (`answers.yaml`: their verdicts) and their ticks (`ticks.yaml`: their "cases reviewed" ticks) are part of the record and are committed, and so are the small problems left as they are (`logged-findings.yaml`). Everything else in `review/` is generated or working state, so `.gitignore` keeps it out of version control. For the rest of the root, see [Keeping cases out of later work](#keeping-cases-out-of-later-work).
 
 ## Top-level fields
 
@@ -172,7 +173,7 @@ Good cases:
 - **Use a table for sets of inputs and outputs:** when cases differ only in their values, write one `Scenario Outline` with an `Examples` table rather than many near-identical cases.
 - **Keep Backgrounds short:** [rethink one that runs past 4 lines](https://cucumber.io/docs/gherkin/reference/).
 
-Cases can be drafted with an agent's help. A person reviews those of a requirement rated `high` (see [Attention](presentation-format.md#attention)) before approving them. All others stay unreviewed drafts until something fails one: the implementing agent then stops and shows the person that case and the statement, and the person decides whether the case, the statement or the code is wrong. A case that's wrong in the lenient direction passes silently, so rate `high` any requirement where that would be serious, such as isolation or access control.
+Cases can be drafted with an agent's help. A person reviews those of a requirement rated `high` (see [Attention](presentation-format.md#attention)) before approving them. Those of a requirement that a specialist decided or agreed with are checked by a test specialist instead, before anything is built on them (step 11 of the skill's flow). All others stay unreviewed drafts until something fails one. The implementing agent never sees or shows the case: it goes back to the planner, and the person, or for a specialist's requirement the specialists, decide whether the case, the statement or the code is wrong. A case that's wrong in the lenient direction passes silently, so rate `high` any requirement where that would be serious, such as isolation or access control.
 
 ### Integrations
 
@@ -247,6 +248,7 @@ Which fields a component needs depends on its action. "Yes" means required, and 
 | --- | --- | --- | --- | --- | --- |
 | `kind` | What type of component it is. See also [Component kinds](#component-kinds) | Yes | Yes | Yes | Yes |
 | `platform` | For a `ui` only: `mobile` for an app people install, left out for a web page (or `web`) | Optional | Optional | Optional | Optional |
+| `runs-on` | For a `workflow` only: where it runs, in a few words, such as `the bookkeeper's computer` or `a cloud job runner` | Yes | Optional | Yes | Optional |
 | `action` | What this plan does with it. See also [Component actions](#component-actions) | Yes | Yes | Yes | Yes |
 | `purpose` | One sentence with no "and" | Yes | Yes | Yes | Yes |
 | `owns` | Data and rules it owns | Yes | Yes | Yes | - |
@@ -272,18 +274,20 @@ A closed list. If a component doesn't fit, the planner stops and says so; a new 
 | `service` | Runs on its own and other things call it over a contract |
 | `skill` | Instructions an agent follows, using judgement |
 | `library` | Code that runs inside its caller |
-| `script` | Someone or something runs it once, and it exits |
+| `script` | Someone, or another program, runs it once, sees how it ended, and it exits |
 | `ui` | People use it directly |
-| `workflow` | Steps defined for a workflow engine to run |
+| `workflow` | A job that starts by itself, does its work and ends, with nobody there to see it fail |
 
 A `ui` that people install on a phone or tablet has `platform: mobile`. A web page that also works on a phone doesn't. If people get both, they're two components. People update an app when they like, and until then the old version goes on calling its services as it was built to. So a plan with a mobile app needs a requirement saying how long an installed version keeps working, listed on the app and on every service of ours it calls. If the request doesn't say, ask or propose one.
 
-A script on a schedule is still a `script`. A workflow is written in its engine's format, so changing engines usually means rewriting it. The planner raises that lock-in for approval.
+What makes a job a `workflow` is that nobody is there, not how it's written or what starts it. So a script on a schedule is a workflow, and so is one that an arriving file or message starts. One that a person runs, or that another program runs and waits for, is a `script`. A scheduled script the plan uses unchanged can stay the `script` it was planned as until a plan changes it.
+
+A workflow has two things nobody sees go wrong: a run that never started, and one that stopped halfway. So at least one requirement on it says what each should lead to. `runs-on` says where it runs, and not which program or service starts it. If someone else runs that place, it's an `external` component too.
 
 Not components of their own:
 
 - **A database the owning service runs itself:** it's part of that service. A database hosted by someone else is a `service` with `action: external`.
-- **Standing agents:** these are a `skill` plus a `workflow` if an engine runs them, or plus a `script` if not.
+- **Standing agents:** these are a `skill` plus the `workflow` that starts it.
 
 ## Component actions
 
@@ -308,7 +312,7 @@ An approved spec passes all of these:
 
 - **Schema:** the file matches [the schema](solution-spec.schema.json), which covers fields and values but not the checks below that span keys or files.
 - **Format link:** `format` points at a fixed version of this reference, such as a tag, never a moving branch.
-- **No open findings:** the solution folder's `findings/` is empty or absent.
+- **No open findings:** no file in the solution folder's `findings/` touches a component that work is about to start on, or one it relies on (see "What a finding holds back" in the skill). An empty or absent folder holds nothing back.
 - **References:** every [reference](#references) resolves, and to the right kind of thing: an entry in `requirements` to a requirement file, and `from`, `to` and `contract-owner` to a component.
 - **Requirement files:** every reference in a `requirements` list has a file at its path, every file in a group folder has a key (in a revision, a `.draft.feature` for a new requirement has one in the draft spec), and each file is valid Gherkin with its key as the Feature title, a statement and at least one case. Before a new plan is approved (there is no `solution-spec.yaml` yet), the files are `.draft.feature` with no case.
 - **Fields:** each entry has the fields its section and action require, and no others.
@@ -321,5 +325,6 @@ An approved spec passes all of these:
 - **Outside systems:** every system someone else runs that the solution relies on once it's running is an `external` component. `node scripts/outside-systems.mjs <solution folder>` makes the plan say who runs each service's hosting, data and sign-in, and finds systems it names and doesn't list; an independent agent checks the answers (see step 8 of the skill's flow).
 - **Dependencies:** connections have no cycles, which is also where build order comes from.
 - **Contracts:** `contract-owner` is the connection's `from` or `to`, and is always the `external` side if there is one.
-- **Workflows:** every `workflow` connects to its engine, usually an `external` component.
+- **Workflows:** every job that starts by itself with nobody there is a `workflow`. Each one the plan builds or changes says where it runs, and has a requirement saying what a missed run and a half-done run lead to.
+- **Specialists' cases:** before later stages start (step 11 of the skill's flow), `node scripts/unchecked-cases.mjs <solution folder>` lists nothing.
 - **Integrations:** each one is listed on at least two components, or on one if its statement names an outside caller.

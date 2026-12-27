@@ -1,5 +1,5 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/clarabstract/solution-planner/v0.3/references/solution-spec.schema.json
-format: https://github.com/clarabstract/solution-planner/blob/v0.3/references/solution-spec-format.md
+# yaml-language-server: $schema=https://raw.githubusercontent.com/clarabstract/solution-planner/v0.5/references/solution-spec.schema.json
+format: https://github.com/clarabstract/solution-planner/blob/v0.5/references/solution-spec-format.md
 solution: invoice-reminders
 
 problem: >
@@ -31,7 +31,8 @@ components:
     affects: [accounting-export]
     breaking: false
   send-reminders:
-    kind: script
+    kind: workflow
+    runs-on: the bookkeeper's computer
     action: build
     purpose: Runs the weekly round of reminders
     owns: [which invoices are due a reminder]
@@ -39,6 +40,7 @@ components:
     requirements:
       - requirements.remind.after-a-week
       - requirements.remind.at-most-weekly
+      - requirements.remind.late-or-cut-short
       - requirements.integrations.weekly-round
     why-separate: >
       Deterministic logic that changes on its own schedule, separate
@@ -52,7 +54,7 @@ components:
     requirements:
       - requirements.remind.gentler-for-long-standing
       - requirements.integrations.weekly-round
-    why-separate: Judgement logic, kept apart from the script
+    why-separate: Judgement logic, kept apart from the workflow
   email-provider:
     kind: service
     action: external
@@ -61,20 +63,20 @@ components:
     relied-on-for: [delivery, bounce reports]
     replace-with: >
       Any provider with a send API, changing only the sending step of
-      the script
+      the workflow
 
 connections:
-  script-reads-billing:
+  round-reads-billing:
     from: components.send-reminders
     to: components.billing-service
     uses: [list overdue invoices, record a reminder]
     contract-owner: components.billing-service
-  script-gets-wording:
+  round-gets-wording:
     from: components.send-reminders
     to: components.write-reminder
     uses: [draft wording for an invoice]
     contract-owner: components.write-reminder
-  script-sends-email:
+  round-sends-email:
     from: components.send-reminders
     to: components.email-provider
     uses: [send an email]

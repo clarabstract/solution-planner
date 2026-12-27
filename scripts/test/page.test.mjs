@@ -114,6 +114,13 @@ test('component entries follow the action: kind icon and word, external as an ic
   assert.equal(build.querySelector('.doc-fields dt')?.textContent === 'Why separate', false);
 });
 
+test('a workflow says where it runs', () => {
+  const l = fixtureLoaded();
+  Object.assign(l.spec.components['send-reminders'], { kind: 'workflow', 'runs-on': 'a cloud job runner' });
+  const item = toDoc(buildModel(l)).sections.flatMap((s) => s.blocks ?? []).flatMap((b) => b.items ?? []).find((i) => i.kind === 'component' && i.title === 'send-reminders');
+  assert.deepEqual(item.fields.find((f) => f.label === 'Runs on'), { label: 'Runs on', value: 'a cloud job runner' });
+});
+
 test('a mobile app says so and has an icon of its own; any other ui is a ui', () => {
   const l = fixtureLoaded();
   const { components } = l.spec;

@@ -50,6 +50,7 @@ function valueField(field, label, a, b) {
 // Prose fields compare word by word, lists item by item, the rest as values.
 const COMPONENT_FIELDS = [
   ['kind', 'kind', 'value'],
+  ['runs-on', 'runs on', 'value'],
   ['action', 'action', 'value'],
   ['purpose', 'purpose', 'text'],
   ['owns', 'owns', 'list'],
@@ -184,7 +185,7 @@ const platformOf = (x) => (text(x.platform) === 'mobile' ? { platform: 'mobile' 
 
 function snapshot(type, x, m) {
   switch (type) {
-    case 'component': return { key: x.key, kind: text(x.kind), ...platformOf(x), action: text(x.action), purpose: norm(x.purpose), owns: listOf(x.owns), 'does-not': listOf(x['does-not']), requirements: x.requirementKeys };
+    case 'component': return { key: x.key, kind: text(x.kind), ...platformOf(x), ...(x['runs-on'] ? { 'runs-on': text(x['runs-on']) } : {}), action: text(x.action), purpose: norm(x.purpose), owns: listOf(x.owns), 'does-not': listOf(x['does-not']), requirements: x.requirementKeys };
     case 'requirement': return { key: x.key, statement: norm(x.statement), owners: m.reqOwners.get(x.key) ?? [], cases: flatCases(x.items).length };
     case 'connection': return { key: x.key, from: x.fromKey ?? text(x.from), to: x.toKey ?? text(x.to), uses: listOf(x.uses) };
     case 'note': return { key: x.key, kind: x.kind, text: norm(x.text), on: x.onRef ?? null, level: x.lvl };

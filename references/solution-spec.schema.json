@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://raw.githubusercontent.com/clarabstract/solution-planner/v0.3/references/solution-spec.schema.json",
+  "$id": "https://raw.githubusercontent.com/clarabstract/solution-planner/v0.5/references/solution-spec.schema.json",
   "title": "Solution spec",
   "description": "How a solution breaks down into components: what each one is for, what it owns and how they connect. This covers the shape of the file. Checks across files and keys are listed in the format reference.",
   "type": "object",
@@ -9,7 +9,7 @@
   "properties": {
     "format": {
       "description": "Link to this version of the format reference. Always the first field, so anyone who finds the file can tell what it is.",
-      "const": "https://github.com/clarabstract/solution-planner/blob/v0.3/references/solution-spec-format.md"
+      "const": "https://github.com/clarabstract/solution-planner/blob/v0.5/references/solution-spec-format.md"
     },
     "solution": {
       "description": "The solution's own name, in kebab-case. Another repo writes it before the colon when it refers to something here, as in invoice-reminders:requirements.remind.at-most-weekly.",
@@ -126,6 +126,10 @@
           "description": "For a ui only: mobile for an app people install on a phone or tablet. Left out, it's a web page.",
           "enum": ["web", "mobile"]
         },
+        "runs-on": {
+          "description": "For a workflow only: where it runs, such as the person's own computer or a cloud job runner. Not which program or service starts it.",
+          "$ref": "#/definitions/text"
+        },
         "action": {
           "description": "What this plan does with it. build: we make it new. reuse: we control it and use it unchanged. modify: we control it and change it. external: someone else controls it, and we use it.",
           "enum": ["build", "reuse", "modify", "external"]
@@ -191,6 +195,26 @@
           },
           "then": {
             "properties": { "kind": { "const": "ui" } }
+          }
+        },
+        {
+          "if": {
+            "required": ["runs-on"]
+          },
+          "then": {
+            "properties": { "kind": { "const": "workflow" } }
+          }
+        },
+        {
+          "if": {
+            "required": ["kind", "action"],
+            "properties": {
+              "kind": { "const": "workflow" },
+              "action": { "enum": ["build", "modify"] }
+            }
+          },
+          "then": {
+            "required": ["runs-on"]
           }
         },
         {
