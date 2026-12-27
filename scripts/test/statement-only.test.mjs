@@ -8,7 +8,7 @@ import { after, test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { renderDocPage } from '../doc-page.mjs';
 import { loadSolution, parseFeature } from '../load.mjs';
-import { statementsOf } from '../print-statements.mjs';
+import { joinLines, statementsOf } from '../print-statements.mjs';
 import { buildModel } from '../resolve.mjs';
 import { targetsOf } from '../review-targets.mjs';
 import { FIXTURE, fixtureLoaded } from './helpers.mjs';
@@ -44,6 +44,11 @@ test('the page shows the wording of each requirement, with no problem reported',
     assert.match(entry.querySelector('[data-cases-fold] > summary').textContent, /^no test cases yet · /, key);
   }
   assert.match(document.body.textContent, /requirements?, no test cases yet · /);
+});
+
+test('a word hyphenated across two lines is printed joined, and "short- and" is not', () => {
+  assert.equal(joinLines('one follow-\nup review, kept up-\nto-date'), 'one follow-up review, kept up-to-date');
+  assert.equal(joinLines('both short-\nand long-term, pre-\nor post-paid -\nalways'), 'both short- and long-term, pre- or post-paid - always');
 });
 
 test('they take comments and no case review, whatever their level', () => {

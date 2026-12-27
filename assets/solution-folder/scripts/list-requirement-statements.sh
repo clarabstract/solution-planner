@@ -141,6 +141,7 @@ statement_of() {
       line = $0
       sub(/\r$/, "", line)
       sub(/^[ \t]+/, "", line)
+      sub(/[ \t]+$/, "", line)
     }
     !feature {
       if (line ~ /^Feature:/) feature = 1
@@ -154,7 +155,12 @@ statement_of() {
     line ~ /^(Given|When|Then|And|But)[ \t]/ || line ~ /^\*[ \t]/ {
       exit
     }
-    { text = text " " line }
+    {
+      # A word hyphenated at the end of a line is joined to its other half,
+      # except before "and", "or" and the like ("short- and long").
+      halves = text ~ /[^ \t-]-$/ && line ~ /^[A-Za-z0-9]/ && line !~ /^(and|or|to|nor)([^A-Za-z0-9-]|$)/
+      text = text (halves ? "" : " ") line
+    }
     END {
       if (ended) {
         gsub(/[ \t]+/, " ", text)

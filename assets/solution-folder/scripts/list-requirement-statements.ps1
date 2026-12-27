@@ -14,17 +14,39 @@
 # -Component <key> prints only the requirements that component lists in
 #   spec/solution-spec.yaml, such as -Component billing-service.
 
-param(
-    [switch] $Yaml,
-    [string] $Component = ''
-)
-
 $ErrorActionPreference = 'Stop'
+
+# Read by hand, not by a param block, which drops what it doesn't know and
+# would answer another question than the one asked.
+$Yaml = $false
+$Component = ''
+for ($i = 0; $i -lt $args.Count; $i++) {
+    if ($args[$i] -eq '-Yaml') {
+        $Yaml = $true
+    } elseif ($args[$i] -eq '-Component') {
+        $i++
+        if ($i -ge $args.Count -or -not $args[$i]) {
+            [Console]::Error.WriteLine('-Component needs a component key')
+            exit 2
+        }
+        $Component = [string] $args[$i]
+    } else {
+        [Console]::Error.WriteLine('Usage: powershell -ExecutionPolicy Bypass -File scripts\list-requirement-statements.ps1 [-Yaml] [-Component <key>]')
+        exit 2
+    }
+}
 
 try {
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 } catch {
     # Some hosts have no console to set this on, and the default still works.
+}
+
+# A statement's lines as one. A word hyphenated at the end of a line is joined
+# to its other half, except before "and", "or" and the like ("short- and long").
+function Join-Lines($Lines) {
+    $text = ($Lines -join "`n") -creplace '(?<=[^\s-]-)\n(?=[A-Za-z0-9])(?!(?:and|or|to|nor)(?![A-Za-z0-9-]))', ''
+    return ($text -replace '\s+', ' ').Trim()
 }
 
 function Read-Statement([string] $Path) {
@@ -42,7 +64,7 @@ function Read-Statement([string] $Path) {
                 continue
             }
             if ($line -cmatch $keyword) {
-                return (($lines -join ' ') -replace '\s+', ' ').Trim()
+                return Join-Lines $lines
             }
             # A step before any keyword could be a misplaced case.
             if ($line -cmatch $step) { return '' }

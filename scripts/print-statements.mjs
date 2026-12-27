@@ -17,6 +17,13 @@ import { isObject, toList } from './util.mjs';
 // a step with no Example above it, or a keyword Gherkin didn't take as one, is read as part of the statement
 const CASE_LINE = /^\s*(?:(?:Given|When|Then|And|But)\b|\*\s|(?:Background|Examples?|Rule|Scenarios?|Scenario Outline|Scenario Template)\s*:)/m;
 
+// One line. A word hyphenated at the end of a line is joined to its other
+// half, except before "and", "or" and the like ("short- and long"), as the
+// solution folder's statement scripts do.
+export const joinLines = (s) => s
+  .replace(/(?<=[^\s-]-)[ \t]*\r?\n[ \t]*(?=[A-Za-z0-9])(?!(?:and|or|to|nor)(?![A-Za-z0-9-]))/g, '')
+  .replace(/\s+/g, ' ').trim();
+
 export function statementsOf(dir) {
   const reader = fsReader(dir);
   const { spec } = readSpec(reader);
@@ -31,7 +38,7 @@ export function statementsOf(dir) {
     else if (r.error) problems.push(`${key}: is not valid Gherkin`);
     else if (!r.statement) problems.push(`${key}: has no statement`);
     else if (CASE_LINE.test(r.statement)) problems.push(`${key}: its statement holds a line that reads as part of a case`);
-    else (out[r.activity] ??= {})[r.name] = r.statement.replace(/\s+/g, ' ');
+    else (out[r.activity] ??= {})[r.name] = joinLines(r.statement);
   }
   return { statements: out, problems };
 }

@@ -85,6 +85,43 @@ for (const shell of shells) {
     }
   });
 
+  test(`${shell.name}: a word hyphenated across two lines is joined, and "short- and" isn't`, { skip }, () => {
+    const { root, solution } = setUp();
+    try {
+      const dir = path.join(solution, 'spec', 'requirements', 'zz');
+      mkdirSync(dir);
+      const write = (name, text) => writeFileSync(path.join(dir, `${name}.feature`), `Feature: x\n  ${text.join('\n  ')}\n\n  Scenario: case-text\n    Given case-step\n`);
+      write('joined', ['Fixes get one follow-', 'up review, kept up-', 'to-date by the two-', '2nd reader.']);
+      write('kept', ['Both short-', 'and long-term stays, pre-', 'or post-paid -', 'always.']);
+      const joined = 'Fixes get one follow-up review, kept up-to-date by the two-2nd reader.';
+      const kept = 'Both short- and long-term stays, pre- or post-paid - always.';
+      let r = shell.run('list-requirement-statements', [], solution);
+      assert.equal(r.status, 0, r.stderr);
+      assert.ok(r.stdout.includes(`zz.joined: ${joined}`), r.stdout);
+      assert.ok(r.stdout.includes(`zz.kept: ${kept}`), r.stdout);
+      r = shell.run('list-requirement-statements', [yaml], solution);
+      const { zz } = parse(r.stdout);
+      assert.deepEqual([zz.joined.trim(), zz.kept.trim()], [joined, kept]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test(`${shell.name}: an option it doesn't know is refused, printing no statement`, { skip }, () => {
+    const { root, solution } = setUp();
+    try {
+      const wrong = [['-Bogus'], ['--bogus', 'x'], ['stray'], [yaml, 'stray'], [component, 'room-booking-service', 'stray'], [component]];
+      for (const args of wrong) {
+        const r = shell.run('list-requirement-statements', args, solution);
+        assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`);
+        assert.equal(r.stdout, '');
+        assert.notEqual(r.stderr, '');
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test(`${shell.name}: YAML mode for one component is a slice's requirements.yaml`, { skip }, () => {
     const { root, solution } = setUp();
     try {
