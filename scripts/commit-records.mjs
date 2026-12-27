@@ -10,17 +10,22 @@
 // Each is taken entry by entry (an item, an answer, a tick):
 //
 // - An entry about something an open finding names is held: git keeps the
-//   version it had, or none. Open are the files in findings/, the entries of
-//   review/open-weaknesses.yaml, and the plan review's own findings in
-//   review/findings.yaml that aren't settled (see `settled` below).
-// - Written words, the person's or an agent's, that may still describe an open
-//   finding wait until an agent that didn't write them has read them: those
-//   on an item next to one it names, or all of them when it names nothing.
+//   version it had, or none. An entry is about its own item, every item its
+//   text gives the reference of, and, for a note, the item the note is `on`.
+//   Open are the files in findings/, the entries of
+//   review/open-weaknesses.yaml, and what review/findings.yaml, the plan
+//   review's own, lists that isn't settled (see `settled` below), or lists as
+//   not checked: that review isn't finished.
+// - While anything is open, all other new written words wait until an agent
+//   that didn't write them has read them. So does an entry about what a
+//   finding names once the planner has marked that finding fixed.
 //     --show-verdicts   puts them in review/shown-words.yaml, which git
 //                       ignores, prints them, and commits nothing
-//     --with-text       commits those that still read as they were shown
+//     --with-text       commits those that still read as they were shown,
+//                       if what is open is still what it was then
 //   Without a review/findings.yaml that says when the review was done, nothing
-//   tells whether one found something, so then all written words wait.
+//   tells whether one found something, so then all written words wait too. If
+//   it was there at the last run, what was open then still holds.
 // - Every other entry goes in at once.
 //
 // The files themselves are never changed, so one with something held shows
@@ -36,7 +41,9 @@
 //
 // and before it a HELD line for each entry held (one per file for those only
 // waiting to be read), an IGNORED line for each record the repository's
-// ignore rules keep out, and NOTE lines. Only --show-verdicts prints words.
+// ignore rules keep out, and NOTE lines. Only --show-verdicts prints words,
+// and an OPEN line for each finding of the review that isn't settled, with
+// the sum of its wording, which a decision on it records as its `of`.
 // Exits 0, 1 when it can't go on (nothing is committed), 2 for a wrong call.
 
 import { execFileSync } from 'node:child_process';
@@ -44,12 +51,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { Lexer, parse, parseDocument, stringify, visit } from 'yaml';
+import { LEVEL_LABEL } from 'review-viewer/attention.mjs';
+import { OUTCOME_STATUSES, STATUSES, VERDICTS, contentHash } from 'review-viewer/review-files.mjs';
+import { decidesAlone, readProfile, resolveReviewer } from 'review-viewer/reviewer.mjs';
+import { specialistKey } from 'review-viewer/util.mjs';
+import { Lexer, parse, parseDocument, stringify } from 'yaml';
 import { isObject } from './util.mjs';
 
 const SHOWN = 'review/shown-words.yaml';
 const FINDINGS = 'review/findings.yaml';
-const FINDING_RATINGS = 'review/findings-attention.json';
+const DECISIONS = 'review/findings-provenance.yaml';
 const WEAKNESSES = 'review/open-weaknesses.yaml';
 const ANSWERS = 'review/answers.yaml';
 const MESSAGE = "Record where the plan came from, its review ratings and the reviewer's answers";
@@ -66,7 +77,7 @@ const RECORDS = [
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const plural = (n) => `${n} ${n === 1 ? 'entry' : 'entries'}`;
 // never the parser's own message, which quotes the file
-const unreadable = (file) => new Error(`${file} can't be read. Nothing was committed.`);
+const unreadable = (file, why = "can't be read") => new Error(`${file} ${why}. Nothing was committed.`);
 
 // ---- git ---------------------------------------------------------------
 
@@ -105,74 +116,149 @@ function data(text, file) {
   }
 }
 
-const COMMENTS = "the file's own comments";
-const ADDRESS = ['finding', 'note', 'on', 'at'];
-const addressOf = (e) => {
-  const field = ADDRESS.find((k) => e?.[k] != null);
-  return field ? `${field}: ${e[field]}` : 'no address';
+const mapping = (dir, file) => {
+  const doc = data(readText(dir, file) ?? '{}', file) ?? {};
+  if (!isObject(doc)) throw unreadable(file);
+  return doc;
 };
 
-// A record's text as its entries, by name: { name: { value, ref } }. `ref` is
-// what the entry is about, as the plan's references have it.
+// A YAML file's tokens that aren't its data: comments, anchors and the like.
+function marks(text) {
+  const tokens = [...new Lexer().lex(text)];
+  return tokens.filter((_, i) => tokens[i - 1] !== '\x1f'); // what follows that one is a plain value
+}
+
+// Words that reading the file as data wouldn't show, so nobody would be asked
+// to read them.
+function refuseHidden(file, text) {
+  if (!file.endsWith('.json')) {
+    if (marks(text).some((token) => /^[&*!%]/.test(token))) throw unreadable(file, 'has an anchor, an alias, a tag or a directive: write the values out');
+  } else if (parseDocument(text, { logLevel: 'error' }).errors.some((e) => e.code === 'DUPLICATE_KEY')) throw unreadable(file, 'has the same key twice');
+}
+
+// ---- References ------------------------------------------------------------
+
+// `solution-spec.components.x`, `components.x` and `my-plan:components.x` are
+// one item, and so is a note whichever way it's named
+const plainRef = (ref) => String(ref).replace(/^[a-z0-9-]+:/i, '').replace(/^solution-spec\./, '').replace(/^note\./, 'notes.');
+const about = (a, b) => a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
+// not a part of a path, which is a citation
+const REFERENCE = /(?<![\w./-])(?:solution-spec(?:\.[\w-]+)+|(?:requirements|components|connections|constraints|no-gos|notes?|story)(?:\.[\w-]+)+)/g;
+const refsIn = (text) => [...new Set((text.match(REFERENCE) ?? []).map(plainRef))];
+
+// What the plan has, its drafts included: whether a reference is one of its
+// items, and what each of its notes is on.
+function planItems(dir) {
+  const specs = ['spec/solution-spec.yaml', 'spec/solution-spec.draft.yaml'].map((f) => mapping(dir, f));
+  const items = new Set();
+  const noteOn = new Map();
+  for (const spec of specs) for (const c of Object.values(spec.components ?? {})) for (const r of c?.requirements ?? []) items.add(plainRef(r));
+  const folder = path.join(dir, 'spec/requirements');
+  if (fs.existsSync(folder)) for (const f of fs.readdirSync(folder, { recursive: true })) if (f.endsWith('.feature')) items.add(`requirements.${f.replace(/(?:\.draft)?\.feature$/, '').split(path.sep).join('.')}`);
+  for (const r of [...items]) items.add(r.split('.').slice(0, 2).join('.')); // the activity
+  for (const file of ['review/presentation.yaml', 'review/presentation.draft.yaml']) {
+    const notes = mapping(dir, file).notes ?? [];
+    for (const n of Array.isArray(notes) ? notes : Object.entries(notes).map(([key, n]) => ({ ...n, key }))) {
+      const key = `notes.${n?.key}`;
+      items.add(key);
+      noteOn.set(key, [...noteOn.get(key) ?? [], ...refsIn(String(n?.on ?? ''))]);
+    }
+  }
+  const names = specs.map((s) => s.solution).filter(Boolean);
+  const inSpec = (ref) => specs.some((spec) => ref.split('.').reduce((at, k) => (at && typeof at === 'object' && Object.hasOwn(at, k) ? at[k] : undefined), spec) !== undefined);
+  const has = (ref) => {
+    if (typeof ref !== 'string') return false;
+    const own = names.find((n) => ref.startsWith(`${n}:`));
+    const local = own ? ref.slice(own.length + 1) : ref;
+    return !local.includes(':') && (local === 'solution-spec' || items.has(plainRef(local)) || inSpec(plainRef(local)));
+  };
+  return { has, noteOn };
+}
+
+// ---- Entries ---------------------------------------------------------------
+
+const COMMENTS = "the file's own comments";
+const ADDRESS = ['finding', 'note', 'on', 'at'];
+
+// A record's text as its entries, by name: { name: { value, ref, key } }. `ref`
+// is what the entry is about, as the plan's references have it, and `key` the
+// one it's under, when that isn't in its value.
 function entriesOf(record, text) {
   const out = new Map();
   if (text === null) return out;
   const { file } = record;
   const doc = data(text, file) ?? {};
   if (!isObject(doc)) throw unreadable(file);
-  const add = (name, value, ref) => {
+  const add = (name, value, { ref = '', key: under } = {}) => {
     let key = name;
     for (let n = 2; out.has(key); n += 1) key = `${name} (${n})`; // two answers on one item
-    out.set(key, { value, ref });
+    out.set(key, { value, ref, key: under });
   };
   const held = record.entries ? doc[record.entries] ?? (record.list ? [] : {}) : doc;
   if (record.list ? !Array.isArray(held) : !isObject(held)) throw unreadable(file);
   if (record.list) {
-    for (const e of held) add(addressOf(e), e, e?.finding != null ? `finding:${e.finding}` : e?.note != null ? `notes.${e.note}` : String(e?.on ?? e?.at ?? ''));
-  } else for (const [key, e] of Object.entries(held)) add(key, e, key);
-  if (record.entries) for (const [key, value] of Object.entries(doc)) if (key !== record.entries) add(`top: ${key}`, value, '');
+    for (const e of held) {
+      const field = ADDRESS.find((k) => e?.[k] != null);
+      add(field ? `${field}: ${e[field]}` : 'no address', e, { ref: field ? `${{ finding: 'finding:', note: 'notes.' }[field] ?? ''}${e[field]}` : '' });
+    }
+  } else for (const [key, e] of Object.entries(held)) add(key, e, { ref: key, key });
+  if (record.entries) for (const [key, value] of Object.entries(doc)) if (key !== record.entries) add(`top: ${key}`, value, { key });
   if (!file.endsWith('.json')) {
-    const comments = [...new Lexer().lex(text)].filter((token) => token.startsWith('#')).map((c) => c.trimEnd());
-    if (comments.length) add(COMMENTS, comments, '');
+    const comments = marks(text).filter((token) => token.startsWith('#')).map((c) => c.trimEnd());
+    if (comments.length) add(COMMENTS, comments);
   }
   return out;
 }
 
-// Fields that hold a name, a date, a sum or one of a few values. Anything
-// else, and any of these with a space in it, is written words.
-const PLAIN = new Set([
-  'origin', 'date', 'on', 'at', 'note', 'requirements', 'checked', 'of', 'by', 'specialist', 'package',
-  'verdict', 'verdict-of', 'verdict-at', 'status', 'outcome-of', 'comment-of', 'back-of', 'factors-of', 'resolved',
-  'cases', 'reviewed-at', 'reviewed-hash', 'decided', 'uncertainty', 'impact', 'leverage', 'value', 'level', 'route',
-  'step', 'reviewer', 'skill', 'scope', 'rated',
-]);
-const OUTCOMES = ['adequate', 'corrected', 'agrees', 'decided', 'needs-approval', 'cant-decide']; // in an answer it's a sentence
+// What a field may hold and not be written words, by its name: one of a few
+// values, a day or a time, the sum of something, a number, or the reference
+// of an item the plan has. Any other field is words, whatever it holds.
+const RATES = ['yes', 'partly', 'no', 'high', 'medium', 'low'];
+const DAY = /^\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\d(?:\.\d+)?Z)?$/;
+const SUM = /^(?=.*[A-Z])[\w-]{16}$/; // a word of 16 letters is no sum
+const NONE = [];
+const REF = (v, plan) => plan.has(v);
+const FIELDS = new Map(Object.entries({
+  origin: ['told', 'built-on', 'own', 'from-solution', 'specialist'],
+  verdict: VERDICTS,
+  status: [...OUTCOME_STATUSES, ...STATUSES],
+  outcome: ['adequate', 'corrected', 'agrees', 'decided', 'needs-approval', 'cant-decide'], // in an answer it's a sentence
+  cases: ['reviewed'],
+  level: Object.keys(LEVEL_LABEL),
+  route: ['reviewer'],
+  skill: ['solution-planner'],
+  value: RATES, decided: RATES, uncertainty: RATES, impact: RATES, leverage: RATES,
+  date: DAY, rated: DAY, 'verdict-at': DAY, 'reviewed-at': DAY,
+  of: SUM, 'verdict-of': SUM, 'outcome-of': SUM, 'comment-of': SUM, 'back-of': SUM, 'factors-of': SUM, 'reviewed-hash': SUM,
+  on: REF, requirements: REF, checked: REF,
+  at: ['summary', 'findings'],
+  note: (v, plan) => plan.has(`notes.${v}`),
+  version: NONE, step: NONE, resolved: NONE, factors: NONE, 'specialist-review': NONE, specialistReview: NONE, 'cases-checked': NONE,
+}));
 
-const worded = (value, key = '') => {
-  if (Array.isArray(value)) return value.some((v) => worded(v, key));
-  if (isObject(value)) return Object.entries(value).some(([k, v]) => worded(v, k));
+function worded(value, plan, key) {
+  const allowed = key === undefined ? NONE : FIELDS.get(key);
+  if (!allowed) return true;
+  if (Array.isArray(value)) return value.some((v) => worded(v, plan, key));
+  if (isObject(value)) return Object.entries(value).some(([k, v]) => worded(v, plan, k));
   if (typeof value !== 'string') return false;
-  return key === 'outcome' ? !OUTCOMES.includes(value) : !PLAIN.has(key.replace(/^top: /, '')) || /\s/.test(value);
+  if (Array.isArray(allowed)) return !allowed.includes(value);
+  return allowed instanceof RegExp ? !allowed.test(value) : !allowed(value, plan);
+}
+
+// whether an entry holds written words, the name it's under included
+const hasWords = (plan, name, { value, ref, key }) => {
+  if (name.startsWith('top: ')) return !FIELDS.has(key) || worded(value, plan, key);
+  return name === COMMENTS || (key !== undefined && !plan.has(ref)) || worded(value, plan);
 };
 
-// ---- Open findings ---------------------------------------------------------
-
-// `solution-spec.components.x`, `components.x` and `my-plan:…` are one item
-const about = (a, b) => a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
-const plainRef = (ref) => String(ref).replace(/^[a-z0-9-]+:/i, '').replace(/^solution-spec\./, '').replace(/^note\./, 'notes.');
-const ROOTED = /solution-spec(?:\.[\w-]+)+|(?:requirements|components|connections|constraints|no-gos|notes?|story)(?:\.[\w-]+)+/g;
-const REQUIREMENT_FILE = /\brequirements\/([\w-]+)\/([\w-]+)(?:\.draft)?\.feature\b/g;
-const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const mentions = (text, name) => new RegExp(`(?<![\\w-])${escaped(name)}(?![\\w-])`).test(text);
-
-// What a finding's text names: references, and single words that can be a
-// key: those in backticks, and `hyphened` ones, which count only when some
-// item on record has that key.
-function named(id, text) {
-  const files = [...text.matchAll(REQUIREMENT_FILE)].map((m) => `requirements.${m[1]}.${m[2]}`);
-  const refs = [...new Set((text.match(ROOTED) ?? []).map(plainRef).concat(files))];
-  return { id, refs, words: new Set([...text.matchAll(/`([\w.-]+)`/g)].map((m) => m[1])), hyphened: text.match(/\b\w+(?:-\w+)+\b/g) ?? [] };
+// what a line may call an entry: its name can be words too
+function called(plan, name, { ref, key }) {
+  if (name === COMMENTS || (name.startsWith('top: ') && FIELDS.has(key))) return name;
+  return plan.has(ref) || FIELDS.get('at').includes(ref) ? name : "an entry whose name isn't the reference of an item";
 }
+
+// ---- Open findings ---------------------------------------------------------
 
 const list = (dir, file, key) => {
   const text = readText(dir, file);
@@ -183,95 +269,88 @@ const list = (dir, file, key) => {
   return found;
 };
 
-// Whether a finding of the plan review is dealt with. Its own `status` is the
-// planner's mark (SKILL.md, "The findings file"). `fixed` is enough where the
-// person needn't have seen the finding; `moot` says that the reviewer was
-// wrong, which the planner can't settle alone; and one left as it is has to be
-// of low severity. `seen`: they gave a verdict on it, or it was rated Skip.
-function settled(finding, { answer, seen, level }) {
-  const shouldSee = ['review', 'maybe'].includes(level);
-  if (seen && ['fixed', 'moot'].includes(finding.status ?? answer?.status)) return true;
-  if (shouldSee) return false;
-  return finding.status === 'fixed' || (finding.status === 'logged' && finding.severity === 'low');
+// The sum of what a finding of the plan's review says, in that review: a
+// decision counts for nothing once the finding reads differently or a later
+// review lists it again.
+function wordingSum({ status: _s, outcome: _o, ...finding }, reviewed) {
+  return contentHash([finding, reviewed ?? null]);
 }
 
-// { open: [what `named` returns], unknown }: what is open, and, when there may
-// be more that nothing here lists, why.
+// Whether a finding the review lists is dealt with (SKILL.md, "The findings
+// file"). The planner's `fixed` or `moot` isn't enough by itself: the person,
+// or a specialist that decides alone, has to have decided on it as it reads
+// now. Otherwise only the next review settles it, by not listing it again.
+function settled(finding, of, decision, alone) {
+  if (!['fixed', 'moot'].includes(finding.status) || !isObject(decision) || decision.of !== of) return false;
+  if (decision.origin === 'told') return typeof decision.quote === 'string' && decision.quote.trim() !== '';
+  return decision.origin === 'specialist' && alone().has(specialistKey(decision.specialist));
+}
+
+// Which specialists decide alone, from the reviewer's profile.
+function deciders(dir) {
+  const ratings = 'review/attention.json';
+  const { root, reviewer } = resolveReviewer({ ratedFor: mapping(dir, ratings).reviewer });
+  try {
+    return root && reviewer ? decidesAlone(readProfile(root, reviewer).text) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+// Where the last run left what it found open in findings.yaml: in git's own
+// folder, so that it's never committed and deleting the file doesn't lose it.
+function traceFile(dir) {
+  const name = contentHash(must(dir, ['rev-parse', '--show-prefix']).trim());
+  return path.resolve(dir, must(dir, ['rev-parse', '--git-path', `solution-planner/${name}.json`]).trim());
+}
+
+// { open: [{ id, refs, fixed, of, text }], unknown }: what is open, and, when
+// there may be more that nothing here lists, why. `fixed`: the planner says
+// so, or left it as a small one, and nobody has confirmed it.
 function openFindings(dir) {
   const open = [];
   const folder = path.join(dir, 'findings');
   if (fs.existsSync(folder)) {
     for (const f of fs.readdirSync(folder, { withFileTypes: true, recursive: true })) {
-      if (f.isFile() && !f.name.startsWith('.')) open.push(named(path.parse(f.name).name, fs.readFileSync(path.join(f.parentPath, f.name), 'utf8')));
+      if (!f.isFile() || ['.keep', '.gitkeep'].includes(f.name)) continue;
+      const text = fs.readFileSync(path.join(f.parentPath, f.name), 'utf8');
+      open.push({ id: path.parse(f.name).name, refs: refsIn(text), text });
     }
   }
-  for (const w of list(dir, WEAKNESSES) ?? []) open.push(named(null, `\`${plainRef(w.on ?? '')}\` ${stringify(w)}`));
+  for (const w of list(dir, WEAKNESSES) ?? []) open.push({ id: null, refs: refsIn(stringify(w)), text: stringify(w) });
 
+  const trace = traceFile(dir);
   const findings = list(dir, FINDINGS, 'findings');
-  if (!findings) return { open, unknown: `there is no ${FINDINGS}` };
+  if (!findings) {
+    if (!fs.existsSync(trace)) return { open, unknown: `there is no ${FINDINGS}` };
+    return { open: [...open, ...JSON.parse(fs.readFileSync(trace, 'utf8'))], unknown: `${FINDINGS} was deleted since the last run`, deleted: true };
+  }
   // what the format says stops everything
   if (findings.some((f) => !f.id || !f.kind || !f.text) || new Set(findings.map((f) => String(f.id))).size < findings.length) throw unreadable(FINDINGS);
   // a list without its date may be one that no reviewer wrote
-  const unknown = data(readText(dir, FINDINGS), FINDINGS).reviewed?.date ? null : `${FINDINGS} doesn't say when a review was done`;
-  const answers = list(dir, ANSWERS, 'answers') ?? [];
-  const ratings = readText(dir, FINDING_RATINGS);
-  const rated = ratings === null ? {} : data(ratings, FINDING_RATINGS)?.items ?? {};
-  for (const f of findings) {
-    const answer = answers.find((a) => String(a.finding) === String(f.id));
-    const level = rated[`finding:${f.id}`]?.level;
-    const seen = Boolean(answer?.verdict)
-      || answers.some((a) => a.at === 'findings' && a.verdict === 'accept' && isObject(a['verdict-of']) && f.id in a['verdict-of'])
-      || level === 'skip';
-    if (!settled(f, { answer, seen, level })) open.push(named(String(f.id), stringify(f)));
-  }
-  return { open, unknown };
+  const { reviewed, 'not-checked': unchecked = [] } = mapping(dir, FINDINGS); // an older file has no such list
+  const filled = (v) => typeof v === 'string' && v.trim() !== '';
+  if (!Array.isArray(unchecked) || !unchecked.every((u) => isObject(u) && filled(u.what) && filled(u.why) && (u.on === undefined || (Array.isArray(u.on) && u.on.every(filled))))) throw unreadable(FINDINGS);
+  const decisions = mapping(dir, DECISIONS);
+  let alone;
+  const left = findings.map((f) => ({ f, of: wordingSum(f, reviewed) }))
+    .filter(({ f, of }) => !settled(f, of, decisions[`finding:${f.id}`], () => (alone ??= deciders(dir))))
+    .map(({ f, of }) => ({ id: String(f.id), refs: refsIn(stringify(f)), fixed: f.status === 'fixed' || (f.status === 'logged' && f.severity === 'low'), of, text: stringify(f) }));
+  // as open as a finding, until a review has checked it
+  for (const u of unchecked) left.push({ id: null, refs: refsIn(stringify(u)), text: stringify(u) });
+  fs.mkdirSync(path.dirname(trace), { recursive: true });
+  fs.writeFileSync(trace, JSON.stringify(left));
+  return { open: [...open, ...left], unknown: reviewed?.date ? null : `${FINDINGS} doesn't say when a review was done` };
 }
 
 const READER = "an agent that didn't write them";
-const ABOUT = 'an open finding is about this';
 
-// The items next to each: a component with its requirements, a connection with
-// its two ends, and the requirements of one activity. null when the spec
-// can't be read, so that nothing passes for far away.
-function neighbours(dir) {
-  const file = ['spec/solution-spec.draft.yaml', 'spec/solution-spec.yaml'].find((f) => fs.existsSync(path.join(dir, f)));
-  try {
-    const spec = parse(readText(dir, file), { logLevel: 'error' });
-    const pairs = [];
-    for (const [key, c] of Object.entries(spec.components ?? {})) for (const q of c?.requirements ?? []) pairs.push([`components.${key}`, plainRef(q)]);
-    for (const [key, c] of Object.entries(spec.connections ?? {})) for (const end of [c?.from, c?.to]) if (end) pairs.push([`connections.${key}`, plainRef(end)]);
-    return pairs;
-  } catch {
-    return null;
-  }
-}
-
-// Whether written words on an entry may describe an open finding that doesn't
-// name it.
-function closeTo(open, vague, pairs, { ref }) {
-  if (!open.length) return false;
-  const of = plainRef(ref);
-  if (vague || !of || !pairs) return true;
-  const activity = (r) => /^requirements\.[^.]+/.exec(r)?.[0];
-  return open.some((f) => f.refs.some((r) => (activity(r) && activity(r) === activity(of))
-    || pairs.some(([a, b]) => (about(a, r) && about(b, of)) || (about(b, r) && about(a, of)))));
-}
-
-// Why an entry is held whoever has read it, or null.
-function heldBy(open, { value, ref }) {
-  if (ref === 'findings' && open.length) return 'it is on the findings as a list, and one is open';
-  const of = plainRef(ref);
-  const parts = of.split('.').slice(1);
-  const text = stringify(value);
-  for (const f of open) {
-    if (f.id !== null && (ref === `finding:${f.id}` || mentions(text, f.id))) return ABOUT;
-    if (of && f.refs.some((r) => about(r, of))) return ABOUT;
-    if (parts.some((p) => f.words.has(p)) || f.words.has(parts.join('.')) || f.words.has(of)) return ABOUT;
-    // its words name what the finding does: `book.confirm`, `booking-store`
-    const names = f.refs.map((r) => r.slice(r.indexOf('.') + 1)).filter((n) => /[.-]/.test(n)).concat([...f.words]);
-    if (worded(value) && names.some((n) => mentions(text, n))) return ABOUT;
-  }
-  return null;
+// The open findings an entry is about.
+function findingsOn(open, plan, name, { value, ref }) {
+  const refs = refsIn(stringify([ref, name, value], { lineWidth: 0 }));
+  const all = refs.flatMap((r) => [r, ...plan.noteOn.get(r) ?? []]);
+  return open.filter((f) => ref === 'findings' || (f.id !== null && (ref === `finding:${f.id}` || value?.because?.finding === f.id))
+    || f.refs.some((r) => all.some((a) => about(r, a))));
 }
 
 // ---- What git gets -----------------------------------------------------------
@@ -292,13 +371,10 @@ function rebuilt(record, text, keep) {
     return `${JSON.stringify(out, null, 2)}\n`;
   }
   let doc = parseDocument(text);
-  let aliases = false;
-  visit(doc, { Alias() { aliases = true; return visit.BREAK; } });
-  // as plain data: without comments that wait, or aliases of an entry taken out
-  if (!keep.has(COMMENTS) || aliases) doc = parseDocument(stringify(doc.toJS() ?? {}, { lineWidth: 0, aliasDuplicateObjects: false }));
+  if (!keep.has(COMMENTS)) doc = parseDocument(stringify(doc.toJS() ?? {}, { lineWidth: 0 })); // which leaves them out
   const put = (at, name, value) => {
     if (!keep.has(name)) doc.deleteIn(at);
-    else if (!same(keep.get(name), value)) doc.setIn(at, doc.createNode(keep.get(name)));
+    else if (!same(keep.get(name), value)) doc.setIn(at, doc.createNode(keep.get(name), { aliasDuplicateObjects: false }));
   };
   const items = [...now].filter(([name]) => !name.startsWith('top: ') && name !== COMMENTS);
   // from the end, so that taking one out of a list doesn't move the others
@@ -328,8 +404,13 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
   if (stopped) throw new Error(`A merge, rebase or cherry-pick is in progress in this repository (${stopped}). Finish or abort it, then run this again. Nothing was committed.`);
 
   const born = git(dir, ['rev-parse', '--verify', '-q', 'HEAD']).code === 0;
-  const { open, unknown } = openFindings(dir);
-  const shownBefore = data(readText(dir, SHOWN) ?? '{}', SHOWN);
+  const plan = planItems(dir);
+  const { open, unknown, deleted } = openFindings(dir);
+  if (deleted) notes.push(`NOTE ${unknown}: what it had open then still holds, until a review writes a new one`);
+  // what was shown was read beside the findings open then
+  const beside = contentHash([open, unknown]);
+  const shownBefore = mapping(dir, SHOWN);
+  const read = (file, name) => (shownBefore.beside === beside ? shownBefore[file]?.[name] : undefined);
   const toRead = {};
   const records = [];
   for (const record of RECORDS) {
@@ -341,15 +422,9 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
       notes.push(`IGNORED ${record.file} (the repository's ignore rules keep it out)`);
       continue;
     }
+    if (text !== null) refuseHidden(record.file, text);
     records.push({ record, text, old, now: entriesOf(record, text), was: old === null ? new Map() : entriesOf(record, old) });
   }
-  // a finding that names no reference, and nothing on record either
-  const all = records.flatMap((r) => [...r.now.values()]);
-  const keys = new Set(all.flatMap((e) => plainRef(e.ref).split('.')));
-  for (const f of open) for (const w of f.hyphened) if (keys.has(w)) f.words.add(w);
-  const pairs = neighbours(dir);
-  const vague = open.some((f) => !f.refs.length && !all.some((e) => e.ref !== 'findings' && heldBy([f], e)));
-
   const blobs = [];
   for (const { record, text, old, now, was } of records) {
     const { file } = record;
@@ -366,23 +441,24 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
         keep.set(name, entry.value);
         continue;
       }
-      const why = heldBy(open, entry);
-      const waits = worded(entry.value) && (unknown || closeTo(open, vague, pairs, entry))
-        && !(withText && same(shownBefore?.[file]?.[name], entry.value));
+      const on = findingsOn(open, plan, name, entry);
+      const why = on.some((f) => !f.fixed);
+      const waits = (on.length || ((open.length || unknown) && hasWords(plan, name, entry)))
+        && !(withText && same(read(file, name), entry.value));
       if (!why && !waits) {
         keep.set(name, entry.value);
         continue;
       }
       whole = false;
       if (before && name !== COMMENTS) keep.set(name, before.value);
-      if (why) notes.push(`HELD ${file} ${name} (${why})`);
+      if (why) notes.push(`HELD ${file} ${called(plan, name, entry)} (an open finding is about this)`);
       else {
         unread += 1;
         (toRead[file] ??= {})[name] = entry.value;
       }
     }
     if (unread && !show) {
-      notes.push(`HELD ${file} ${plural(unread)} (${unknown ?? 'an open finding may be what the words describe'}: run --show-verdicts, have ${READER} read the words, then --with-text)`);
+      notes.push(`HELD ${file} ${plural(unread)} (${unknown ?? 'a finding is open'}: run --show-verdicts, have ${READER} read the words, then --with-text)`);
     }
     // as it is on disk when nothing is held, and as git has it when nothing else is new
     const next = whole ? text : rebuilt(record, text, keep);
@@ -392,15 +468,16 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
   }
 
   if (show) {
-    if (Object.keys(toRead).length) notes.push(`NOTE ${unknown ?? 'an open finding may be what these words describe'}: have ${READER} read them for a weakness that is still there, before you run --with-text`);
+    for (const f of open) if (f.of) notes.push(`OPEN finding:${f.id} [of ${f.of}]${f.fixed ? ' (not confirmed yet)' : ''}`);
+    if (Object.keys(toRead).length) notes.push(`NOTE ${unknown ?? 'a finding is open'}: have ${READER} read these words for a weakness that is still there, before you run --with-text`);
     const file = path.join(dir, SHOWN);
     if (!Object.keys(toRead).length) {
       fs.rmSync(file, { force: true });
       return { status: 'SHOWN', detail: 'nothing new to read (nothing was committed)', notes };
     }
     ignoreShown(dir, notes);
-    const words = stringify(toRead, { lineWidth: 0 });
-    fs.writeFileSync(file, `# What commit-records.mjs would commit with --with-text. Never checked in.\n${words}`);
+    const words = stringify(toRead, { lineWidth: 0, aliasDuplicateObjects: false });
+    fs.writeFileSync(file, `# What commit-records.mjs would commit with --with-text. Never checked in.\nbeside: ${beside}\n${words}`);
     return { status: 'SHOWN', detail: `${SHOWN} (nothing was committed)`, notes, words };
   }
 

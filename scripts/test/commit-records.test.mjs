@@ -10,6 +10,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
 
+const SPEC = { solution: 'x', stakes: 'low', components: { booking: { requirements: ['requirements.book.confirm', 'requirements.book.list'] }, billing: { requirements: ['requirements.pay.once'] }, 'booking-store': { owns: ['bookings'] } }, connections: { 'booking-bills': { from: 'components.booking', to: 'components.billing' } } };
+const NOTES = { notes: ['a', 'b', 'c', 'd', 'one', 'two', 'free'].map((key) => ({ key, kind: 'choice' })) };
+
 const SCRIPT = fileURLToPath(new URL('../commit-records.mjs', import.meta.url));
 const IGNORE = fs.readFileSync(new URL('../../assets/solution-folder/.gitignore', import.meta.url), 'utf8');
 const PROVENANCE = 'review/provenance.yaml';
@@ -19,6 +22,7 @@ const TICKS = 'review/ticks.yaml';
 const SHOWN = 'review/shown-words.yaml';
 const reviewed = (findings) => ({ format: 'https://github.com/clarabstract/spec-reviewer/blob/main/docs/findings-format.md', package: 'x', mode: 'spec', reviewed: { commit: 'abc1234', dirty: true, date: '2026-12-01' }, findings });
 const NO_FINDINGS = stringify(reviewed([]));
+const OLD = 'OLDsum_OLDsum-12';
 const weak = (over = {}) => ({ id: 'hole', kind: 'plan', severity: 'medium', solution: 'x', text: 'Something is off.', cite: ['spec/solution-spec.yaml:1'], breaks: 'x:requirements.book.confirm', ...over });
 
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
@@ -37,8 +41,9 @@ function plan(t, files = {}, { ignore = IGNORE } = {}) {
   git(dir, 'init', '-q');
   for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.com'], ['commit.gpgsign', 'false'], ['core.autocrlf', 'false']]) git(dir, 'config', k, v);
   write(dir, '.gitignore', ignore);
-  write(dir, 'spec/solution-spec.yaml', 'solution: x\n');
-  git(dir, 'add', '-f', '.gitignore', 'spec');
+  write(dir, 'spec/solution-spec.yaml', SPEC);
+  write(dir, 'review/presentation.yaml', NOTES);
+  git(dir, 'add', '-f', '.gitignore', 'spec', 'review/presentation.yaml');
   git(dir, 'commit', '-q', '-m', 'Plan');
   for (const [file, content] of Object.entries(files)) write(dir, file, content);
   return dir;
@@ -57,7 +62,7 @@ test('entries with no written words are committed at once', (t) => {
     'review/findings.yaml': NO_FINDINGS,
     [PROVENANCE]: { 'requirements.book.confirm': { origin: 'own' } },
     [ANSWERS]: { answers: [{ note: 'one', verdict: 'accept' }] },
-    [TICKS]: { ticks: [{ on: 'requirements.book.confirm', cases: 'reviewed', 'reviewed-at': '2026-12-01T10:00:00.000Z', 'reviewed-hash': 'abc' }] },
+    [TICKS]: { ticks: [{ on: 'requirements.book.confirm', cases: 'reviewed', 'reviewed-at': '2026-12-01T10:00:00.000Z', 'reviewed-hash': OLD }] },
     'review/questions.yaml': 'questions: []\n',
     'findings/.keep': '',
   });
@@ -126,14 +131,14 @@ test('what an open finding names is held in every record, and git keeps the last
     [PROVENANCE]: { [item]: { origin: 'told', quote: 'BEFORE it' } },
     [RATINGS]: rating('BEFORE it'),
     [ANSWERS]: { answers: [{ on: item, comment: 'BEFORE it' }] },
-    [TICKS]: { ticks: [{ on: item, cases: 'reviewed', 'reviewed-hash': 'old' }] },
+    [TICKS]: { ticks: [{ on: item, cases: 'reviewed', 'reviewed-hash': OLD }] },
   });
   commitAll(dir);
   write(dir, 'findings/hole.md', `It names \`${item}\`.\n`);
-  write(dir, PROVENANCE, { [item]: { origin: 'told', quote: 'WEAKNESS now' }, 'solution-spec.components.other': { origin: 'own' } });
+  write(dir, PROVENANCE, { [item]: { origin: 'told', quote: 'WEAKNESS now' }, 'solution-spec.components.billing': { origin: 'own' } });
   write(dir, RATINGS, rating('WEAKNESS now'));
   write(dir, ANSWERS, { answers: [{ on: item, comment: 'WEAKNESS now' }, { note: 'free', verdict: 'accept' }] });
-  write(dir, TICKS, { ticks: [{ on: item, cases: 'reviewed', 'reviewed-hash': 'new' }] });
+  write(dir, TICKS, { ticks: [{ on: item, cases: 'reviewed', 'reviewed-hash': 'NEWsum_NEWsum-34' }] });
   const shown = run(dir, '--show-verdicts');
   assert.doesNotMatch(shown.stdout, /WEAKNESS/);
   const r = run(dir, '--with-text');
@@ -145,10 +150,10 @@ test('what an open finding names is held in every record, and git keeps the last
   assert.match(r.stdout, /^NOTE .*don't add/m);
   assert.doesNotMatch(history(dir), /WEAKNESS/);
   assert.equal(parse(inGit(dir, PROVENANCE))[item].quote, 'BEFORE it');
-  assert.deepEqual(parse(inGit(dir, PROVENANCE))['solution-spec.components.other'], { origin: 'own' });
+  assert.deepEqual(parse(inGit(dir, PROVENANCE))['solution-spec.components.billing'], { origin: 'own' });
   assert.equal(JSON.parse(inGit(dir, RATINGS)).items[item].factors.impact.why, 'BEFORE it');
   assert.deepEqual(parse(inGit(dir, ANSWERS)).answers, [{ on: item, comment: 'BEFORE it' }, { note: 'free', verdict: 'accept' }]);
-  assert.equal(parse(inGit(dir, TICKS)).ticks[0]['reviewed-hash'], 'old');
+  assert.equal(parse(inGit(dir, TICKS)).ticks[0]['reviewed-hash'], OLD);
   // the files themselves are left as they are
   assert.match(fs.readFileSync(path.join(dir, PROVENANCE), 'utf8'), /WEAKNESS/);
 
@@ -158,13 +163,13 @@ test('what an open finding names is held in every record, and git keeps the last
   assert.equal(parse(inGit(dir, PROVENANCE))[item].quote, 'WEAKNESS now');
 });
 
-test('words elsewhere that name what an open finding is about are held too', (t) => {
+test('an entry is about every item it gives the reference of, and about a finding it says made it', (t) => {
   const dir = plan(t, {
     'review/findings.yaml': NO_FINDINGS,
-    'findings/hole.md': 'The component `booking-store` and requirements.book.confirm.\n',
+    'findings/hole.md': 'solution-spec.components.booking-store and requirements.book.confirm.\n',
     [PROVENANCE]: {
-      'notes.a': { origin: 'own', background: 'SECRET, see book.confirm' },
-      'notes.b': { origin: 'own', background: 'SECRET of booking-store' },
+      'notes.a': { origin: 'own', background: 'SECRET, see requirements.book.confirm.' },
+      'notes.b': { origin: 'built-on', on: 'x:requirements.book.confirm' },
       'notes.c': { origin: 'own', because: { finding: 'hole' } },
       'notes.d': { origin: 'own', background: 'about something else' },
       'solution-spec.components.booking-store.owns': { origin: 'own', added: 'SECRET' },
@@ -175,70 +180,225 @@ test('words elsewhere that name what an open finding is about are held too', (t)
   assert.doesNotMatch(history(dir), /SECRET|hole/);
 });
 
-test('an open finding that says nothing about where it belongs makes every written word wait to be read', (t) => {
-  const dir = plan(t, {
-    'review/findings.yaml': NO_FINDINGS,
-    'findings/vague.md': 'Something is wrong with signing in.\n',
-    [PROVENANCE]: { 'notes.a': { origin: 'own', background: 'some words' }, 'notes.b': { origin: 'own' } },
-  });
-  assert.match(run(dir).stdout, /^HELD review\/provenance\.yaml 1 entry \(an open finding.*--show-verdicts/m);
-  assert.deepEqual(parse(inGit(dir, PROVENANCE)), { 'notes.b': { origin: 'own' } });
-  commitAll(dir);
-  assert.match(inGit(dir, PROVENANCE), /some words/);
-});
-
-test('with a review on file and nothing open, written words are committed without a show step', (t) => {
-  const files = { [PROVENANCE]: '# a remark\nnotes.a:\n  origin: own\n  background: some words\n', [ANSWERS]: { answers: [{ note: 'one', verdict: 'overrule', comment: 'a comment' }] } };
-  const all = [[], [weak({ status: 'fixed', outcome: 'Reworded.' })], [weak({ severity: 'low', status: 'logged', outcome: 'Small.' })]];
-  for (const findings of all) {
-    const dir = plan(t, { ...files, 'review/findings.yaml': reviewed(findings) });
-    assert.match(run(dir).stdout, /^COMMITTED \w+ review\/provenance\.yaml review\/answers\.yaml\n$/);
-    assert.match(inGit(dir, PROVENANCE), /a remark[^]*some words/);
-    assert.equal(git(dir, 'status', '--porcelain'), '');
+test('a note is held with the item it is on, by the presentation or its draft', (t) => {
+  const on = 'solution-spec.components.booking-store';
+  for (const file of ['review/presentation.yaml', 'review/presentation.draft.yaml']) {
+    const dir = plan(t, {
+      'review/findings.yaml': reviewed([weak({ breaks: `x:${on}.owns` })]),
+      [file]: { notes: [{ key: 'a', kind: 'choice', on }, { key: 'b', kind: 'choice', on: 'solution-spec.components.billing' }] },
+      [PROVENANCE]: { 'notes.a': { origin: 'own', background: 'SECRET' }, 'notes.b': { origin: 'own', background: 'fine' } },
+      [RATINGS]: { version: 1, items: { 'notes.a': { level: 'review' }, 'notes.b': { level: 'skip' } } },
+      [ANSWERS]: { answers: [{ note: 'a', verdict: 'accept' }, { note: 'b', verdict: 'accept' }] },
+    });
+    const r = commitAll(dir);
+    for (const [record, name] of [[PROVENANCE, 'notes.a'], [RATINGS, 'notes.a'], [ANSWERS, 'note: a']]) assert.ok(r.stdout.includes(`HELD ${record} ${name} (an open finding is about this)`), r.stdout);
+    assert.deepEqual(Object.keys(parse(inGit(dir, PROVENANCE))), ['notes.b']);
+    assert.deepEqual(Object.keys(JSON.parse(inGit(dir, RATINGS)).items), ['notes.b']);
+    assert.deepEqual(parse(inGit(dir, ANSWERS)).answers, [{ note: 'b', verdict: 'accept' }]);
+    assert.doesNotMatch(history(dir), /SECRET/);
   }
 });
 
-test('with one open, what it names is held, what is close to it waits to be read, and the rest goes in', (t) => {
-  const words = (w) => ({ origin: 'own', added: w });
-  const dir = plan(t, {
-    'review/findings.yaml': reviewed([weak(), weak({ id: 'done', status: 'fixed', outcome: 'x', breaks: 'x:requirements.pay.once' })]),
-    [PROVENANCE]: { 'requirements.book.confirm': words('NAMED'), 'requirements.book.list': words('CLOSE'), 'requirements.pay.once': words('FAR') },
-  });
-  const r = run(dir);
-  assert.match(r.stdout, /^HELD review\/provenance\.yaml requirements\.book\.confirm \(an open finding is about this\)$/m);
-  assert.match(r.stdout, /^HELD review\/provenance\.yaml 1 entry \(an open finding.*--show-verdicts/m);
-  assert.deepEqual(Object.keys(parse(inGit(dir, PROVENANCE))), ['requirements.pay.once']);
+test('while anything is open, every new written word waits, whatever the finding says of where it belongs', (t) => {
+  const vague = [
+    ['a loose word', 'Something is wrong with `booking-store` and signing in.'],
+    ['its id', 'Something.', 'booking-store'],
+    ['a stale reference', 'solution-spec.components.renamed-since leaks.'],
+    ['a file', 'See spec/requirements/book/confirm.feature:3 and spec/solution-spec.yaml:1.'],
+    ['an item far away', 'requirements.pay.once can be skipped.'],
+  ];
+  for (const [what, text, id = 'hole'] of vague) {
+    const dir = plan(t, {
+      'review/findings.yaml': NO_FINDINGS,
+      [`findings/${id}.md`]: text,
+      [PROVENANCE]: { 'requirements.book.confirm': { origin: 'own', added: 'WORDS' }, 'notes.b': { origin: 'own' } },
+      [ANSWERS]: { answers: [{ note: 'a', comment: 'WORDS too' }] },
+    });
+    const r = run(dir);
+    assert.match(r.stdout, /^HELD review\/provenance\.yaml 1 entry \(a finding is open: run --show-verdicts, have an agent that didn't write them/m, what);
+    assert.match(r.stdout, /^HELD review\/answers\.yaml 1 entry/m, what);
+    assert.doesNotMatch(history(dir), /WORDS/, what);
+    assert.deepEqual(parse(inGit(dir, PROVENANCE)), { 'notes.b': { origin: 'own' } });
+    commitAll(dir);
+    assert.match(inGit(dir, PROVENANCE), /WORDS/, what);
+  }
+});
+
+test('words read before another finding came in are read again', (t) => {
+  const dir = plan(t, { 'review/findings.yaml': NO_FINDINGS, 'findings/one.md': 'Vague.\n', [PROVENANCE]: { 'notes.a': { origin: 'own', background: 'WORDS' } } });
+  run(dir, '--show-verdicts');
+  write(dir, 'findings/two.md', 'Signing in can be skipped.\n');
+  assert.match(run(dir, '--with-text').stdout, /^HELD review\/provenance\.yaml 1 entry/m);
+  assert.doesNotMatch(history(dir), /WORDS/);
   commitAll(dir);
-  assert.deepEqual(Object.keys(parse(inGit(dir, PROVENANCE))), ['requirements.book.list', 'requirements.pay.once']);
-  assert.doesNotMatch(history(dir), /NAMED/);
+  assert.match(history(dir), /WORDS/);
 });
 
-test('a component is close to its requirements, and a connection to its ends', (t) => {
-  const words = { origin: 'own', added: 'WORDS' };
+test('a field that is meant to hold a value or a reference, and any name, can hide words', (t) => {
+  const item = 'requirements.book.list';
+  const hidden = [
+    [PROVENANCE, { [item]: { origin: 'LEAK-export-is-open' } }], [PROVENANCE, { [item]: { origin: 'own', 'LEAK anyone': true } }],
+    [PROVENANCE, { [item]: { origin: 'own', checked: ['LEAK_no_auth'] } }], [PROVENANCE, { 'LEAK the export': { origin: 'own' } }],
+    [PROVENANCE, { 'requirements.book.LEAK-no-check': { origin: 'own' } }], [PROVENANCE, { [item]: { origin: 'own', date: 'LEAK' } }],
+    [PROVENANCE, { [item]: { origin: 'built-on', on: 'LEAK-open:requirements.book.list' } }], [PROVENANCE, { [item]: { origin: 'own', of: 'LEAK' } }],
+    [PROVENANCE, { [item]: { origin: 'own', of: 'no-tenant-checks' } }],
+    [ANSWERS, { answers: [{ on: item, verdict: 'LEAK-open' }] }], [ANSWERS, { answers: [{ on: item, verdict: 'accept', 'verdict-of': { 'LEAK hole': OLD } }] }],
+    [ANSWERS, { answers: [{ note: 'LEAK-open' }] }], [ANSWERS, { answers: [{ at: 'LEAK-open' }] }], [ANSWERS, { answers: [], LEAK: 1 }],
+    [TICKS, { ticks: [{ on: item, cases: 'LEAK-miss' }] }],
+    [RATINGS, { items: { [item]: { level: 'LEAK-open' } } }], [RATINGS, { items: { [item]: { factors: { impact: { value: 'LEAK-open' } } } } }], [RATINGS, { items: {}, reviewer: 'LEAK-open' }],
+  ];
+  for (const [file, content] of hidden) {
+    const dir = plan(t, { 'review/findings.yaml': NO_FINDINGS, 'findings/vague.md': 'Something is open.\n', [file]: content });
+    const r = run(dir);
+    assert.match(r.stdout, /^HELD \S+ 1 entry/m, JSON.stringify(content));
+    assert.doesNotMatch(r.stdout + history(dir), /LEAK|no-tenant/, JSON.stringify(content));
+  }
+});
+
+test('a held entry whose name is no reference is not named', (t) => {
+  const dir = plan(t, { 'review/findings.yaml': reviewed([weak()]), [ANSWERS]: { answers: [{ on: 'requirements.book.confirm LEAK it is open', comment: 'x' }] } });
+  const r = run(dir);
+  assert.match(r.stdout, /^HELD review\/answers\.yaml an entry whose name isn't the reference of an item \(an open finding is about this\)$/m);
+  assert.doesNotMatch(r.stdout, /LEAK/);
+});
+
+test('an anchor, an alias, a tag, a directive or a key given twice is refused', (t) => {
+  const bad = [
+    [PROVENANCE, 'notes.a: &LEAK\n  origin: own\n', 'anchor'], [PROVENANCE, 'notes.a: &LEAK {origin: own}\nnotes.b: *LEAK\n', 'anchor'],
+    [PROVENANCE, 'notes.a:\n  origin: !LEAK own\n', 'tag'], [PROVENANCE, '%LEAK it is open\n---\nnotes.a: {origin: own}\n', 'directive'],
+    [PROVENANCE, 'notes.a: {origin: own}\nnotes.a: {origin: told}\n', "can't be read"],
+    [RATINGS, '{\n\t"items": {"notes.a": {"level": "LEAK", "level": "skip"}}\n}\n', 'same key twice'],
+  ];
+  for (const [file, text, why] of bad) {
+    const dir = plan(t, { 'review/findings.yaml': NO_FINDINGS, [file]: text });
+    const r = run(dir);
+    assert.equal(r.status, 1, text);
+    assert.ok(r.stderr.includes(why) && r.stderr.endsWith('Nothing was committed.\n'), r.stderr);
+    assert.doesNotMatch(r.stdout + r.stderr + history(dir), /LEAK/);
+  }
+  // the same marks inside words are only words
+  const fine = plan(t, { 'review/findings.yaml': NO_FINDINGS, [PROVENANCE]: 'notes.a:\n  origin: own\n  background: |\n    &c. and *more*\n    !important\n  added: a & b, "100%"\n' });
+  assert.match(run(fine).stdout, /^COMMITTED/);
+});
+
+test('with a review on file and nothing open, everything is committed without a show step', (t) => {
   const dir = plan(t, {
-    'review/findings.yaml': reviewed([weak({ breaks: 'x:solution-spec.components.store' })]),
-    [PROVENANCE]: { 'requirements.book.confirm': words, 'solution-spec.connections.app-saves': words, 'requirements.pay.once': words, 'solution-spec.components.app': words },
+    'review/findings.yaml': NO_FINDINGS,
+    [PROVENANCE]: '# a remark\nnotes.a:\n  origin: own\n  background: some words\nold.name: {origin: whatever}\n',
+    [ANSWERS]: { answers: [{ note: 'one', verdict: 'overrule', comment: 'a comment' }] },
   });
-  write(dir, 'spec/solution-spec.yaml', { solution: 'x', components: { store: { requirements: ['requirements.book.confirm'] }, app: { requirements: ['requirements.pay.once'] } }, connections: { 'app-saves': { from: 'components.app', to: 'components.store' } } });
-  assert.match(run(dir).stdout, /2 entries \(an open finding may be/);
-  assert.deepEqual(Object.keys(parse(inGit(dir, PROVENANCE))), ['requirements.pay.once', 'solution-spec.components.app']);
-  // nothing counts as far away when the spec can't be read
-  const broken = plan(t, { 'review/findings.yaml': reviewed([weak()]), [PROVENANCE]: { 'requirements.pay.once': words } });
-  write(broken, 'spec/solution-spec.yaml', 'a: [');
-  assert.match(run(broken).stdout, /1 entry \(an open finding may be/);
+  assert.match(run(dir).stdout, /^COMMITTED \w+ review\/provenance\.yaml review\/answers\.yaml\n$/);
+  assert.match(inGit(dir, PROVENANCE), /a remark[^]*some words/);
+  assert.equal(git(dir, 'status', '--porcelain'), '');
 });
 
-test("the planner's own mark settles a finding it fixed, not one it calls moot or one the person should have seen", (t) => {
+const about = { [PROVENANCE]: { 'requirements.book.confirm': { origin: 'own', added: 'WORDS' }, 'requirements.pay.once': { origin: 'own' } } };
+const DECISIONS = 'review/findings-provenance.yaml';
+const sumOf = (dir) => /^OPEN finding:hole \[of ([\w-]{16})\]/m.exec(run(dir, '--show-verdicts').stdout)?.[1];
+
+test("the planner's own mark settles nothing, whatever the rating or an answer says", (t) => {
   const rated = (level) => ({ 'review/findings-attention.json': { items: { 'finding:hole': { level } } } });
-  const verdict = { [ANSWERS]: { answers: [{ finding: 'hole', verdict: 'accept' }] } };
-  const open = [[{}], [{ status: 'moot' }], [{ status: 'not-fixed' }], [{ status: 'logged' }], [{ status: 'fixed' }, rated('review')], [{ status: 'fixed' }, rated('maybe')], [{ status: 'moot' }, rated('maybe')]];
-  const settled = [[{ status: 'fixed' }], [{ status: 'fixed' }, rated('skip')], [{ status: 'moot' }, rated('skip')], [{ status: 'moot' }, verdict], [{ status: 'fixed' }, { ...rated('review'), ...verdict }]];
-  for (const [cases, there] of [[open, false], [settled, true]]) {
+  const answer = (e) => ({ [ANSWERS]: { answers: [e] } });
+  const outright = [[{}], [{ status: 'moot' }], [{ status: 'moot' }, rated('skip')], [{ status: 'not-fixed' }], [{ status: 'logged' }], [{}, answer({ finding: 'hole', verdict: 'accept', status: 'fixed', 'verdict-of': OLD })]];
+  // what it says it fixed, or left as a small one, waits for another agent instead
+  const wait = [[{ status: 'fixed' }], [{ status: 'fixed' }, rated('skip')], [{ status: 'logged', severity: 'low' }], [{ status: 'fixed' }, answer({ at: 'findings', verdict: 'accept', 'verdict-of': { hole: OLD } })]];
+  for (const [cases, there] of [[outright, false], [wait, true]]) {
     for (const [mark, more = {}] of cases) {
-      const dir = plan(t, { ...more, 'review/findings.yaml': reviewed([weak(mark)]), [PROVENANCE]: { 'requirements.book.confirm': { origin: 'own', added: 'WORDS' } } });
-      run(dir);
-      assert.equal(/WORDS/.test(history(dir)), there, JSON.stringify([mark, more]));
+      const what = JSON.stringify([mark, more]);
+      const dir = plan(t, { ...about, ...more, 'review/findings.yaml': reviewed([weak(mark)]) });
+      const r = run(dir);
+      assert.match(r.stdout, there ? /^HELD review\/provenance\.yaml 1 entry/m : /^HELD review\/provenance\.yaml requirements\.book\.confirm/m, what);
+      assert.doesNotMatch(history(dir), /WORDS/, what);
+      commitAll(dir);
+      assert.equal(/WORDS/.test(history(dir)), there, what);
     }
+  }
+});
+
+test('a finding is settled once a later review no longer lists it', (t) => {
+  const dir = plan(t, { ...about, 'review/findings.yaml': reviewed([weak({ status: 'moot' })]) });
+  assert.match(run(dir).stdout, /^HELD/);
+  write(dir, 'review/findings.yaml', NO_FINDINGS);
+  assert.match(run(dir).stdout, /^COMMITTED \w+ review\/provenance\.yaml\n$/);
+});
+
+test('a decision settles a finding marked fixed or moot, on the wording and in the review it was made on', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'commit-records-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  write(root, 'dana/profile.md', '| Specialist | Decides alone |\n| --- | --- |\n| security | yes |\n| naming | no |\n');
+  const env = { ...process.env, REVIEWERS_ROOT: root, REVIEWER: 'dana' };
+  const runAs = (dir) => spawnSync(process.execPath, [SCRIPT, dir], { encoding: 'utf8', env });
+  const told = { origin: 'told', quote: 'it is fine' };
+  const cases = [
+    ['fixed', told, true], ['moot', told, true], ['moot', { origin: 'specialist', specialist: 'security' }, true],
+    ['moot', { origin: 'specialist', specialist: 'naming' }, false], ['moot', { origin: 'told' }, false], ['moot', { origin: 'own', quote: 'x' }, false],
+    [undefined, told, false], ['moot', { ...told, of: OLD }, false], ['moot', { ...told, of: undefined }, false],
+  ];
+  for (const [status, decision, there] of cases) {
+    const what = JSON.stringify([status, decision]);
+    const dir = plan(t, { ...about, 'review/findings.yaml': reviewed([weak({ status })]) });
+    write(dir, DECISIONS, { 'finding:hole': { of: sumOf(dir), ...decision } });
+    runAs(dir);
+    assert.equal(/WORDS/.test(history(dir)), there, what);
+  }
+  // reworded, or listed again by a later review
+  for (const later of [reviewed([weak({ status: 'moot', text: 'Something else is off.' })]), { ...reviewed([weak({ status: 'moot' })]), reviewed: { commit: 'def5678', date: '2026-12-02' } }]) {
+    const dir = plan(t, { ...about, 'review/findings.yaml': reviewed([weak({ status: 'moot' })]) });
+    write(dir, DECISIONS, { 'finding:hole': { ...told, of: sumOf(dir) } });
+    write(dir, 'review/findings.yaml', later);
+    runAs(dir);
+    assert.doesNotMatch(history(dir), /WORDS/);
+  }
+});
+
+test('deleting findings.yaml settles nothing that was open in it, and is said', (t) => {
+  const dir = plan(t, { ...about, 'review/findings.yaml': reviewed([weak()]) });
+  run(dir);
+  fs.rmSync(path.join(dir, 'review/findings.yaml'));
+  for (const args of [['--show-verdicts'], ['--with-text'], []]) {
+    const r = run(dir, ...args);
+    assert.match(r.stdout, /^NOTE review\/findings\.yaml was deleted since the last run/m);
+    assert.match(r.stdout, /^HELD review\/provenance\.yaml requirements\.book\.confirm \(an open finding/m);
+  }
+  assert.doesNotMatch(history(dir), /WORDS/);
+  assert.equal(git(dir, 'status', '--porcelain').includes('solution-planner'), false);
+  write(dir, 'review/findings.yaml', NO_FINDINGS);
+  assert.match(run(dir).stdout, /^COMMITTED/);
+});
+
+test('what a review could not check holds words as an open finding does', (t) => {
+  const withList = (list) => ({ ...reviewed([]), 'not-checked': list });
+  const records = { [PROVENANCE]: { ...about[PROVENANCE], 'notes.a': { origin: 'own', background: 'OTHER' } } };
+  const gap = { what: 'Whether it can be confirmed twice', on: ['requirements.book.confirm'], why: 'No contract to read.' };
+  const dir = plan(t, { ...records, 'review/findings.yaml': withList([gap]) });
+  const r = run(dir);
+  assert.match(r.stdout, /^HELD review\/provenance\.yaml requirements\.book\.confirm \(an open finding/m);
+  assert.match(r.stdout, /^HELD review\/provenance\.yaml 1 entry \(a finding is open/m);
+  assert.doesNotMatch(r.stdout, /twice|contract/);
+  assert.doesNotMatch(history(dir), /WORDS|OTHER/);
+  // the file gone, it still holds; checked, it doesn't
+  fs.rmSync(path.join(dir, 'review/findings.yaml'));
+  assert.match(run(dir).stdout, /^HELD review\/provenance\.yaml requirements\.book\.confirm/m);
+  write(dir, 'review/findings.yaml', withList([]));
+  assert.match(run(dir).stdout, /^COMMITTED/);
+  // about the whole plan: all words wait, none are held outright
+  const whole = plan(t, { ...records, 'review/findings.yaml': withList([{ what: 'x', why: 'y' }]) });
+  assert.match(run(whole).stdout, /^HELD review\/provenance\.yaml 2 entries/m);
+  // one that isn't as the format has it is a broken file
+  for (const bad of [null, 'SECRET', { what: 'x' }, ['SECRET'], [{ what: 'SECRET' }], [{ why: 'SECRET' }], [{ ...gap, on: 'requirements.book.confirm' }]]) {
+    const broken = plan(t, { ...records, 'review/findings.yaml': withList(bad) });
+    const out = run(broken);
+    assert.equal(out.status, 1, JSON.stringify(bad));
+    assert.match(out.stderr, /^review\/findings\.yaml can't be read\. Nothing was committed\.$/m);
+    assert.doesNotMatch(out.stderr, /SECRET/);
+  }
+});
+
+test('only the files that keep the findings folder in git are no finding', (t) => {
+  for (const [name, there] of [['.keep', true], ['.gitkeep', true], ['.draft-hole.md', false]]) {
+    const dir = plan(t, { ...about, 'review/findings.yaml': NO_FINDINGS, [`findings/${name}`]: 'requirements.book.confirm\n' });
+    run(dir);
+    assert.equal(/WORDS/.test(history(dir)), there, name);
   }
 });
 
@@ -260,15 +420,11 @@ test('a review that never ran does not pass for one that found nothing', (t) => 
   }
 });
 
-test('a finding can name a part of the spec, or cite a requirement file, and ordinary words hold nothing', (t) => {
+test('a finding can name a part of the spec', (t) => {
   const dir = plan(t, {
     'review/findings.yaml': NO_FINDINGS,
-    'findings/one.md': 'solution-spec.stakes is out of date after a follow-up. See spec/requirements/book/confirm.feature:3.\n',
-    [PROVENANCE]: {
-      'solution-spec.stakes': { origin: 'own', added: 'SECRET' },
-      'requirements.book.confirm': { origin: 'own', added: 'SECRET' },
-      'notes.a': { origin: 'own', background: 'came from a follow-up' },
-    },
+    'findings/one.md': 'solution-spec.stakes is out of date.\n',
+    [PROVENANCE]: { 'solution-spec.stakes': { origin: 'own', added: 'SECRET' }, 'notes.a': { origin: 'own', background: 'came from a follow-up' } },
   });
   commitAll(dir);
   assert.deepEqual(Object.keys(parse(inGit(dir, PROVENANCE))), ['notes.a']);
@@ -283,7 +439,7 @@ test('approving the findings as a list says nothing about where a vague one belo
   });
   const r = run(dir);
   assert.match(r.stdout, /^HELD review\/answers\.yaml at: findings \(/m);
-  assert.match(r.stdout, /^HELD review\/provenance\.yaml 1 entry \(an open finding/m);
+  assert.match(r.stdout, /^HELD review\/provenance\.yaml 1 entry \(a finding is open/m);
   assert.doesNotMatch(history(dir), /SECRET/);
 });
 
@@ -295,35 +451,6 @@ test('a weakness left open holds what it is on', (t) => {
   });
   assert.match(commitAll(dir).stdout, /^HELD review\/provenance\.yaml requirements\.book\.confirm \(an open finding is about this\)$/m);
   assert.doesNotMatch(history(dir), /SECRET/);
-});
-
-test("an agent's own fixed or moot doesn't settle a finding the person should have seen", (t) => {
-  const item = 'requirements.book.confirm';
-  const finding = weak({ breaks: `x:${item}` });
-  const files = (answers, ratings) => ({
-    'review/findings.yaml': reviewed([finding]),
-    ...(ratings ? { 'review/findings-attention.json': ratings } : {}),
-    [PROVENANCE]: { [item]: { origin: 'own', added: 'SECRET' } },
-    [ANSWERS]: { answers },
-  });
-  const done = (status) => ({ finding: 'hole', status, outcome: 'done' });
-  const list = (of) => ({ at: 'findings', verdict: 'accept', 'verdict-of': of });
-  const skip = { items: { 'finding:hole': { level: 'skip' } } };
-  const held = [
-    [[done('fixed')]], [[done('moot')]], [[done('moot')], { items: { 'finding:hole': { level: 'maybe' } } }],
-    [[{ ...done('logged'), verdict: 'accept' }]], [[{ ...done('not-fixed'), verdict: 'accept' }]], [[done('fixed'), list({ other: 'a' })]],
-    [[{ finding: 'hole', verdict: 'accept' }]],
-  ];
-  for (const [answers, ratings] of held) {
-    const dir = plan(t, files(answers, ratings));
-    commitAll(dir);
-    assert.doesNotMatch(history(dir), /SECRET/, JSON.stringify(answers));
-  }
-  for (const [answers, ratings] of [[[{ ...done('fixed'), verdict: 'accept' }]], [[done('moot'), list({ hole: 'a' })]], [[done('fixed')], skip]]) {
-    const dir = plan(t, files(answers, ratings));
-    commitAll(dir);
-    assert.match(inGit(dir, PROVENANCE), /SECRET/, JSON.stringify(answers));
-  }
 });
 
 test('an older plan with no findings.yaml can be committed once another agent has read the words', (t) => {
