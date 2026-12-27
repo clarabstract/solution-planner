@@ -186,13 +186,15 @@ What it does with the person:
   approval, without anything else that is changed or staged. The
   repository can be public, so what they say about something an open
   finding names is held: git keeps the last committed version of it
-  until the finding is dealt with. An agent's own word that a finding
-  is settled doesn't count when the reviewer should have seen it.
-  Other written words are committed once somebody has read them, and
-  that is the person when nothing says whether a finding is open. The
-  person is told what is held. If the records can't be committed,
-  because the folder isn't in git or its rules keep them out, the
-  person is told what has no history.
+  until the finding is dealt with. The skill's own word that a finding
+  is dealt with doesn't count when the reviewer should have seen it,
+  or when it says the finding was wrong. Words on something close to
+  what an open finding names are committed once an agent that didn't
+  write them has read them for a weakness that is still there. So are
+  all new words when nothing says that the plan was reviewed. The
+  reviewer is never asked to read them, and is told what is held. If
+  the records can't be committed, because the folder isn't in git or
+  its rules keep them out, the person is told what has no history.
   @spec(partly: "spec-pipeline:requirements.review.decisions-kept")
 - `name-is-final`: the plan has a name in kebab-case, which other
   repositories use to refer to its items, as in
@@ -205,11 +207,14 @@ How the plan is checked:
 
 - `reviewed-by-another-agent`: an agent that didn't write the plan
   reviews it before it is rated and before the reviewer sees it, on a
-  different model from the author's when one is available. The same
-  goes for the agent that rates the plan's items, and for a specialist
-  who decides alone. Neither can choose its own model, so the skill
-  names one when it starts them, and tells whoever else starts the
-  specialist which model the plan was written on.
+  different model from the author's when one is available. It writes
+  what it found to `review/findings.yaml`, which git ignores, with an
+  empty list when it found nothing. So no file, or one without the day
+  of the review, means that no review was done. The same goes for the
+  agent that rates the plan's items, and for a specialist who decides
+  alone. Neither can choose its own model, so the skill names one when
+  it starts them, and tells whoever else starts the specialist which
+  model the plan was written on.
   @spec(partly: "spec-pipeline:requirements.review.independent-of-author")
 - `review-ends`: a plan gets one review of the whole and, unless the
   fixes only made the wording clearer, one follow-up of what changed.
@@ -371,17 +376,18 @@ What its commands do:
   @spec(partly: "spec-pipeline:requirements.test-cases.security-cases-checked")
 - `commit-records`: `node <skill>/scripts/commit-records.mjs <folder>`
   commits the review records named in `keeps-decisions` and nothing
-  else, with the message `-m` gives, if any. Entries without written
-  words go in at once. `--show-verdicts` prints the new written words
-  that could go in, and commits nothing. `--with-text` then commits
-  those that still read as they were shown. The two can't be given
-  together. A `HELD` line names an entry that is held, or how many in
-  a file nobody has read yet, and why, never with its words; the
-  plan's own files aren't changed. An `IGNORED` line names a record
-  that git's rules keep out. The last line starts `COMMITTED`,
-  `UNCHANGED`, `SHOWN`, or `NO-HISTORY` with the reason, and it exits
-  0. It exits 1 when it can't go on, such as when a record or the
-  findings can't be read, and 2 when called wrongly.
+  else, with the message `-m` gives, if any. With the plan reviewed
+  and nothing open, everything goes in at once. Otherwise some written
+  words wait, as `keeps-decisions` says: `--show-verdicts` prints
+  them, and commits nothing. `--with-text` then commits those that
+  still read as they were shown. The two can't be given together. A
+  `HELD` line names an entry that is held, or how many in a file wait
+  to be read, and why, never with its words; the plan's own files
+  aren't changed. An `IGNORED` line names a record that git's rules
+  keep out. The last line starts `COMMITTED`, `UNCHANGED`, `SHOWN`, or
+  `NO-HISTORY` with the reason, and it exits 0. It exits 1 when it
+  can't go on, such as when a record or the findings can't be read,
+  and 2 when called wrongly.
   @spec(partly: "spec-pipeline:requirements.review.decisions-kept")
 - `review-server`: `node <skill>/scripts/review-server.mjs <folder>`
   serves the plan's review page, and its first line on stdout is

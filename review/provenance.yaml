@@ -136,8 +136,9 @@ promises.keeps-decisions:
   origin: own
   added: >
     which files are committed and when, what is held and until
-    when, who reads the words first, and that the person is told
-    when they cannot be committed
+    when, that another agent and not the reviewer reads the words
+    close to an open finding, and that the person is told when
+    they cannot be committed
 promises.name-is-final:
   origin: own
   added: >
@@ -146,8 +147,8 @@ promises.name-is-final:
 promises.reviewed-by-another-agent:
   origin: own
   added: >
-    that the review comes before the rating, and that whoever
-    starts an agent chooses its model
+    that the review comes before the rating, the file it leaves,
+    and that whoever starts an agent chooses its model
 promises.review-ends:
   origin: own
   added: >
