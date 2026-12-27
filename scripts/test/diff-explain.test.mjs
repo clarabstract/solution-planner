@@ -152,7 +152,7 @@ test('what was taken out of a section leaves a ghost line there', () => {
   });
   const all = Object.values(c.gone).flat();
   const labels = all.map((g) => g.label).join('\n');
-  assert.match(labels, /choice note removed: The wording is a skill/);
+  assert.match(labels, /choice note removed: Each reminder is worded/);
   assert.match(labels, /left out note removed: Reminders by SMS/);
   assert.match(labels, /requirement removed from this list: remind\.after-a-week/);
   assert.match(labels, /component removed from this list: email-provider/);

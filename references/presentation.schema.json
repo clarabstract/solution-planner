@@ -23,7 +23,7 @@
       }
     },
     "notes": {
-      "description": "What the reviewer has to weigh that the spec doesn't hold, because the spec records the result and not how it was reached. A note on an item shows after the block that first shows that item in full; every other note has to appear in a notes block.",
+      "description": "What the reviewer has to weigh that the spec doesn't hold: what a decision will mean for them, and what they could have instead. A note on an item shows after the block that first shows that item in full; every other note has to appear in a notes block.",
       "type": "array",
       "items": {
         "$ref": "#/definitions/note"
@@ -627,12 +627,27 @@
           "$ref": "#/definitions/reference"
         },
         "text": {
-          "description": "The note, in a few sentences.",
+          "description": "The note, in a few sentences. For a choice, one or two: what happens, as the person would see it.",
+          "$ref": "#/definitions/prose"
+        },
+        "gets": {
+          "description": "What the choice buys the person, in everyday terms. Required for a choice.",
+          "$ref": "#/definitions/prose"
+        },
+        "costs": {
+          "description": "What the choice costs the person, in everyday terms, with how often and how much. Required for a choice.",
           "$ref": "#/definitions/prose"
         },
         "alternative": {
-          "description": "The closest alternative, and what would make it the better one. Required for a choice.",
-          "$ref": "#/definitions/prose"
+          "description": "The closest alternative, in the same terms as the choice. Required for a choice.",
+          "type": "object",
+          "required": ["text", "gets", "costs"],
+          "additionalProperties": false,
+          "properties": {
+            "text": { "description": "What would happen instead.", "$ref": "#/definitions/prose" },
+            "gets": { "description": "What it would buy the person.", "$ref": "#/definitions/prose" },
+            "costs": { "description": "What it would cost the person.", "$ref": "#/definitions/prose" }
+          }
         },
         "level": {
           "description": "Leave out: a note's level comes from the attention-rater's ratings (review/attention.json, under notes.<key>). Used only until the note is rated, and reported.",
@@ -654,11 +669,19 @@
       },
       "then": {
         "required": [
+          "gets",
+          "costs",
           "alternative"
         ],
         "properties": {
-          "alternative": {
+          "gets": {
             "type": "string"
+          },
+          "costs": {
+            "type": "string"
+          },
+          "alternative": {
+            "type": "object"
           }
         }
       }

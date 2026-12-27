@@ -9,6 +9,7 @@
 // copy with the same markers and no id.
 
 import { renderDoc } from 'review-viewer/review-doc.mjs';
+import { tradeoffFields } from 'review-viewer/tradeoff.mjs';
 import { countCases } from './load.mjs';
 import { layoutMap } from './diagrams.mjs';
 import { anchorHref } from './links.mjs';
@@ -131,9 +132,10 @@ function noteItem(cx, n) {
     ...(about ? { about } : {}),
     ...(t ? { target: { note: n.key }, accepts: t.accepts } : {}),
     body: docText(m, n.text),
+    // what it trades comes first: that is what the reviewer decides on
     fields: [
+      ...tradeoffFields(n.tradeoff, (s) => docText(m, s)),
       { label: 'On', value: onValue(cx, n) },
-      ...(n.alternative ? [{ label: 'Closest alternative', value: docText(m, n.alternative) }] : []),
     ],
   };
 }

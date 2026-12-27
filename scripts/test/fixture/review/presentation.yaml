@@ -152,12 +152,13 @@ notes:
   - key: wording-is-a-skill
     kind: choice
     on: solution-spec.components.write-reminder
-    text: >
-      The wording is a skill rather than a template in the script, so
-      tone can be judged per client.
-    alternative: >
-      A template in {solution-spec.components.send-reminders}, if tone
-      never needs judgement.
+    text: Each reminder is worded for its client by a skill.
+    gets: A long-standing client gets a gentler reminder than a new one.
+    costs: You read each reminder before it goes out, about a minute each.
+    alternative:
+      text: A fixed template in {solution-spec.components.send-reminders}.
+      gets: Nothing to read before reminders go out.
+      costs: Every client gets the same words, however late they are.
   - key: one-call-per-invoice
     kind: inferred
     on: solution-spec.connections.script-gets-wording
@@ -192,8 +193,13 @@ notes:
   - key: one-remind-activity
     kind: choice
     on: requirements.remind
-    text: Reminder rules are grouped under one activity.
-    alternative: Split by client type, if the rules diverge.
+    text: Every client is reminded by the same rules.
+    gets: One set of rules to learn and change.
+    costs: You can't chase a slow payer sooner than anyone else.
+    alternative:
+      text: Rules for each type of client.
+      gets: Slow payers can be chased after three days, not seven.
+      costs: Each new client has to be given a type.
   - key: due-rule-in-script
     kind: inferred
     on: solution-spec.components.send-reminders.owns

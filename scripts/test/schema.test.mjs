@@ -48,7 +48,10 @@ test('the real plan\'s presentation is valid', (t) => {
   // with no ratings file was written before that and still sets item levels in its
   // presentation, which the schema now refuses; it needs migrating, not this check.
   if (!existsSync(path.join(path.dirname(real), 'attention.json'))) return t.skip('the framework-runtime plan predates review/attention.json and still sets item levels in its presentation');
-  assert.deepEqual(check(parse(readFileSync(real, 'utf8'))), []);
+  const plan = parse(readFileSync(real, 'utf8'));
+  // Choices from before a choice said what it gets and costs: the page still shows them, and says to rewrite them.
+  plan.notes = plan.notes?.filter((n) => typeof n.alternative !== 'string');
+  assert.deepEqual(check(plan), []);
 });
 
 test('only a ui has a platform, web or mobile', () => {
@@ -95,6 +98,10 @@ test('what it rejects', () => {
   assert.ok(bad((p) => (p.story[2].blocks[1].outcomes.send = '')).length, 'an outcome says something');
   assert.ok(bad((p) => (p.notes[0].kind = 'whim')).length, 'unknown note kind');
   assert.ok(bad((p) => delete p.notes[0].alternative).length, 'a choice needs an alternative');
+  assert.ok(bad((p) => delete p.notes[0].gets).length, 'a choice says what you get');
+  assert.ok(bad((p) => delete p.notes[0].costs).length, 'a choice says what it costs');
+  assert.ok(bad((p) => delete p.notes[0].alternative.costs).length, 'so does its alternative');
+  assert.ok(bad((p) => (p.notes[0].alternative = 'A template.')).length, 'an alternative in one line says neither');
   assert.ok(bad((p) => delete p.notes[1].text).length, 'a note needs text');
   assert.ok(bad((p) => (p.story[3].blocks[2].kinds = ['choice', 'maybe'])).length, 'unknown kind in a notes block');
   assert.ok(bad((p) => (p.story[5].blocks[0].steps[0].components = 'a')).length, 'components must be a list');

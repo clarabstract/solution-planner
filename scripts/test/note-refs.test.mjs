@@ -14,7 +14,7 @@ import { fixtureLoaded } from './helpers.mjs';
 
 const KEY = 'wording-is-a-skill';
 const REF = `{note.${KEY}}`;
-const LABEL = 'choice: The wording is a skill rather…';
+const LABEL = 'choice: Each reminder is worded for its…';
 
 const base = buildModel(fixtureLoaded());
 const note = base.notes.find((n) => n.key === KEY);
@@ -35,7 +35,7 @@ test('note reference: every kind of presentation prose links it, with the card a
   p.story[1].blocks[0].caption = `Caption ${REF}.`;
   // a note may be named by a note that comes before it
   p.notes[1].text = `Text ${REF}.`;
-  p.notes[1].alternative = `Alternative ${REF}.`;
+  p.notes[1].alternative = { text: `Alternative ${REF}.` };
   const order = p.story.flatMap((s) => s.blocks).find((b) => b.block === 'order');
   order.steps[0].text = `Step ${REF}.`;
   const m = buildModel(l);
@@ -77,11 +77,11 @@ test('note reference: an unknown key is named without a link, and reported for p
   assert.equal(markdown(base, 'see {note.ghost} and {note.}'), '<p>see <code>ghost</code> (not on this page) and {note.}</p>');
   const l = fixtureLoaded();
   l.presentation.summary = 'See {note.ghost}.';
-  l.presentation.notes[0].alternative = 'Or {note.other-ghost}.';
+  l.presentation.notes[0].alternative.text = 'Or {note.other-ghost}.';
   const m = buildModel(l);
   assert.deepEqual(m.problems.unresolved.map((u) => [u.where, u.ref, u.reason]), [
     ['summary', 'note.ghost', 'there is no note "ghost"'],
-    ['notes[0].alternative', 'note.other-ghost', 'there is no note "other-ghost"'],
+    ['notes[0].alternative.text', 'note.other-ghost', 'there is no note "other-ghost"'],
   ]);
   assert.match(problemLines(m).join('\n'), /Unresolved reference in summary: note\.ghost/);
   // the brace is kept apart by an invisible mark, so nothing reads it as a reference again

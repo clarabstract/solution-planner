@@ -112,7 +112,7 @@ function* textsOf(spec, requirements, presentation) {
   yield ['the summary', pres.summary];
   for (const [i, n] of toList(pres.notes).map(obj).entries()) {
     if (n.kind === 'left-out') continue;
-    for (const t of [n.text, n.alternative]) yield [`notes.${n.key ?? i + 1}`, t];
+    for (const t of [n.text, n.gets, n.costs, ...(typeof n.alternative === 'string' ? [n.alternative] : Object.values(obj(n.alternative)))]) yield [`notes.${n.key ?? i + 1}`, t];
   }
   for (const [i, sec] of toList(pres.story).map(obj).entries()) {
     const where = `story section ${i + 1}`;

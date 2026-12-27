@@ -5,6 +5,7 @@
 
 import { anchorHref } from './links.mjs';
 import { contentHash } from 'review-viewer/review-files.mjs';
+import { hasTradeoff, tradeoffWording } from 'review-viewer/tradeoff.mjs';
 import { resolveRef } from './resolve.mjs';
 import { esc, plain } from './util.mjs';
 
@@ -68,7 +69,7 @@ export function targetsOf(m) {
       what: `a ${n.kind} note`,
       info: { kind: n.kind, ...(n.onRef ? { about: n.onRef } : {}) },
       // what a proposal on it was made against: rewording it makes the proposal stale
-      wording: [n.kind, n.text, n.alternative ?? ''],
+      wording: [n.kind, n.text, ...(hasTradeoff(n.tradeoff) ? tradeoffWording(n.tradeoff) : [n.alternative ?? ''])],
     }));
   const items = [];
   for (const c of m.components) items.push(item('component', c.key));

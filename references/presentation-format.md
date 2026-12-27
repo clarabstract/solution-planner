@@ -134,17 +134,21 @@ For an entity with a status or lifecycle that the requirements constrain, which 
 
 ## Notes
 
-A note is something the reviewer has to weigh that the spec doesn't hold, because the spec records the result and not how it was reached. Notes are the only free text in the file that carries substance, so keep each to a few sentences.
+A note is something the reviewer has to weigh that the spec doesn't hold: what a decision will mean for them, and what they could have instead. It isn't the story of how the decision was reached. Notes are the only free text in the file that carries substance, so keep each to a few sentences.
 
-Approval settles some notes. Once a plan is approved, its `inferred` and `provisional` notes are removed, since the person has now confirmed them. So is an accepted `choice`, since the spec holds the result and not how it was reached, and so is an `unresolved` note the person answered: if the answer binds later work it goes in the spec, and if it is only something to do later it goes in the summary. An `unresolved` note stays only if the person chose to approve with it still open and unanswered. `left-out` notes stay, so a later reader can see what was dropped on purpose, since the spec can't show it. A `choice` the person overruled is a change to the plan, not a note.
+Approval settles some notes. Once a plan is approved, its `inferred` and `provisional` notes are removed, since the person has now confirmed them. So is an accepted `choice`, since the spec holds the result, and so is an `unresolved` note the person answered: if the answer binds later work it goes in the spec, and if it is only something to do later it goes in the summary. An `unresolved` note stays only if the person chose to approve with it still open and unanswered. `left-out` notes stay, so a later reader can see what was dropped on purpose, since the spec can't show it. A `choice` the person overruled is a change to the plan, not a note.
 
 | Field | Required | Holds |
 | --- | --- | --- |
 | `key` | Yes | The note's name, in kebab-case and unique within the file, such as `no-monorepo`. The reviewer's [answers](review-answers-format.md) point at a note by it, so keep it when the note's text changes |
 | `kind` | Yes | One of the kinds below |
 | `on` | No | A reference to the item it's about. Left out, the note is about the whole plan |
-| `text` | Yes | The note |
-| `alternative` | For `choice` | The closest alternative, and what would make it the better one |
+| `text` | Yes | The note. For a `choice`, one or two sentences: what happens, as the person would see it |
+| `gets` | For `choice` | What it buys the person. See [Choices](#choices) |
+| `costs` | For `choice` | What it costs the person, with how often and how much |
+| `alternative` | For `choice` | The closest alternative: `text` (what would happen instead), and its own `gets` and `costs` |
+
+Any other kind may have `gets`, `costs` and `alternative` too, all together. Give them to a `provisional` note that settles something the person will notice.
 
 | Kind | Means |
 | --- | --- |
@@ -159,6 +163,32 @@ Approval settles some notes. Once a plan is approved, its `inferred` and `provis
 A decision is shown only once the reader has what they need to make it. So the page places a note on a component, requirement, constraint or no-go right after the block that first shows that item in full: its `components`, `requirements`, `constraints` or `no-gos` block, not a `map`, a `flow` or a `decision`. A note on a connection goes after the first `components` block that shows either end. Several notes after one block are grouped, high first. Notes on a section, a group, a top-level field or the spec aren't placed. The planner writes `notes` blocks only for those and for notes about the whole plan, or to bring a note up again later.
 
 A note with `on` also shows as a marker beside that item wherever the page shows it, and opens in place. A `notes` block collects notes, filtered by `kinds`, by `on`, or both. A block's `on` matches notes on that item and on anything under it, so `on: solution-spec.components` collects the notes on every component. It leaves out a note already placed earlier, unless its `on` names that note's own target. With `remaining: true` it collects only the notes shown nowhere else: not placed, and not in an earlier `notes` block. Every note has to be placed or collected, or the page says which aren't.
+
+### Choices
+
+A choice is on the page so the person can decide it, and they decide by weighing what they get against what it costs them. Write it for someone who will live with the result and hasn't read the plan. After reading it they should be able to say what they are buying, what they pay, and what they'd have instead.
+
+```yaml
+- key: export-runs-overnight
+  kind: choice
+  on: solution-spec.components.export-invoices
+  text: The invoice export runs once a night, not when you ask for it.
+  gets: The site stays fast during the day, whatever the export's size.
+  costs: >
+    An invoice you enter today isn't in the accounts until tomorrow
+    morning. At month end that can hold you up by a day.
+  alternative:
+    text: A button that exports right away.
+    gets: The accounts are up to date within about five minutes.
+    costs: The site is slow for everyone for those five minutes.
+```
+
+- **Costs are what the person will run into:** what they have to do, wait for, pay or give up, how often, and how much. "You sign in again every hour" is a cost. "The session is short-lived" leaves them to work it out. Look for the cost that would make them say no, and put it first. If you don't know the number, find it out, or say it's a guess.
+- **The alternative is said in the same terms,** so the two can be compared line by line. If something is a cost of one and not of the other, both sides show it.
+- **Every name is explained where it's used.** The plan's words for its parts ("the host", "a surface", "the runner") mean nothing on their own, so say what the thing does: "the web server that every API runs in". Say "logs" as what is written down and when. A cost that takes something away ("no longer safe without the host") says what the person could do before, and whether anything does it today: losing an option nobody uses is a small cost, and has to read like one.
+- **Nothing about how the choice came about.** Leave out which finding or review it came from, what was refused on the way, and what it changes in the plan or the specs. That belongs in the note's entry in `review/provenance.yaml`. If a refused option is the real alternative, it goes in `alternative`. If accepting means more work or a later start, say that as a cost, in days or in what waits.
+
+The page checks what a script can: every part is there and short, no finding numbers, reviews or plan changes, no "regularly" without how often, and nothing that runs out without after how long. It can't see a cost you left out, so the attention-rater looks for that.
 
 Write a note only when the person could reasonably decide differently, or would be surprised later not to have been told. An inference nobody would question isn't worth a note.
 

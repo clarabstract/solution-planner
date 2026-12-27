@@ -2,6 +2,7 @@
 // the presentation into a view the page can draw, and runs the checks.
 
 import { PAGE_LEVEL } from 'review-viewer/attention.mjs';
+import { hasTradeoff, readTradeoff, tradeoffProblems } from 'review-viewer/tradeoff.mjs';
 import { countCases } from './load.mjs';
 import { decisionProblems, layoutMap } from './diagrams.mjs';
 import { outsideSystems } from './outside-systems.mjs';
@@ -257,18 +258,25 @@ function resolvePresentation(model, pres, tryRef, ratings = null) {
   if (!model.summary) other('presentation: summary is missing');
 
   // Notes first, so blocks and entries can refer to them.
+  const untraded = [];
   toList(pres.notes).forEach((n, i) => {
     const where = `notes[${i}]`;
     if (!isObject(n)) return other(`${where} is not a mapping`);
     prose(n.text, `${where}.text`);
-    prose(n.alternative, `${where}.alternative`);
-    const note = { id: `note-${i + 1}`, key: text(n.key), kind: text(n.kind), text: text(n.text), alternative: text(n.alternative), level: n.level === undefined ? undefined : text(n.level), on: null, onRef: null };
+    const tradeoff = readTradeoff(n);
+    if (isObject(n.alternative)) for (const part of ['text', 'gets', 'costs']) prose(n.alternative[part], `${where}.alternative.${part}`);
+    else prose(n.alternative, `${where}.alternative`);
+    for (const part of ['gets', 'costs']) prose(n[part], `${where}.${part}`);
+    const note = { id: `note-${i + 1}`, key: text(n.key), kind: text(n.kind), text: text(n.text), tradeoff, alternative: tradeoff.alternative.text, level: n.level === undefined ? undefined : text(n.level), on: null, onRef: null };
     if (!note.key) other(`${where}: key is missing`);
     else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(note.key)) other(`${where}: key "${note.key}" is not kebab-case`);
     else if (model.notes.some((x) => x.key === note.key)) other(`${where}: key "${note.key}" is used by another note`);
     if (!NOTE_KINDS.includes(note.kind)) other(`${where}: unknown kind "${note.kind}"`);
     if (!note.text) other(`${where}: text is missing`);
     if (note.kind === 'choice' && !note.alternative) other(`${where}: a choice needs an alternative`);
+    // one written before choices said what they trade: named together below, once
+    if (note.kind === 'choice' && note.alternative && !hasTradeoff(tradeoff)) untraded.push(note.key || where);
+    else if (note.kind === 'choice' || hasTradeoff(tradeoff)) for (const p of tradeoffProblems(note.text, tradeoff)) if (p !== 'alternative is missing') other(`note "${note.key || where}": ${p}`);
     if (n.on !== undefined && n.on !== null) {
       note.onRef = String(n.on);
       note.on = tryRef(n.on, `${where}.on`);
@@ -280,6 +288,8 @@ function resolvePresentation(model, pres, tryRef, ratings = null) {
       model.notesByAnchor.get(k).push(note);
     }
   });
+
+  if (untraded.length) other(`choices that don't say what the person gets and what it costs them (gets, costs, and the same for the alternative): ${untraded.join(', ')}. Rewrite those still undecided`);
 
   // Attention: item levels come from the ratings file (review/attention.json).
   // An entry with `item` rates one line of a component's owns or does-not

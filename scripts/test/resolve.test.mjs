@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildModel, makeIndex, pathStartsWith, problemLines, resolveRef } from '../resolve.mjs';
 import { fixtureLoaded, rate } from './helpers.mjs';
+import { targetsOf } from '../review-targets.mjs';
 
 const L = fixtureLoaded();
 const index = makeIndex(L.spec, L.requirements);
@@ -205,6 +206,22 @@ test('problems about notes themselves', () => {
   const other = m.problems.other.join('\n');
   assert.match(other, /a choice needs an alternative/);
   assert.match(other, /unknown kind "whim"/);
+});
+
+test('a choice says what it gets and costs, without bookkeeping; older ones are named together', () => {
+  const said = (over) => withPresentation((p) => Object.assign(p.notes[0], over)).problems.other.join('\n');
+  assert.equal(said({}), '');
+  assert.match(said({ costs: undefined }), /note "wording-is-a-skill": costs is missing/);
+  assert.match(said({ text: 'This is finding 5.' }), /text says "finding 5"/);
+  const old = said({ gets: undefined, costs: undefined, alternative: 'A template.' });
+  assert.match(old, /choices that don't say what the person gets.*: wording-is-a-skill\. Rewrite/);
+  assert.doesNotMatch(old, /is missing/);
+});
+
+test('rewording what a choice costs changes what was accepted; an older choice is accepted as before', () => {
+  const wording = (over) => targetsOf(withPresentation((p) => Object.assign(p.notes[0], over))).notes[0].wording;
+  assert.notDeepEqual(wording({}), wording({ costs: 'Two minutes each.' }));
+  assert.deepEqual(wording({ text: 'A', gets: undefined, costs: undefined, alternative: 'B' }), ['choice', 'A', 'B']);
 });
 
 // ---- attention ------------------------------------------------------------------

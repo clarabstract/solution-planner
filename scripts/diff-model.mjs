@@ -13,6 +13,7 @@
 
 import { blockContents, blockEntries, caseEntry, excerpt, shortRef, decisionLines, flowChanges, flowSteps, itemNoun, rowEntries, samePlaces, stepText, trimWords } from './diff-explain.mjs';
 import { seqDiff, similarity, wordDiff } from 'review-viewer/diff-text.mjs';
+import { tradeoffFields } from 'review-viewer/tradeoff.mjs';
 import { anchorHref } from './links.mjs';
 import { BLOCK_TYPES } from './resolve.mjs';
 import { isObject, plain, plural, text, toList } from './util.mjs';
@@ -222,7 +223,11 @@ function fieldsOf(type, a, b, mo, mn) {
       add(valueField('kind', 'kind', a.kind, b.kind), 4);
       add(valueField('on', 'on', a.onRef, b.onRef), 4);
       add(textField('text', 'text', a.text, b.text), 4);
+      add(textField('gets', 'you get', a.tradeoff.gets, b.tradeoff.gets), 4);
+      add(textField('costs', 'it costs you', a.tradeoff.costs, b.tradeoff.costs), 4);
       add(textField('alternative', 'closest alternative', a.alternative, b.alternative), 4);
+      add(textField('alternative-gets', 'with the alternative, you\u2019d get', a.tradeoff.alternative.gets, b.tradeoff.alternative.gets), 4);
+      add(textField('alternative-costs', 'the alternative would cost you', a.tradeoff.alternative.costs, b.tradeoff.alternative.costs), 4);
       if (a.lvl !== b.lvl) out.push({ field: 'attention', label: 'attention', kind: 'value', old: a.lvl, new: b.lvl, group: 4 });
       break;
     default:
@@ -384,7 +389,7 @@ function matchBlocks(a, b) {
 
 const notesOf = (b) => [...(b.view?.notes ?? []), ...(b.view?.placed ?? [])];
 const shownNotes = (section) => section.blocks.flatMap((block) => notesOf(block).map((n) => ({ n, block })));
-const noteFull = (n) => [readable(n.text), n.alternative && `closest alternative: ${readable(n.alternative)}`, n.onRef && `on ${n.onRef}`].filter(Boolean);
+const noteFull = (n) => [readable(n.text), ...tradeoffFields(n.tradeoff, readable).map((f) => `${f.label}: ${f.value}`), n.onRef && `on ${n.onRef}`].filter(Boolean);
 // a notes block that held only settled notes: their line covers its going
 const onlySettled = (block, settled) => {
   const notes = block.view?.notes ?? [];

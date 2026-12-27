@@ -417,7 +417,7 @@ test('questions: stored as open, and one QUESTION line each on stdout', async ()
       return JSON.parse(s.out.at(-1).replace(/^QUESTION /, ''));
     };
     assert.deepEqual(await ask({ on: 'solution-spec.components.write-reminder', text: 'Why a skill?' }), { id: 'q1', on: 'solution-spec.components.write-reminder', name: 'write-reminder', text: 'Why a skill?' });
-    assert.deepEqual(await ask({ note: 'wording-is-a-skill', text: 'Is tone really per client?' }), { id: 'q2', note: 'wording-is-a-skill', kind: 'choice', about: 'solution-spec.components.write-reminder', name: 'The wording is a skill rather than a template in the script, so tone can be j...', text: 'Is tone really per client?' });
+    assert.deepEqual(await ask({ note: 'wording-is-a-skill', text: 'Is tone really per client?' }), { id: 'q2', note: 'wording-is-a-skill', kind: 'choice', about: 'solution-spec.components.write-reminder', name: 'Each reminder is worded for its client by a skill.', text: 'Is tone really per client?' });
     assert.deepEqual(await ask({ at: 'story.one-weekly-round.flow-1', text: 'Who starts it?\nOn Mondays?' }), { id: 'q3', at: 'story.one-weekly-round.flow-1', section: 'One weekly round', block: 'flow', name: 'One weekly round.', text: 'Who starts it?\nOn Mondays?' });
     assert.deepEqual(await ask({ at: 'story.the-problem', text: 'x' }), { id: 'q4', at: 'story.the-problem', section: 'The problem', name: 'The problem', text: 'x' });
     const lines = s.out.filter((l) => l.startsWith('QUESTION '));
