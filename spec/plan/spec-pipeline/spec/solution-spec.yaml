@@ -1,0 +1,98 @@
+format: https://github.com/clarabstract/solution-planner/blob/v0.3/references/solution-spec-format.md
+solution: spec-pipeline
+
+components:
+  solution-planner:
+    kind: skill
+    action: modify
+    purpose: Turns a problem into an approved breakdown
+    owns:
+      - the plan, its requirements and their test cases
+      - every later change to an approved plan
+      - the format of a plan and of its explanation to a reader
+      - the part of a plan each component is handed
+      - finding what outside systems a solution relies on
+      - recording where each item of a plan came from
+      - having a plan reviewed, and how often
+      - having security test cases checked once they are written
+      - when a job is a workflow, and where it runs
+    does-not:
+      - write a component's contract, tests or code
+      - decide which items the reviewer looks at
+      - know which stages come after it
+    requirements:
+      - requirements.plan.boundaries-put-to-reviewer
+      - requirements.plan.outside-systems-listed
+      - requirements.plan.usable-alone
+      - requirements.approve.before-next-stage
+      - requirements.test-cases.hidden-from-builders
+      - requirements.test-cases.person-settles-failures
+      - requirements.review.origin-shown
+      - requirements.review.security-goes-to-specialist
+      - requirements.review.choices-comparable
+      - requirements.review.decisions-kept
+      - requirements.setup.any-computer
+      - requirements.integrations.problem-to-working-solution
+      - requirements.integrations.wrong-plan-gets-fixed
+      - requirements.test-cases.security-cases-checked
+      - requirements.review.questions-together
+      - requirements.review.independent-of-author
+      - requirements.review.rounds-end
+      - requirements.review.waits-only-where-needed
+      - requirements.review.ratings-learn
+      - requirements.workflows.starts-when-promised
+      - requirements.workflows.safe-to-repeat
+      - requirements.workflows.runs-anywhere
+      - requirements.integrations.workflow-in-service
+    location: https://github.com/clarabstract/solution-planner
+    changes:
+      - asks its questions together
+      - goes ahead on a marked guess when little is at stake
+      - has another agent review a plan before the reviewer sees it
+      - no longer has the builder show a failing test case
+      - holds back only the components a plan mistake touches
+      - has a test specialist check security test cases
+      - limits how often a plan is reviewed
+      - counts any job that runs with nobody there as a workflow
+      - asks what a missed or half-done run should lead to
+      - no longer ties a workflow to one engine
+    affects: [project-orchestrator]
+    breaking: false
+
+connections:
+  orchestrator-runs-planner:
+    from: components.project-orchestrator
+    to: components.solution-planner
+    uses:
+      - plan or revise a solution
+      - copy a component's part of the plan into its package
+      - print the requirements without their test cases
+    contract-owner: components.solution-planner
+  planner-rates:
+    from: components.solution-planner
+    to: components.attention-rater
+    uses:
+      - rate a plan's items
+      - mark an item decided
+      - log a mistake that got past a low rating
+    contract-owner: components.attention-rater
+  planner-shows-plan:
+    from: components.solution-planner
+    to: components.review-viewer
+    uses: [serve the review page, collect answers]
+    contract-owner: components.review-viewer
+  planner-commits-records:
+    from: components.solution-planner
+    to: components.spec-component
+    uses: [commit review records]
+    contract-owner: components.spec-component
+  planner-uses-agents:
+    from: components.solution-planner
+    to: components.claude-code
+    uses: [run a separate agent, search the web]
+    contract-owner: components.claude-code
+  planner-installs:
+    from: components.solution-planner
+    to: components.github
+    uses: [install the review page's package]
+    contract-owner: components.github

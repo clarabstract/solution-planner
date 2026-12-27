@@ -1,0 +1,124 @@
+# Requirement statements of the spec-pipeline solution, as its
+# statement script prints them. Statements only, never cases.
+approve:
+  before-next-stage: >
+    No component is specified from a plan that isn't approved, or
+    built from a contract that still holds something the reviewer
+    has to decide. A contract with nothing for them to look at goes
+    ahead, and they are told, once its review is finished and
+    nothing in it waits for a specialist. One component's approval
+    never counts for another.
+integrations:
+  problem-to-working-solution: >
+    A problem someone describes ends as working components that pass
+    their test cases, with every service that should be online
+    reachable by the apps that use it.
+  workflow-in-service: >
+    A plan that needs work done with nobody there ends with a
+    workflow on its schedule. It counts as finished only after a run
+    that its schedule started has done its work. For a workflow that
+    runs rarely, one start can be brought forward for this.
+  wrong-plan-gets-fixed: >
+    A mistake in the plan found while a component is being specified
+    or built stops the work that found it, reaches the plan and is
+    settled there. Until then no new work starts on the components
+    it touches or those that rely on them, and the others carry on.
+    What was held back then starts from the corrected plan.
+plan:
+  boundaries-put-to-reviewer: >
+    Every split between parts that is hard to undo, or could
+    reasonably have gone another way, is written down as a choice
+    before the plan is approved, whether or not the reviewer is
+    asked to look at it.
+  outside-systems-listed: >
+    The reviewer sees every system someone else runs that the
+    solution will rely on before approving the plan, including one
+    that comes along with something reused.
+  usable-alone: >
+    Someone can plan a solution without specifying or building it
+    through the rest of the pipeline.
+review:
+  choices-comparable: >
+    Each choice put to the reviewer says what they get, what it
+    costs them, and the same for the closest alternative, in words
+    that need no knowledge of the plan.
+  decisions-kept: >
+    A decision the reviewer has made, on a plan or a contract, isn't
+    lost when the session or the work that asked for it ends. It is
+    kept in the same history as the plan or contract, so where that
+    is backed up it survives losing the folder too. A comment on a
+    weakness that is still open is kept out of anything public.
+  independent-of-author: >
+    Whoever wrote a plan, a contract or code never reviews it, and
+    no agent rates how much of its own work the reviewer should see.
+    The review comes before the reviewer is asked to decide, and is
+    done by a different model from the author's whenever one is
+    available.
+  origin-shown: >
+    For every item, the reviewer can tell what they decided
+    themselves, what an agent added to it, and what an agent decided
+    alone.
+  questions-together: >
+    An agent that needs answers from the person asks everything it
+    can at once, each question with a suggested answer. It holds
+    back only a question that depends on another's answer.
+  ratings-learn: >
+    Later ratings for a reviewer take into account the ratings they
+    corrected, and the mistakes found in something rated as not
+    worth a look, whether it was in a plan, a contract or code.
+  rounds-end: >
+    Reviewing a plan or a component comes to an end. Fixes get one
+    follow- up review, unless they only made the wording clearer.
+    There is another only when the last fixes were for a problem of
+    medium severity or more, or changed what people get, what is
+    stored or who can do what. Small problems left as they are hold
+    nothing up, and are offered to the reviewer in one list now and
+    then.
+  security-goes-to-specialist: >
+    A reviewer can hand security decisions to a specialist, which
+    then makes them without waiting. The reviewer can see afterwards
+    what was decided, why and what was checked. The specialist never
+    overrules them, and hands back only a choice about what people
+    get or a conflict it can't settle.
+  waits-only-where-needed: >
+    Only work that depends on an unanswered decision waits for the
+    reviewer. A question where little is at stake and the agent is
+    fairly sure goes ahead on its own answer, which the reviewer can
+    see is a guess and can change. Everything else carries on.
+setup:
+  any-computer: >
+    The pipeline works on another computer and for another reviewer
+    by changing settings, not the skills.
+test-cases:
+  hidden-from-builders: >
+    An agent that specifies, builds or security-reviews a component
+    never learns what the test cases check, so nothing is shaped to
+    pass them. This is a rule agents are given, not a barrier: a
+    command a builder runs could still open a case.
+  person-settles-failures: >
+    The person decides what is wrong if a component fails a test
+    case: the case, the requirement or the code. If the security
+    specialist decided the requirement or agreed with it,
+    specialists settle it instead, and the person is told the
+    result.
+  security-cases-checked: >
+    The test cases of anything the security specialist decided or
+    agreed with are checked for being too weak, by an agent that
+    didn't write them, before anything is built on them. That agent
+    has them corrected. The reviewer isn't asked about them.
+workflows:
+  runs-anywhere: >
+    The same workflow program runs on the person's computer or on a
+    cloud job runner. Only settings differ, where it gets its
+    credentials included.
+  safe-to-repeat: >
+    Running a workflow twice, twice at once, or again after it
+    stopped partway, leaves things as one full run would, except
+    where its contract says a repeat is acceptable. Nothing a later
+    run needs is lost if the computer it ran on is.
+  starts-when-promised: >
+    A workflow starts when its contract says, with nobody signed in
+    and after a restart of the computer. Starts missed while the
+    computer was off or asleep are made up only as its contract
+    says. One that falls due while the workflow is still running is
+    skipped.
