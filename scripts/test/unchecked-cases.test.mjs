@@ -54,7 +54,14 @@ test('the specialist that decided it cannot have checked its cases', () => {
   const agreed = (by) => ({ origin: 'told', quote: 'q', 'specialist-review': { specialist: 'security', outcome: 'agrees' }, 'cases-checked': { by, outcome: 'adequate', of } });
   assert.match(find(agreed('security'))[0].why, /the specialist that decided/);
   assert.deepEqual(find(agreed('test-adequacy')), []);
-  assert.deepEqual(find(checked(of, { by: 'reviewer' })), [], 'the person can decide the cases');
+  assert.deepEqual(find(checked(of, { by: 'reviewer', quote: 'fine as they are' })), [], 'the person can decide the cases');
+});
+
+test('cases settled by the reviewer need their words', () => {
+  const [{ of }] = find(decided);
+  for (const over of [{}, { quote: '' }, { quote: '  ' }, { quote: null }, { quote: true }]) {
+    for (const by of ['reviewer', 'Reviewer']) assert.match(find(checked(of, { by, ...over }))[0].why, /the reviewer.*no quote/);
+  }
 });
 
 test('a decided entry that matches no requirement is reported, not skipped', () => {

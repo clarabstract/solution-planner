@@ -57,6 +57,8 @@ export function uncheckedCases(loaded, record) {
     if (countCases(r.items ?? []) === 0) out.push({ ref, of: null, why: 'it has no cases yet' });
     else if (!isObject(checked) || !checked.by || !OUTCOMES.includes(checked.outcome)) out.push({ ref, of, why: 'nobody has checked its cases' });
     else if (decidedBy(entry).includes(nameKey(checked.by))) out.push({ ref, of, why: 'the specialist that decided it is down as having checked its cases, which it never sees' });
+    // without their words it's only an agent saying that they settled it
+    else if (nameKey(checked.by) === 'reviewer' && !(typeof checked.quote === 'string' && checked.quote.trim())) out.push({ ref, of, why: 'it says the reviewer settled its cases, with no quote of what they said' });
     else if (checked.of !== of) out.push({ ref, of, why: 'its wording or cases changed since they were checked' });
   }
   const known = new Set(model.requirements.map((r) => `requirements.${r.key}`));
