@@ -11,18 +11,17 @@
 //
 // - An entry about something an open finding names is held: git keeps the
 //   version it had, or none. Open are the files in findings/, the entries of
-//   review/open-weaknesses.yaml, and those of review/findings.yaml that
-//   aren't settled. An agent's own `fixed` or `moot` settles nothing: the
-//   person must have agreed or dismissed the finding, or it was rated Skip.
-//   A finding that doesn't say what it is about holds every written word.
-// - Any other entry with written words, the person's or an agent's, goes in
-//   once somebody has read them:
-//     --show-verdicts   puts the new ones in review/shown-words.yaml, which
-//                       git ignores, prints them, and commits nothing
+//   review/open-weaknesses.yaml, and the plan review's own findings in
+//   review/findings.yaml that aren't settled (see `settled` below).
+// - Written words, the person's or an agent's, that may still describe an open
+//   finding wait until an agent that didn't write them has read them: those
+//   on an item next to one it names, or all of them when it names nothing.
+//     --show-verdicts   puts them in review/shown-words.yaml, which git
+//                       ignores, prints them, and commits nothing
 //     --with-text       commits those that still read as they were shown
-//   Without a review/findings.yaml nobody can tell whether a review found
-//   something that is still open, so then it's the person who reads them.
-// - An entry with nothing written in it goes in at once.
+//   Without a review/findings.yaml that says when the review was done, nothing
+//   tells whether one found something, so then all written words wait.
+// - Every other entry goes in at once.
 //
 // The files themselves are never changed, so one with something held shows
 // as modified in git: never add it by hand.
@@ -45,7 +44,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { Lexer, parse, parseDocument, stringify } from 'yaml';
+import { Lexer, parse, parseDocument, stringify, visit } from 'yaml';
 import { isObject } from './util.mjs';
 
 const SHOWN = 'review/shown-words.yaml';
@@ -159,6 +158,7 @@ const worded = (value, key = '') => {
 // ---- Open findings ---------------------------------------------------------
 
 // `solution-spec.components.x`, `components.x` and `my-plan:…` are one item
+const about = (a, b) => a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
 const plainRef = (ref) => String(ref).replace(/^[a-z0-9-]+:/i, '').replace(/^solution-spec\./, '').replace(/^note\./, 'notes.');
 const ROOTED = /solution-spec(?:\.[\w-]+)+|(?:requirements|components|connections|constraints|no-gos|notes?|story)(?:\.[\w-]+)+/g;
 const REQUIREMENT_FILE = /\brequirements\/([\w-]+)\/([\w-]+)(?:\.draft)?\.feature\b/g;
@@ -183,8 +183,20 @@ const list = (dir, file, key) => {
   return found;
 };
 
-// { open: [what `named` returns], unknown }: what is open, and whether there
-// may be more that nothing here lists.
+// Whether a finding of the plan review is dealt with. Its own `status` is the
+// planner's mark (SKILL.md, "The findings file"). `fixed` is enough where the
+// person needn't have seen the finding; `moot` says that the reviewer was
+// wrong, which the planner can't settle alone; and one left as it is has to be
+// of low severity. `seen`: they gave a verdict on it, or it was rated Skip.
+function settled(finding, { answer, seen, level }) {
+  const shouldSee = ['review', 'maybe'].includes(level);
+  if (seen && ['fixed', 'moot'].includes(finding.status ?? answer?.status)) return true;
+  if (shouldSee) return false;
+  return finding.status === 'fixed' || (finding.status === 'logged' && finding.severity === 'low');
+}
+
+// { open: [what `named` returns], unknown }: what is open, and, when there may
+// be more that nothing here lists, why.
 function openFindings(dir) {
   const open = [];
   const folder = path.join(dir, 'findings');
@@ -196,39 +208,70 @@ function openFindings(dir) {
   for (const w of list(dir, WEAKNESSES) ?? []) open.push(named(null, `\`${plainRef(w.on ?? '')}\` ${stringify(w)}`));
 
   const findings = list(dir, FINDINGS, 'findings');
-  if (!findings?.length) return { open, unknown: !findings };
-  if (findings.some((f) => f.id == null)) throw unreadable(FINDINGS);
+  if (!findings) return { open, unknown: `there is no ${FINDINGS}` };
+  // what the format says stops everything
+  if (findings.some((f) => !f.id || !f.kind || !f.text) || new Set(findings.map((f) => String(f.id))).size < findings.length) throw unreadable(FINDINGS);
+  // a list without its date may be one that no reviewer wrote
+  const unknown = data(readText(dir, FINDINGS), FINDINGS).reviewed?.date ? null : `${FINDINGS} doesn't say when a review was done`;
   const answers = list(dir, ANSWERS, 'answers') ?? [];
   const ratings = readText(dir, FINDING_RATINGS);
   const rated = ratings === null ? {} : data(ratings, FINDING_RATINGS)?.items ?? {};
   for (const f of findings) {
     const answer = answers.find((a) => String(a.finding) === String(f.id));
+    const level = rated[`finding:${f.id}`]?.level;
     const seen = Boolean(answer?.verdict)
       || answers.some((a) => a.at === 'findings' && a.verdict === 'accept' && isObject(a['verdict-of']) && f.id in a['verdict-of'])
-      || rated[`finding:${f.id}`]?.level === 'skip';
-    if (!seen || !['fixed', 'moot'].includes(answer?.status)) open.push(named(String(f.id), stringify(f)));
+      || level === 'skip';
+    if (!settled(f, { answer, seen, level })) open.push(named(String(f.id), stringify(f)));
   }
-  return { open, unknown: false };
+  return { open, unknown };
 }
 
+const READER = "an agent that didn't write them";
 const ABOUT = 'an open finding is about this';
-const VAGUE = "an open finding doesn't say what it is about, and these words may describe it";
+
+// The items next to each: a component with its requirements, a connection with
+// its two ends, and the requirements of one activity. null when the spec
+// can't be read, so that nothing passes for far away.
+function neighbours(dir) {
+  const file = ['spec/solution-spec.draft.yaml', 'spec/solution-spec.yaml'].find((f) => fs.existsSync(path.join(dir, f)));
+  try {
+    const spec = parse(readText(dir, file), { logLevel: 'error' });
+    const pairs = [];
+    for (const [key, c] of Object.entries(spec.components ?? {})) for (const q of c?.requirements ?? []) pairs.push([`components.${key}`, plainRef(q)]);
+    for (const [key, c] of Object.entries(spec.connections ?? {})) for (const end of [c?.from, c?.to]) if (end) pairs.push([`connections.${key}`, plainRef(end)]);
+    return pairs;
+  } catch {
+    return null;
+  }
+}
+
+// Whether written words on an entry may describe an open finding that doesn't
+// name it.
+function closeTo(open, vague, pairs, { ref }) {
+  if (!open.length) return false;
+  const of = plainRef(ref);
+  if (vague || !of || !pairs) return true;
+  const activity = (r) => /^requirements\.[^.]+/.exec(r)?.[0];
+  return open.some((f) => f.refs.some((r) => (activity(r) && activity(r) === activity(of))
+    || pairs.some(([a, b]) => (about(a, r) && about(b, of)) || (about(b, r) && about(a, of)))));
+}
 
 // Why an entry is held whoever has read it, or null.
-function heldBy(open, vague, { value, ref }) {
+function heldBy(open, { value, ref }) {
   if (ref === 'findings' && open.length) return 'it is on the findings as a list, and one is open';
   const of = plainRef(ref);
   const parts = of.split('.').slice(1);
   const text = stringify(value);
   for (const f of open) {
     if (f.id !== null && (ref === `finding:${f.id}` || mentions(text, f.id))) return ABOUT;
-    if (of && f.refs.some((r) => r === of || r.startsWith(`${of}.`) || of.startsWith(`${r}.`))) return ABOUT;
+    if (of && f.refs.some((r) => about(r, of))) return ABOUT;
     if (parts.some((p) => f.words.has(p)) || f.words.has(parts.join('.')) || f.words.has(of)) return ABOUT;
     // its words name what the finding does: `book.confirm`, `booking-store`
     const names = f.refs.map((r) => r.slice(r.indexOf('.') + 1)).filter((n) => /[.-]/.test(n)).concat([...f.words]);
     if (worded(value) && names.some((n) => mentions(text, n))) return ABOUT;
   }
-  return vague && worded(value) ? VAGUE : null;
+  return null;
 }
 
 // ---- What git gets -----------------------------------------------------------
@@ -249,7 +292,10 @@ function rebuilt(record, text, keep) {
     return `${JSON.stringify(out, null, 2)}\n`;
   }
   let doc = parseDocument(text);
-  if (!keep.has(COMMENTS)) doc = parseDocument(stringify(doc.toJS() ?? {}, { lineWidth: 0 }));
+  let aliases = false;
+  visit(doc, { Alias() { aliases = true; return visit.BREAK; } });
+  // as plain data: without comments that wait, or aliases of an entry taken out
+  if (!keep.has(COMMENTS) || aliases) doc = parseDocument(stringify(doc.toJS() ?? {}, { lineWidth: 0, aliasDuplicateObjects: false }));
   const put = (at, name, value) => {
     if (!keep.has(name)) doc.deleteIn(at);
     else if (!same(keep.get(name), value)) doc.setIn(at, doc.createNode(keep.get(name)));
@@ -301,7 +347,8 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
   const all = records.flatMap((r) => [...r.now.values()]);
   const keys = new Set(all.flatMap((e) => plainRef(e.ref).split('.')));
   for (const f of open) for (const w of f.hyphened) if (keys.has(w)) f.words.add(w);
-  const vague = open.some((f) => !f.refs.length && !all.some((e) => e.ref !== 'findings' && heldBy([f], false, e)));
+  const pairs = neighbours(dir);
+  const vague = open.some((f) => !f.refs.length && !all.some((e) => e.ref !== 'findings' && heldBy([f], e)));
 
   const blobs = [];
   for (const { record, text, old, now, was } of records) {
@@ -319,9 +366,10 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
         keep.set(name, entry.value);
         continue;
       }
-      const why = heldBy(open, vague, entry);
-      const read = withText && same(shownBefore?.[file]?.[name], entry.value);
-      if (!why && (!worded(entry.value) || read)) {
+      const why = heldBy(open, entry);
+      const waits = worded(entry.value) && (unknown || closeTo(open, vague, pairs, entry))
+        && !(withText && same(shownBefore?.[file]?.[name], entry.value));
+      if (!why && !waits) {
         keep.set(name, entry.value);
         continue;
       }
@@ -334,9 +382,7 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
       }
     }
     if (unread && !show) {
-      notes.push(`HELD ${file} ${plural(unread)} (nobody has read the words yet${unknown
-        ? `, and it can't be told whether a finding is open without ${FINDINGS}: run --show-verdicts, show the person the words, then --with-text)`
-        : ': run --show-verdicts, read them, then --with-text)'}`);
+      notes.push(`HELD ${file} ${plural(unread)} (${unknown ?? 'an open finding may be what the words describe'}: run --show-verdicts, have ${READER} read the words, then --with-text)`);
     }
     // as it is on disk when nothing is held, and as git has it when nothing else is new
     const next = whole ? text : rebuilt(record, text, keep);
@@ -346,7 +392,7 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
   }
 
   if (show) {
-    if (unknown) notes.push(`NOTE there is no ${FINDINGS}, so it can't be told whether a review found something that is still open: show the person these words before you run --with-text`);
+    if (Object.keys(toRead).length) notes.push(`NOTE ${unknown ?? 'an open finding may be what these words describe'}: have ${READER} read them for a weakness that is still there, before you run --with-text`);
     const file = path.join(dir, SHOWN);
     if (!Object.keys(toRead).length) {
       fs.rmSync(file, { force: true });
