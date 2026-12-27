@@ -3,6 +3,10 @@ review/index.html
 review/questions.yaml
 review/seen.yaml
 review/open-weaknesses.yaml
+review/findings.yaml
+review/findings-attention.json
+review/findings-provenance.yaml
+review/shown-words.yaml
 review/server.json
 review/server-token
 review/revising.json
