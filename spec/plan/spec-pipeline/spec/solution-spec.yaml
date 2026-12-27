@@ -75,6 +75,7 @@ connections:
       - rate a plan's items
       - mark an item decided
       - log a mistake that got past a low rating
+      - read the format for recording where items came from
     contract-owner: components.attention-rater
   planner-shows-plan:
     from: components.solution-planner

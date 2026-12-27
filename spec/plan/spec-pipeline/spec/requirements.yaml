@@ -68,7 +68,7 @@ review:
     worth a look, whether it was in a plan, a contract or code.
   rounds-end: >
     Reviewing a plan or a component comes to an end. Fixes get one
-    follow- up review, unless they only made the wording clearer.
+    follow-up review, unless they only made the wording clearer.
     There is another only when the last fixes were for a problem of
     medium severity or more, or changed what people get, what is
     stored or who can do what. Small problems left as they are hold
@@ -98,14 +98,16 @@ test-cases:
   person-settles-failures: >
     The person decides what is wrong if a component fails a test
     case: the case, the requirement or the code. If the security
-    specialist decided the requirement or agreed with it,
-    specialists settle it instead, and the person is told the
-    result.
+    specialist decided the requirement or agreed with it, and the
+    reviewer has left such cases to specialists, they settle it
+    instead and the person is told the result.
   security-cases-checked: >
     The test cases of anything the security specialist decided or
     agreed with are checked for being too weak, by an agent that
-    didn't write them, before anything is built on them. That agent
-    has them corrected. The reviewer isn't asked about them.
+    didn't write them, before anything is built on them. If the
+    reviewer has left such cases to specialists, that agent has them
+    corrected and the reviewer isn't asked. If not, what it finds
+    goes to the reviewer.
 workflows:
   runs-anywhere: >
     The same workflow program runs on the person's computer or on a
