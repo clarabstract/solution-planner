@@ -1,7 +1,7 @@
 // Links to entries, and what {references} in replies and outcomes link to.
 
 import { resolveRef } from './resolve.mjs';
-import { noteRefKey, plain } from './util.mjs';
+import { noteRefKey, noteTitle } from './util.mjs';
 
 // what has an entry of its own, named by its key
 const ENTRIES = new Set(['component', 'requirement', 'connection', 'constraint', 'no-go', 'note']);
@@ -20,13 +20,7 @@ export function anchorHref(a) {
 }
 
 // A note is named by what it says, since its key means nothing to a reader.
-const LABEL_WORDS = 6;
-function noteLabel(n) {
-  const words = plain(n.text).split(/\s+/).filter(Boolean);
-  const first = words.slice(0, LABEL_WORDS).join(' ');
-  const start = words.length > LABEL_WORDS ? `${first.replace(/[.,;:!?]+$/, '')}…` : first;
-  return `${n.kind.replace(/-/g, ' ')}: ${start}`;
-}
+export const noteLabel = (n) => `${n.kind.replace(/-/g, ' ')}: ${noteTitle(n)}`;
 
 // What {name} in a reply or an outcome links to: { dom (the element id),
 // label, code (false: the label is words) }, or null when it is no reference.

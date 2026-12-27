@@ -16,7 +16,7 @@ import { seqDiff, similarity, wordDiff } from 'review-viewer/diff-text.mjs';
 import { tradeoffFields } from 'review-viewer/tradeoff.mjs';
 import { anchorHref } from './links.mjs';
 import { BLOCK_TYPES } from './resolve.mjs';
-import { isObject, plain, plural, text, toList } from './util.mjs';
+import { isObject, noteTitle, plain, plural, text, toList } from './util.mjs';
 
 export { seqDiff, similarity, wordDiff };
 
@@ -222,7 +222,9 @@ function fieldsOf(type, a, b, mo, mn) {
     case 'note':
       add(valueField('kind', 'kind', a.kind, b.kind), 4);
       add(valueField('on', 'on', a.onRef, b.onRef), 4);
+      add(textField('title', 'title', a.title, b.title), 4);
       add(textField('text', 'text', a.text, b.text), 4);
+      add(textField('decided-in', 'decided in', a.decidedIn, b.decidedIn), 4);
       add(textField('gets', 'you get', a.tradeoff.gets, b.tradeoff.gets), 4);
       add(textField('costs', 'it costs you', a.tradeoff.costs, b.tradeoff.costs), 4);
       add(textField('alternative', 'closest alternative', a.alternative, b.alternative), 4);
@@ -421,7 +423,7 @@ function goneFrom(o, s, match, { settled, newSections, newModel, rows }) {
     const exists = newModel.notes.some((x) => x.key === n.key);
     const home = exists && newSections.find((sec) => shownNotes(sec).some((x) => x.n.key === n.key));
     const what = !exists ? 'removed' : home ? `moved to “${home.title}”` : 'no longer shown';
-    out.push({ kind: 'note', key: n.key, after: after(block), label: `${n.kind.replace(/-/g, ' ')} note ${what}: ${excerpt(n.text)}`, full: noteFull(n) });
+    out.push({ kind: 'note', key: n.key, after: after(block), label: `${n.kind.replace(/-/g, ' ')} note ${what}: ${noteTitle(n)}`, full: noteFull(n) });
   }
   const pools = { component: newModel.components, requirement: newModel.requirements, constraint: newModel.constraints, 'no-go': newModel.noGos };
   for (const ox of o.blocks) {
@@ -618,7 +620,7 @@ export function compareModels(oldModel, newModel, { oldPresentation, newPresenta
     r.fields = r.fields.map(({ group, ...f }) => f);
     // a note's key means nothing to the reader: it's named by what it says
     const note = r.type === 'note' && !r.label && (newModel.notes.find((x) => x.key === r.key) ?? oldModel.notes.find((x) => x.key === r.key));
-    if (note) r.label = excerpt(note.text);
+    if (note) r.label = noteTitle(note);
     if (!r.label) r.label = r.key;
     Object.assign(r, r.href ? {} : hrefOf(r.type, r.key, newModel));
     if (r.change === 'removed' && r.type !== 'story') r.href = `#${r.type === 'note' ? 'changes' : anchorHref({ type: r.type, key: r.key }).slice(1)}`;

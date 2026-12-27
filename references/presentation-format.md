@@ -142,8 +142,10 @@ Approval settles some notes. Once a plan is approved, its `inferred` and `provis
 | --- | --- | --- |
 | `key` | Yes | The note's name, in kebab-case and unique within the file, such as `no-monorepo`. The reviewer's [answers](review-answers-format.md) point at a note by it, so keep it when the note's text changes |
 | `kind` | Yes | One of the kinds below |
+| `title` | Yes | What the note is called everywhere on the page, in at most ten plain words. It says the decision itself, with the part that matters most to the person ("Exports run overnight, not on request"), or asks the question. Someone who reads only the titles should know what is being decided. Never the start of the text, cut off |
 | `on` | No | A reference to the item it's about. Left out, the note is about the whole plan |
 | `text` | Yes | The note. For a `choice`, one or two sentences: what happens, as the person would see it |
+| `decided-in` | No | Only for an `unresolved` note whose question is being decided somewhere else, such as another component's review page: where, with a link if there is one. The page then shows no answer box, and the note should come out as Skip. The text says only what this plan assumes until then. Leave the note out if nothing here depends on the answer. If part of it can be decided here, write that part as its own note, without this field |
 | `gets` | For `choice` | What it buys the person. See [Choices](#choices) |
 | `costs` | For `choice` | What it costs the person, with how often and how much |
 | `alternative` | For `choice` | The closest alternative: `text` (what would happen instead), and its own `gets` and `costs` |
@@ -172,6 +174,7 @@ A choice is on the page so the person can decide it, and they decide by weighing
 - key: export-runs-overnight
   kind: choice
   on: solution-spec.components.export-invoices
+  title: Exports run overnight, not on request
   text: The invoice export runs once a night, not when you ask for it.
   gets: The site stays fast during the day, whatever the export's size.
   costs: >

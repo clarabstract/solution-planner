@@ -610,6 +610,7 @@
       "required": [
         "key",
         "kind",
+        "title",
         "text"
       ],
       "additionalProperties": false,
@@ -621,6 +622,11 @@
         },
         "kind": {
           "$ref": "#/definitions/noteKind"
+        },
+        "title": {
+          "description": "What the note is called everywhere on the page, whole, in at most ten words: the decision itself, or the question.",
+          "type": "string",
+          "minLength": 1
         },
         "on": {
           "description": "A reference to the item it's about: a component or requirement, a whole section such as solution-spec.components, or the spec itself as solution-spec. Left out, the note is about the whole plan.",
@@ -648,6 +654,10 @@
             "gets": { "description": "What it would buy the person.", "$ref": "#/definitions/prose" },
             "costs": { "description": "What it would cost the person.", "$ref": "#/definitions/prose" }
           }
+        },
+        "decided-in": {
+          "description": "Only for an unresolved note whose question is being decided somewhere else, such as another component's review page: where, with a link if there is one. The page then has no answer box for it, and the rater has nothing here to rate.",
+          "$ref": "#/definitions/prose"
         },
         "level": {
           "description": "Leave out: a note's level comes from the attention-rater's ratings (review/attention.json, under notes.<key>). Used only until the note is rated, and reported.",

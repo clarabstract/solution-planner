@@ -6,7 +6,7 @@
 // prose it's about, or the entries under it.
 
 import { seqDiff, similarity, wordDiff } from 'review-viewer/diff-text.mjs';
-import { plain, plural, shortRef, toList } from './util.mjs';
+import { noteTitle, plain, plural, shortRef, toList } from './util.mjs';
 
 export { shortRef };
 
@@ -172,7 +172,7 @@ export const itemNoun = (type) => ITEM_NOUN[type];
 const notesShown = (b) => (b?.notes ?? []).map((n) => n.key || n.text);
 const noteName = (b, key) => {
   const n = b.notes.find((x) => (x.key || x.text) === key);
-  return n ? `${n.kind} note “${excerpt(n.text)}”` : key;
+  return n ? `${n.kind} note “${noteTitle(n)}”` : key;
 };
 
 // The stated differences between two blocks of one type. `old` and `now` are

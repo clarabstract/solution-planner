@@ -6,7 +6,7 @@ import { hasTradeoff, readTradeoff, tradeoffProblems } from 'review-viewer/trade
 import { countCases } from './load.mjs';
 import { decisionProblems, layoutMap } from './diagrams.mjs';
 import { outsideSystems } from './outside-systems.mjs';
-import { PROSE_TOKENS, isObject, noteRefKey, text, toList } from './util.mjs';
+import { PROSE_TOKENS, isObject, noteRefKey, noteTitle, text, toList } from './util.mjs';
 
 export const SECTIONS = {
   components: 'component',
@@ -15,6 +15,7 @@ export const SECTIONS = {
   'no-gos': 'no-go',
 };
 const TOP_FIELDS = ['format', 'solution', 'problem', 'budget', 'stakes'];
+const TITLE_WORDS = 10;
 export const NOTE_KINDS = ['choice', 'inferred', 'provisional', 'unresolved', 'left-out'];
 export const ACTIONS = ['build', 'modify', 'reuse', 'external'];
 const FACT_FIELDS = ['problem', 'budget', 'stakes'];
@@ -259,6 +260,7 @@ function resolvePresentation(model, pres, tryRef, ratings = null) {
 
   // Notes first, so blocks and entries can refer to them.
   const untraded = [];
+  const untitled = [];
   toList(pres.notes).forEach((n, i) => {
     const where = `notes[${i}]`;
     if (!isObject(n)) return other(`${where} is not a mapping`);
@@ -266,13 +268,19 @@ function resolvePresentation(model, pres, tryRef, ratings = null) {
     const tradeoff = readTradeoff(n);
     if (isObject(n.alternative)) for (const part of ['text', 'gets', 'costs']) prose(n.alternative[part], `${where}.alternative.${part}`);
     else prose(n.alternative, `${where}.alternative`);
+    prose(n['decided-in'], `${where}.decided-in`);
     for (const part of ['gets', 'costs']) prose(n[part], `${where}.${part}`);
-    const note = { id: `note-${i + 1}`, key: text(n.key), kind: text(n.kind), text: text(n.text), tradeoff, alternative: tradeoff.alternative.text, level: n.level === undefined ? undefined : text(n.level), on: null, onRef: null };
+    const note = { id: `note-${i + 1}`, key: text(n.key), kind: text(n.kind), title: text(n.title), text: text(n.text), decidedIn: text(n['decided-in']), tradeoff, alternative: tradeoff.alternative.text, level: n.level === undefined ? undefined : text(n.level), on: null, onRef: null };
     if (!note.key) other(`${where}: key is missing`);
     else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(note.key)) other(`${where}: key "${note.key}" is not kebab-case`);
     else if (model.notes.some((x) => x.key === note.key)) other(`${where}: key "${note.key}" is used by another note`);
     if (!NOTE_KINDS.includes(note.kind)) other(`${where}: unknown kind "${note.kind}"`);
     if (!note.text) other(`${where}: text is missing`);
+    if (note.decidedIn && note.kind !== 'unresolved') other(`note "${note.key || where}": only an unresolved note is decided somewhere else (decided-in)`);
+    const titleWords = note.title.split(/\s+/).filter(Boolean).length;
+    if (!titleWords) untitled.push(note.key || where);
+    else if (titleWords > TITLE_WORDS) other(`note "${note.key || where}": its title has ${titleWords} words, over ${TITLE_WORDS}`);
+    else if (/(?:…|\.\.\.)$/.test(note.title)) other(`note "${note.key || where}": its title is cut off: write one that is whole`);
     if (note.kind === 'choice' && !note.alternative) other(`${where}: a choice needs an alternative`);
     // one written before choices said what they trade: named together below, once
     if (note.kind === 'choice' && note.alternative && !hasTradeoff(tradeoff)) untraded.push(note.key || where);
@@ -289,6 +297,7 @@ function resolvePresentation(model, pres, tryRef, ratings = null) {
     }
   });
 
+  if (untitled.length) other(`notes without a title: ${untitled.join(', ')}. Adding one to a note already accepted doesn't ask the person again`);
   if (untraded.length) other(`choices that don't say what the person gets and what it costs them (gets, costs, and the same for the alternative): ${untraded.join(', ')}. Rewrite those still undecided`);
 
   // Attention: item levels come from the ratings file (review/attention.json).
@@ -347,6 +356,8 @@ function resolvePresentation(model, pres, tryRef, ratings = null) {
     const rated = n.key && ratings?.items?.[itemPath('note', n.key).join('.')];
     n.lvl = PAGE_LEVEL[rated?.level] ?? (NOTE_LEVELS.includes(n.level) ? n.level : 'normal');
     if (n.level !== undefined) problems.attention.push(`notes: ${n.key || n.id}'s level comes from review/attention.json (${itemPath('note', n.key).join('.')}), not the presentation; ${rated ? 'remove it' : 'have the rater rate it, then remove it'}`);
+    // nothing on this page to weigh or answer, so nothing to look at
+    if (n.decidedIn && ['maybe', 'review'].includes(rated?.level)) problems.attention.push(`notes: ${n.key || n.id} is decided somewhere else (decided-in) but rated ${rated.level}; have the rater rate it again`);
     if (n.level !== undefined && !NOTE_LEVELS.includes(n.level)) other(`notes: ${n.id} has level "${n.level}" (high or low)`);
   }
   {
@@ -647,7 +658,7 @@ export function problemLines(model) {
   for (const u of p.unresolved) out.push(`Unresolved reference in ${u.where}: ${u.ref} (${u.reason})`);
   for (const u of p.upward) out.push(`Upward arrow: ${u.text}`);
   for (const u of p.uncollected) {
-    out.push(`Note shown nowhere in the story (not after its item, not in a notes block): [${u.note.kind}] ${u.note.on ? `on ${u.note.onRef}: ` : ''}${u.note.text.slice(0, 60)}`);
+    out.push(`Note shown nowhere in the story (not after its item, not in a notes block): [${u.note.kind}] ${u.note.on ? `on ${u.note.onRef}: ` : ''}${noteTitle(u.note)}`);
   }
   for (const u of p.unshown) out.push(`Never shown in the story: ${u.label} ${u.key}`);
   for (const u of p.outside) out.push(`Outside system: ${u}`);

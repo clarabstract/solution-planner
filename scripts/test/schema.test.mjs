@@ -50,7 +50,7 @@ test('the real plan\'s presentation is valid', (t) => {
   if (!existsSync(path.join(path.dirname(real), 'attention.json'))) return t.skip('the framework-runtime plan predates review/attention.json and still sets item levels in its presentation');
   const plan = parse(readFileSync(real, 'utf8'));
   // Choices from before a choice said what it gets and costs: the page still shows them, and says to rewrite them.
-  plan.notes = plan.notes?.filter((n) => typeof n.alternative !== 'string');
+  plan.notes = plan.notes?.filter((n) => n.title && typeof n.alternative !== 'string');
   assert.deepEqual(check(plan), []);
 });
 

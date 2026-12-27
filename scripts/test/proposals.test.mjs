@@ -71,7 +71,7 @@ test('the view: open, replace, stale when the note is reworded or the record cha
   assert.equal(v.replace, false);
   assert.equal(v.elsewhere, false);
   assert.deepEqual(v.fields, { answer: 'The platform team.' });
-  assert.match(v.targetName, /^the note “Nobody has said/);
+  assert.match(v.targetName, /^the note “Who owns the billing/);
 
   // the reviewer answered meanwhile: out of date
   assert.equal(proposalView(T, [{ note: UNRESOLVED, answer: 'Me.' }], q).status, 'stale');

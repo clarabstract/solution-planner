@@ -85,7 +85,7 @@ One entry per target, under `answers`. Each entry names its target with exactly 
 | Target | Field | Holds |
 | --- | --- | --- |
 | A note, other than `unresolved` | `verdict` | `accept` or `overrule` |
-| An `unresolved` note | `answer` | The reviewer's answer to the question, as text |
+| An `unresolved` note | `answer` | The reviewer's answer to the question, as text. One with `decided-in` is decided somewhere else and takes only a `comment`; an answer given before that stays on file until they take it back |
 | A requirement | `missing` | Cases the reviewer thinks are missing, as a list of text. Added on the page only to a `high` requirement; saved ones show on any |
 | Anything | `comment` | Free text |
 | An item the attention-rater rated | `factors` | Corrections to the rater's factors, such as `factors: { impact: medium }`. Written from the page's factor popup. Logged by [`calibrate`](#calibrating) |

@@ -14,7 +14,7 @@ import { fixtureLoaded } from './helpers.mjs';
 
 const KEY = 'wording-is-a-skill';
 const REF = `{note.${KEY}}`;
-const LABEL = 'choice: Each reminder is worded for its…';
+const LABEL = 'choice: A skill words each reminder';
 
 const base = buildModel(fixtureLoaded());
 const note = base.notes.find((n) => n.key === KEY);
@@ -58,8 +58,8 @@ test('note reference: a short note is labelled whole, its markup and nested refe
     { key: 'nests', kind: 'inferred', text: 'Like {note.short-one}, in {solution-spec.components.send-reminders}, for now and later.' },
   );
   const m = buildModel(l);
-  assert.match(markdown(m, '{note.short-one}'), />left out: No SMS yet\.<\/a>/);
-  assert.match(markdown(m, '{note.nests}'), />inferred: Like a note, in send-reminders, for…<\/a>/);
+  assert.match(markdown(m, '{note.short-one}'), />left out: No SMS yet<\/a>/);
+  assert.match(markdown(m, '{note.nests}'), />inferred: Like a note, in send-reminders, for now and later<\/a>/);
   assert.equal(plain(`see ${REF}`), 'see a note', 'plain text never shows a key');
 });
 
@@ -70,7 +70,7 @@ test('note reference: a note the story never shows links to the check results, w
   for (const s of l.presentation.story) s.blocks = s.blocks.filter((b) => b.block !== 'notes' || b.kinds || b.on);
   const m = buildModel(l);
   assert.ok(m.problems.uncollected.some((u) => u.note.key === 'nowhere'));
-  assert.match(markdown(m, '{note.nowhere}'), /<a class="ref" href="#checks">inferred: On a field\.<\/a>/);
+  assert.match(markdown(m, '{note.nowhere}'), /<a class="ref" href="#checks">inferred: On a field<\/a>/);
 });
 
 test('note reference: an unknown key is named without a link, and reported for presentation prose', () => {

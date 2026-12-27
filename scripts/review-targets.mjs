@@ -7,7 +7,7 @@ import { anchorHref } from './links.mjs';
 import { contentHash } from 'review-viewer/review-files.mjs';
 import { hasTradeoff, tradeoffWording } from 'review-viewer/tradeoff.mjs';
 import { resolveRef } from './resolve.mjs';
-import { esc, plain } from './util.mjs';
+import { esc, noteTitle, plain } from './util.mjs';
 
 // The spec items an entry can name with `on`, and their canonical reference.
 const ITEM_TYPES = {
@@ -19,7 +19,8 @@ const ITEM_TYPES = {
 };
 
 // What an answer on each can hold, in the order messages name them.
-const noteAccepts = (kind) => (kind === 'unresolved' ? ['answer', 'comment'] : ['verdict', 'comment']);
+// a question decided somewhere else has nothing to answer here
+const noteAccepts = (n) => (n.kind !== 'unresolved' ? ['verdict', 'comment'] : n.decidedIn ? ['comment'] : ['answer', 'comment']);
 const itemAccepts = (type) => (type === 'requirement' ? ['cases', 'missing', 'comment'] : ['comment']);
 
 // ---- The page's markers ------------------------------------------------------
@@ -35,7 +36,7 @@ const itemAccepts = (type) => (type === 'requirement' ? ['cases', 'missing', 'co
 //                     "flex" or "row" says how they sit there
 const markers = (target, accepts, attention) =>
   ` data-target="${esc(target)}" data-accepts="${esc(accepts.join(' '))}"${attention ? ` data-attention="${esc(attention)}"` : ''}`;
-export const noteMarkers = (n) => (n.key ? markers(`note:${n.key}`, noteAccepts(n.kind), n.lvl ?? 'normal') + aboutOf(n) : '');
+export const noteMarkers = (n) => (n.key ? markers(`note:${n.key}`, noteAccepts(n), n.lvl ?? 'normal') + aboutOf(n) : '');
 // the item a note is on, by the address its rating has
 function aboutOf(n) {
   const a = n.on?.anchor;
@@ -64,10 +65,12 @@ export function targetsOf(m) {
   const notes = m.notes
     .filter((n) => n.key)
     .map((n) => ({
-      note: n.key, kind: n.kind, level: n.lvl, on: n.onRef ?? null, name: short(n.text), dom: n.id,
-      accepts: noteAccepts(n.kind),
+      note: n.key, kind: n.kind, level: n.lvl, on: n.onRef ?? null, name: noteTitle(n), dom: n.id,
+      accepts: noteAccepts(n),
+      ...(n.decidedIn ? { keeps: ['answer'] } : {}), // one given before it moved
       what: `a ${n.kind} note`,
       info: { kind: n.kind, ...(n.onRef ? { about: n.onRef } : {}) },
+      // its title isn't part of it: giving an accepted note one doesn't ask again
       // what a proposal on it was made against: rewording it makes the proposal stale
       wording: [n.kind, n.text, ...(hasTradeoff(n.tradeoff) ? tradeoffWording(n.tradeoff) : [n.alternative ?? ''])],
     }));

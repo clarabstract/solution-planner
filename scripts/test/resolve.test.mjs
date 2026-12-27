@@ -1,3 +1,4 @@
+import { noteRest } from '../util.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildModel, makeIndex, pathStartsWith, problemLines, resolveRef } from '../resolve.mjs';
@@ -216,6 +217,43 @@ test('a choice says what it gets and costs, without bookkeeping; older ones are 
   const old = said({ gets: undefined, costs: undefined, alternative: 'A template.' });
   assert.match(old, /choices that don't say what the person gets.*: wording-is-a-skill\. Rewrite/);
   assert.doesNotMatch(old, /is missing/);
+});
+
+test('a note is named whole: by its title, or by its first sentence until it has one', () => {
+  const long = 'When your sign-in runs out, the page offers to sign you in again in a small window. The rest stays.';
+  const at = (over) => {
+    const m = withPresentation((p) => Object.assign(p.notes[0], over));
+    return { name: targetsOf(m).notes[0].name, wording: targetsOf(m).notes[0].wording, other: m.problems.other.join('\n') };
+  };
+  assert.equal(at({ text: long }).name, 'A skill words each reminder');
+  const old = at({ text: long, title: undefined });
+  assert.equal(old.name, 'When your sign-in runs out, the page offers to sign you in again in a small window');
+  const named = (text) => at({ text, title: undefined }).name;
+  assert.equal(named('Exports run e.g. nightly, not on request. More.'), 'Exports run e.g. nightly, not on request');
+  assert.equal(named('One paragraph with no stop\n\nAnother one.'), 'One paragraph with no stop');
+  assert.equal(noteRest({ text: 'Uses `pg` directly.' }), '');
+  assert.equal(noteRest({ text: 'Uses {solution-spec} directly.' }), 'Uses {solution-spec} directly.');
+  assert.match(old.other, /notes without a title: wording-is-a-skill\./);
+  assert.deepEqual(old.wording, at({ text: long }).wording, 'adding a title asks nobody again');
+  assert.match(at({ title: 'Each reminder is worded for its…' }).other, /cut off/);
+  assert.match(at({ title: 'a b c d e f g h i j k' }).other, /11 words, over 10/);
+});
+
+test('a question decided somewhere else takes comments, not an answer, and says where', () => {
+  const at = (key, over, level) => {
+    const l = fixtureLoaded();
+    const n = l.presentation.notes.find((x) => x.key === key);
+    Object.assign(n, over);
+    if (level) l.ratings = { ...l.ratings, items: { ...l.ratings?.items, [`notes.${key}`]: { level } } };
+    const m = buildModel(l);
+    return { m, accepts: targetsOf(m).notes.find((x) => x.note === key).accepts };
+  };
+  const elsewhere = { 'decided-in': "the billing service's own review" };
+  assert.deepEqual(at('billing-roadmap-owner', {}).accepts, ['answer', 'comment']);
+  assert.deepEqual(at('billing-roadmap-owner', elsewhere).accepts, ['comment']);
+  assert.match(at('billing-roadmap-owner', elsewhere, 'maybe').m.problems.attention.join(), /billing-roadmap-owner is decided somewhere else .* rated maybe/);
+  assert.doesNotMatch(at('billing-roadmap-owner', elsewhere, 'skip').m.problems.attention.join(), /somewhere else/);
+  assert.match(at('no-sms', elsewhere).m.problems.other.join(), /only an unresolved note/);
 });
 
 test('rewording what a choice costs changes what was accepted; an older choice is accepted as before', () => {

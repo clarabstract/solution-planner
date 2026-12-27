@@ -18,5 +18,17 @@ export const plain = (v) =>
     .replace(/\{([^{}\n]+)\}/g, (m, r) => (noteRefKey(r) === null ? r.trim().split(/[.:]/).pop() : 'a note'))
     .replace(/`([^`\n]+)`/g, '$1');
 
+// What a note is called wherever it's named: its title, or, for one written
+// before notes had titles, its whole first sentence. Never cut short: half a
+// sentence names nothing.
+const firstSentence = (s) => /^(?:(?:(?!\n\s*\n).)+?(?<!\b(?:e\.g|i\.e|vs|cf|etc))[.!?](?=\s*$|\s+[^a-z\s])|(?:(?!\n\s*\n).)+)/s.exec(String(s ?? '').trim())?.[0] ?? '';
+const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
+export const noteTitle = (n) => oneLine(plain(n.title || firstSentence(n.text).replace(/\.$/, '')));
+// What is left to say under it. A first sentence with a {reference} stays, since a title has no links.
+export const noteRest = (n) => {
+  const first = firstSentence(n.text);
+  return n.title || /\{[^{}\n]+\}/.test(first) ? n.text : String(n.text).trim().slice(first.length).trim();
+};
+
 // A reference as a reader knows the thing: without the path to it.
 export const shortRef = (v) => String(v ?? '').replace(/(?:[a-z0-9-]+:)?(?:solution-spec\.(?:components|connections|constraints|no-gos)\.|requirements\.|solution-spec\.)/g, '');

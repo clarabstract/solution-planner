@@ -12,11 +12,11 @@ import { renderDoc } from 'review-viewer/review-doc.mjs';
 import { tradeoffFields } from 'review-viewer/tradeoff.mjs';
 import { countCases } from './load.mjs';
 import { layoutMap } from './diagrams.mjs';
-import { anchorHref } from './links.mjs';
+import { anchorHref, noteLabel } from './links.mjs';
 import { countLine, foldedCounts, hasFlags } from './plan-counts.mjs';
 import { anchorKey, resolveRef } from './resolve.mjs';
 import { targetsOf } from './review-targets.mjs';
-import { PROSE_TOKENS, noteRefKey, plain, plural, text, toList } from './util.mjs';
+import { PROSE_TOKENS, noteRefKey, noteRest, noteTitle, plain, plural, text, toList } from './util.mjs';
 
 // ---- Ids and text -------------------------------------------------------------
 
@@ -72,13 +72,6 @@ export function docText(m, value) {
 }
 
 // A note is named by what it says (as the classic page's links name it).
-const LABEL_WORDS = 6;
-function noteLabel(n) {
-  const words = plain(n.text).split(/\s+/).filter(Boolean);
-  const first = words.slice(0, LABEL_WORDS).join(' ');
-  const start = words.length > LABEL_WORDS ? `${first.replace(/[.,;:!?]+$/, '')}…` : first;
-  return `${n.kind.replace(/-/g, ' ')}: ${start}`;
-}
 
 const levelMark = (x) => (x.lvl === 'high' ? 'Look' : undefined);
 const whyOf = (m, x) => (x.lvl === 'high' && x.why ? docText(m, x.why) : undefined);
@@ -131,10 +124,12 @@ function noteItem(cx, n) {
     levelMark: levelMark(n),
     ...(about ? { about } : {}),
     ...(t ? { target: { note: n.key }, accepts: t.accepts } : {}),
-    body: docText(m, n.text),
+    // one with no title of its own has its first sentence there, so it isn't said twice
+    body: docText(m, noteRest(n)),
     // what it trades comes first: that is what the reviewer decides on
     fields: [
       ...tradeoffFields(n.tradeoff, (s) => docText(m, s)),
+      ...(n.decidedIn ? [{ label: 'Decided in', value: docText(m, n.decidedIn) }] : []),
       { label: 'On', value: onValue(cx, n) },
     ],
   };
@@ -434,13 +429,6 @@ function storyBlocks(cx, b, id) {
 
 // ---- Look at these first ------------------------------------------------------
 
-const firstSentence = (s) => {
-  const t = String(s).replace(/\s+/g, ' ').trim();
-  const r = /^(.+?[.!?])(\s|$)/.exec(t);
-  const out = r ? r[1] : t;
-  return out.length > 150 ? `${out.slice(0, 147).trimEnd()}...` : out;
-};
-
 // Every high item and note, and each component's flagged lines under its
 // row (a row only to hold them for a component that isn't high, not counted).
 function strip(cx) {
@@ -467,7 +455,7 @@ function strip(cx) {
   }
   for (const n of m.notes) {
     if (n.lvl !== 'high') continue;
-    rows.push({ tag: (KIND_LABEL[n.kind] ?? n.kind).toLowerCase(), icon: 'note', text: `{${noteId(n)}} ${lit(firstSentence(plain(n.text)))}`, ...(cx.noteTargets.has(n.id) ? { target: `note:${n.key}` } : {}) });
+    rows.push({ tag: (KIND_LABEL[n.kind] ?? n.kind).toLowerCase(), icon: 'note', text: `{${noteId(n)}} ${lit(noteTitle(n))}`, ...(cx.noteTargets.has(n.id) ? { target: `note:${n.key}` } : {}) });
   }
   if (!rows.length) return null;
   const count = rows.reduce((k, r) => k + (r.holder ? 0 : 1) + (r.lines?.length ?? 0), 0);

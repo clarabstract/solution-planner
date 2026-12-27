@@ -234,7 +234,7 @@ test('presentation: notes by key, attention levels, story sections and blocks, r
   assert.ok(n.fields.find((f) => f.field === 'text').words.some(([op]) => op === '+'));
   assert.equal(row(c, 'note', 'brand-new-note').change, 'added');
   // a note is named by what it says, never by its key
-  assert.equal(row(c, 'note', 'brand-new-note').label, 'Something new.');
+  assert.equal(row(c, 'note', 'brand-new-note').label, 'Something new');
   assert.ok(c.rows.filter((r) => r.type === 'note').every((r) => r.label !== r.key));
   assert.ok(c.rows.some((r) => r.type === 'note' && r.change === 'removed'));
   assert.ok(c.rows.some((r) => r.type === 'requirement' && r.fields.some((f) => f.field === 'attention')));
