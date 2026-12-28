@@ -5,6 +5,10 @@
 //
 //   node unchecked-cases.mjs <solution folder>
 //
+// A check counts when the reviewer made it, with a quote, or a specialist that
+// their profile names (found as attention-rater does: REVIEWERS_ROOT and
+// REVIEWER, or the settings).
+//
 // Prints one line for each, with the sum of its wording and cases to put in
 // the `of` of its `cases-checked` block (attention-rater's
 // provenance-format.md, "Cases checked"), and one for anything that could hide
@@ -18,7 +22,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { PROVENANCE_FILE } from 'review-viewer/attention.mjs';
-import { resolveReviewer } from 'review-viewer/reviewer.mjs';
+import { readProfile, resolveReviewer } from 'review-viewer/reviewer.mjs';
+import { specialistKey } from 'review-viewer/util.mjs';
 import { LoadError, countCases, fsReader, loadSolution } from './load.mjs';
 import { buildModel } from './resolve.mjs';
 import { casesHash } from './review-targets.mjs';
@@ -34,8 +39,9 @@ const settledBySpecialist = (entry) => entry?.origin === 'specialist' || SETTLED
 const nameKey = (name) => String(name ?? '').replace(/^\s*specialist agent:\s*/i, '').split(',')[0].trim().toLowerCase().replace(/[-_\s]+/g, ' ');
 const decidedBy = (entry) => [entry.specialist, entry['specialist-review']?.specialist].filter(Boolean).map(nameKey);
 
-// Whether who is down as having checked the cases is the plan's author, or
-// names the reviewer: by their role, or by one of `reviewers`, their own name.
+// Who may have checked the cases: a specialist that the reviewer's profile
+// names, or the reviewer, by their role or by one of `reviewers`, their own
+// name. The plan's author can't, whatever else it's called.
 const isAuthor = (by) => /\b(?:planner|author)\b/i.test(by);
 const words = (s) => ` ${s.toLowerCase().split(/[^\p{L}\p{N}]+/u).join(' ')} `;
 const isReviewer = (by, reviewers) => /reviewer|\b(?:person|user)\b/i.test(by) || reviewers.some((name) => words(name).trim() && words(by).includes(words(name)));
@@ -43,9 +49,24 @@ const isReviewer = (by, reviewers) => /reviewer|\b(?:person|user)\b/i.test(by) |
 // What else the record has entries for, none of which has cases.
 const NO_CASES = /^(?:solution-spec\.|notes\.|finding:)/;
 
+const CHANGED = 'its wording or cases changed since they were checked';
+
+// The specialists in the first column named so of a table in the profile.
+function specialistsOf(profile) {
+  const out = new Set();
+  let at = null;
+  for (const line of String(profile ?? '').split(/\r?\n/)) {
+    const row = line.trim().startsWith('|') ? line.trim().slice(1).split('|').map((c) => c.trim()) : null;
+    if (!row) at = null;
+    else if (at === null) at = row.findIndex((c) => /^specialist$/i.test(c));
+    else if (row[at] && !/^:?-+:?$/.test(row[at])) out.add(specialistKey(row[at]));
+  }
+  return out;
+}
+
 // [{ ref, of, why }]: the plan's requirements in its order, then the record's
 // entries that match none, then what couldn't be read (with no ref)
-export function uncheckedCases(loaded, record, reviewers = []) {
+export function uncheckedCases(loaded, record, { reviewers = [], specialists = new Set() } = {}) {
   const model = buildModel(loaded);
   const out = [];
   const prefix = `${loaded.spec.solution}:`;
@@ -65,9 +86,12 @@ export function uncheckedCases(loaded, record, reviewers = []) {
     else if (!isObject(checked) || !checked.by || !OUTCOMES.includes(checked.outcome)) out.push({ ref, of, why: 'nobody has checked its cases' });
     else if (decidedBy(entry).includes(nameKey(checked.by))) out.push({ ref, of, why: 'the specialist that decided it is down as having checked its cases, which it never sees' });
     else if (isAuthor(String(checked.by))) out.push({ ref, of, why: "the plan's author is down as having checked its cases, which it wrote" });
+    else if (specialists.has(specialistKey(checked.by)) && !String(checked.by).includes(',')) {
+      if (checked.of !== of) out.push({ ref, of, why: CHANGED });
+    } else if (!isReviewer(String(checked.by), reviewers)) out.push({ ref, of, why: "who is down as having checked its cases is neither the reviewer nor a specialist that the reviewer's profile names" });
     // without their words it's only an agent saying that they settled it
-    else if (isReviewer(String(checked.by), reviewers) && !(typeof checked.quote === 'string' && checked.quote.trim())) out.push({ ref, of, why: 'it says the reviewer settled its cases, with no quote of what they said' });
-    else if (checked.of !== of) out.push({ ref, of, why: 'its wording or cases changed since they were checked' });
+    else if (!(typeof checked.quote === 'string' && checked.quote.trim())) out.push({ ref, of, why: 'it says the reviewer settled its cases, with no quote of what they said' });
+    else if (checked.of !== of) out.push({ ref, of, why: CHANGED });
   }
   const known = new Set(model.requirements.map((r) => `requirements.${r.key}`));
   for (const { key, ref, entry } of entries) {
@@ -98,8 +122,10 @@ function main([dir, ...rest]) {
     const full = path.resolve(dir);
     const loaded = loadSolution(full);
     // whoever the ratings were made for, and whoever reviews on this computer
-    const reviewers = [loaded.ratings?.reviewer, resolveReviewer().reviewer].filter((name) => typeof name === 'string');
-    const left = uncheckedCases(loaded, readProvenance(fsReader(full)), reviewers);
+    const { root, reviewer } = resolveReviewer({ ratedFor: loaded.ratings?.reviewer });
+    const reviewers = [loaded.ratings?.reviewer, reviewer].filter((name) => typeof name === 'string');
+    const specialists = specialistsOf(root && reviewer ? readProfile(root, reviewer).text : '');
+    const left = uncheckedCases(loaded, readProvenance(fsReader(full)), { reviewers, specialists });
     for (const u of left) console.log(!u.ref ? u.why : `${u.ref}${u.of ? ` [of ${u.of}]` : ''}: ${u.why}`);
     if (left.length) console.error(`${left.length} to settle`);
     else console.log('NONE LEFT: the cases of everything a specialist decided have been checked');

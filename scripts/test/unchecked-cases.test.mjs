@@ -2,7 +2,7 @@
 // specialist, as they are now, before anything is built on them.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -18,8 +18,9 @@ const links = [];
 // the links go first, so that nothing deletes through one into the skill itself
 after(() => { for (const l of links) unlinkSync(l); for (const d of temps) rmSync(d, { recursive: true, force: true }); });
 
+const WHO = { reviewers: ['dana'], specialists: new Set(['security', 'test adequacy']) };
 const decided = { origin: 'specialist', specialist: 'security', decision: 'd' };
-const find = (entry, loaded = fixtureLoaded()) => uncheckedCases(loaded, { [ON]: entry });
+const find = (entry, loaded = fixtureLoaded()) => uncheckedCases(loaded, { [ON]: entry }, WHO);
 const checked = (of, over = {}) => ({ ...decided, 'cases-checked': { by: 'test-adequacy', outcome: 'adequate', of, ...over } });
 
 test('only what a specialist decided or agreed with needs it', () => {
@@ -61,13 +62,24 @@ test('cases settled by the reviewer need their words', () => {
   const [{ of }] = find(decided);
   for (const over of [{}, { quote: '' }, { quote: '  ' }, { quote: null }, { quote: true }]) {
     for (const by of ['reviewer', 'Reviewer', 'the reviewer', 'reviewer (dana)', 'test-adequacy, for the reviewer', 'the person', 'dana', 'Dana Example']) {
-      const [left] = uncheckedCases(fixtureLoaded(), { [ON]: checked(of, { by, ...over }) }, ['dana']);
+      const [left] = uncheckedCases(fixtureLoaded(), { [ON]: checked(of, { by, ...over }) }, WHO);
       assert.match(left?.why ?? 'none', /the reviewer.*no quote/, by);
     }
   }
-  const all = (by, quote) => uncheckedCases(fixtureLoaded(), { [ON]: checked(of, { by, quote }) }, ['dana']);
+  const all = (by, quote) => uncheckedCases(fixtureLoaded(), { [ON]: checked(of, { by, quote }) }, WHO);
   assert.deepEqual(all('dana', 'fine as they are'), []);
-  assert.deepEqual(all('bandana-tests'), [], 'a name that only holds the letters');
+  assert.match(all('bandana-tests')[0].why, /neither the reviewer nor a specialist/, 'a name that only holds the letters');
+});
+
+test("only the reviewer and the specialists their profile names can have checked cases", () => {
+  const [{ of }] = find(decided);
+  for (const by of ['opus', 'the session that wrote the plan', 'test-adequacy-2', 'somebody', 'naming']) {
+    for (const quote of [undefined, 'fine']) assert.match(find(checked(of, { by, quote }))[0]?.why ?? 'none', /neither the reviewer nor a specialist/, by);
+  }
+  for (const by of ['test-adequacy', 'Test adequacy', 'Specialist agent: test adequacy']) {
+    assert.deepEqual(find(checked(of, { by })), [], by);
+    assert.match(find(checked('other', { by }))[0].why, /changed since/);
+  }
 });
 
 test("the plan's author cannot have checked its cases, whatever it quotes", () => {
@@ -79,7 +91,7 @@ test("the plan's author cannot have checked its cases, whatever it quotes", () =
 
 test('a decided entry that matches no requirement is reported, not skipped', () => {
   const l = fixtureLoaded();
-  const all = (record) => uncheckedCases(l, record).map((u) => [u.ref, u.why]);
+  const all = (record) => uncheckedCases(l, record, WHO).map((u) => [u.ref, u.why]);
   for (const key of ['requirements.remind.no-such-file', 'other-plan:requirements.remind.after-a-week', 'requirement.remind.after-a-week']) {
     const got = all({ [key]: decided });
     assert.equal(got.length, 1, key);
@@ -112,7 +124,10 @@ test('the command: 1 while any is left, 0 when none is, 2 with no record, and ne
   const ratings = path.join(dir, 'review', 'attention.json');
   writeFileSync(ratings, JSON.stringify({ ...JSON.parse(readFileSync(ratings, 'utf8')), reviewer: 'dana' }));
   const record = path.join(dir, 'review', 'provenance.yaml');
-  const run = () => spawnSync(process.execPath, [SCRIPT, dir], { encoding: 'utf8' });
+  mkdirSync(path.join(dir, 'reviewers', 'dana'), { recursive: true });
+  writeFileSync(path.join(dir, 'reviewers', 'dana', 'profile.md'), '| Area | Specialist | Decides alone |\n| --- | --- | --- |\n| Tests | Specialist agent: test adequacy, then me | Cases only |\n');
+  const env = { ...process.env, REVIEWERS_ROOT: path.join(dir, 'reviewers'), REVIEWER: 'dana' };
+  const run = (more = {}) => spawnSync(process.execPath, [SCRIPT, dir], { encoding: 'utf8', env: { ...env, ...more } });
   rmSync(record, { force: true });
   assert.equal(run().status, 2);
   writeFileSync(record, stringify({ [ON]: decided }));
@@ -124,7 +139,7 @@ test('the command: 1 while any is left, 0 when none is, 2 with no record, and ne
   // the reviewer's own name, as the ratings or this computer's settings have it
   for (const by of ['dana', 'robin']) {
     writeFileSync(record, stringify({ [ON]: checked(of, { by }) }));
-    const named = spawnSync(process.execPath, [SCRIPT, dir], { encoding: 'utf8', env: { ...process.env, REVIEWER: 'robin' } });
+    const named = run({ REVIEWER: 'robin' });
     assert.equal(named.status, 1, by);
     assert.match(named.stdout, /the reviewer.*no quote/);
   }
@@ -132,12 +147,14 @@ test('the command: 1 while any is left, 0 when none is, 2 with no record, and ne
   const clear = run();
   assert.equal(clear.status, 0);
   assert.match(clear.stdout, /^NONE LEFT: /);
+  // without a profile nobody says who that is
+  assert.match(run({ REVIEWERS_ROOT: path.join(dir, 'nowhere') }).stdout, /neither the reviewer nor a specialist/);
   // started through a link to the skill's folder, as ~/.claude/skills is
   const link = path.join(dir, 'skill-link');
   symlinkSync(path.join(path.dirname(SCRIPT), '..'), link, 'junction');
   links.push(link);
-  const linked = spawnSync(process.execPath, [path.join(link, 'scripts', 'unchecked-cases.mjs'), dir], { encoding: 'utf8' });
+  const linked = spawnSync(process.execPath, [path.join(link, 'scripts', 'unchecked-cases.mjs'), dir], { encoding: 'utf8', env });
   assert.match(linked.stdout, /^NONE LEFT: /);
   writeFileSync(record, stringify({ [ON]: decided }));
-  assert.equal(spawnSync(process.execPath, [path.join(link, 'scripts', 'unchecked-cases.mjs'), dir], { encoding: 'utf8' }).status, 1);
+  assert.equal(spawnSync(process.execPath, [path.join(link, 'scripts', 'unchecked-cases.mjs'), dir], { encoding: 'utf8', env }).status, 1);
 });
