@@ -190,11 +190,10 @@ What it does with the person:
   whatever gives its reference. While any finding is open, or when
   nothing says that the plan was reviewed, all other new words are
   committed only once an agent that didn't write them has read them
-  for a weakness that is still there. So is what a finding names, once
-  the skill has marked it `fixed`, or left it as a small one. The
-  reviewer is never asked to read them, and is told what is held. If
-  the records can't be committed, because the folder isn't in git or
-  its rules keep them out, the person is told what has no history.
+  for a weakness that is still there. The reviewer is never asked to
+  read them, and is told what is held. If the records can't be
+  committed, because the folder isn't in git or its rules keep them
+  out, the person is told what has no history.
   @spec(partly: "spec-pipeline:requirements.review.decisions-kept")
 - `name-is-final`: the plan has a name in kebab-case, which other
   repositories use to refer to its items, as in
@@ -216,11 +215,15 @@ How the plan is checked:
   about each finding there, but its own mark settles none: a finding
   is settled when the next review no longer lists it, or, once marked
   `fixed` or `moot`, when the reviewer or a specialist who decides
-  alone has decided on it as it reads now. The same goes for the agent
-  that rates the plan's items, and for a specialist who decides alone.
-  Neither can choose its own model, so the skill names one when it
-  starts them, and tells whoever else starts the specialist which
-  model the plan was written on.
+  alone has decided on it. An agent that wrote neither the plan nor
+  the mark can confirm the mark too, against the plan as it is now.
+  Rewording the finding, or a later review that lists it, undoes
+  either. The agent that rates the plan's items, and a specialist who
+  decides alone, are also agents that didn't write the plan, on a
+  different model from its author's when one is available. Neither can
+  choose its own model, so the skill names one when it starts them,
+  and tells whoever else starts the specialist which model the plan
+  was written on.
   @spec(partly: "spec-pipeline:requirements.review.independent-of-author")
 - `review-ends`: a plan gets one review of the whole and, unless the
   fixes only made the wording clearer, one follow-up of what changed.
@@ -295,6 +298,15 @@ What happens after approval:
   `NONE LEFT`.
   @spec(partly: "spec-pipeline:requirements.integrations.wrong-plan-gets-fixed")
   @spec(partly: "spec-pipeline:requirements.test-cases.security-cases-checked")
+- `answers-later-stages`: whoever runs the later stages can ask for a
+  table of an approved plan's components, one line each: key, kind,
+  action, location and what it calls, and for a service the tool that
+  deploys it and the clients that will use it, where the plan names
+  them. They can also ask it to bring the files in `folder-guards` up
+  to its current version, `scripts/` included. Neither changes the
+  plan or shows a case.
+  @spec(partly: "spec-pipeline:requirements.integrations.problem-to-working-solution")
+  @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
 - `settles-failed-cases`: for a failed case the person decides whether
   the case, the statement or the code is wrong. They are shown the
   case, the statement and what happened, with a recommendation. If a
@@ -372,14 +384,14 @@ What its commands do:
 - `unchecked-cases`: `node <skill>/scripts/unchecked-cases.mjs
   <folder>` lists on stdout, by name, each requirement a specialist
   decided or agreed with whose cases haven't been checked as they are
-  now, and anything that could hide one. Cases recorded as settled by
-  the reviewer, by that word or by their name, count only with a quote
-  of what they said. A check recorded as made by the plan's author, or
-  by the specialist that decided the requirement, doesn't count. With
-  none it prints a line starting `NONE LEFT`; printing nothing means
-  that it didn't run. It exits 0 with none left, 1 with some, and 2
-  when it is called wrongly or can't read the plan, its presentation
-  or the record of where items came from.
+  now, and anything that could hide one. A check counts only when it
+  is recorded as made by the reviewer, by that word or by their name,
+  with a quote of what they said, or by a specialist that the
+  reviewer's profile names, other than the one that decided the
+  requirement. With none it prints a line starting `NONE LEFT`;
+  printing nothing means that it didn't run. It exits 0 with none
+  left, 1 with some, and 2 when it is called wrongly or can't read the
+  plan, its presentation or the record of where items came from.
   @spec(partly: "spec-pipeline:requirements.test-cases.security-cases-checked")
 - `commit-records`: `node <skill>/scripts/commit-records.mjs <folder>`
   commits the review records named in `keeps-decisions` and nothing
@@ -392,8 +404,8 @@ What its commands do:
   folder's doesn't have it, and leaves that change to be committed
   with the plan. An entry taken out of the file stays uncommitted.
   `--with-text` then commits what is still in it, if it reads as it
-  was shown and the same findings are open. The two can't be given
-  together. The records themselves are never changed.
+  was shown and no finding has come in or changed since. The two can't
+  be given together. The records themselves are never changed.
   A `HELD` line names an entry that is held, or how many in a file
   wait to be read, and why. It never gives their words, a name that
   isn't an item's reference included. A `NOTE` line says what to know
@@ -402,12 +414,12 @@ What its commands do:
   `review/findings.yaml` was deleted since the last run, in which case
   what it had open still holds. An `IGNORED` line names a record that
   git's rules keep out. With `--show-verdicts`, an `OPEN` line gives
-  each unsettled finding of the review, and the sum a decision on it
-  is recorded with. The last line starts `COMMITTED`, `UNCHANGED`,
-  `SHOWN`, or `NO-HISTORY` with the reason, and it exits 0. It exits 1
-  when it can't go on, such as when a record or the findings can't be
-  read, or a record has an anchor, a tag or the same key twice, and 2
-  when called wrongly.
+  each unsettled finding of the review, what it is marked as, and the
+  sum that a decision on it or a confirmation is recorded with. The
+  last line starts `COMMITTED`, `UNCHANGED`, `SHOWN`, or `NO-HISTORY`
+  with the reason, and it exits 0. It exits 1 when it can't go on,
+  such as when a record or the findings can't be read, or a record has
+  an anchor, a tag or the same key twice, and 2 when called wrongly.
   @spec(partly: "spec-pipeline:requirements.review.decisions-kept")
 - `review-server`: `node <skill>/scripts/review-server.mjs <folder>`
   serves the plan's review page, and its first line on stdout is
