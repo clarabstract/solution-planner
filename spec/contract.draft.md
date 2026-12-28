@@ -288,8 +288,9 @@ What happens after approval:
   the plan's own files, uncommitted until approved, after asking about
   any uncommitted work in them. Otherwise it is written as drafts
   beside them. So files in a folder in git can hold a change nobody
-  has approved, until it is committed. A key taken out is never used
-  again.
+  has approved, until it is committed. `write-slice` refuses while
+  they do, and `list-statements` says so. A key taken out is never
+  used again.
   @spec(partly: "spec-pipeline:requirements.integrations.wrong-plan-gets-fixed")
 - `reports-what-a-change-touches`: after a change it says which
   components need their contracts looked at again, which were held
@@ -355,9 +356,12 @@ What its commands do:
   `--component <key>` limits them to one component's. On Windows it is
   `list-requirement-statements.ps1`, with `-Component`. It needs
   nothing installed. A requirement it can't read is named on stderr,
-  without quoting it, and left out. It exits 0 when every statement
-  asked for was printed, 2 when called wrongly, an option it doesn't
-  know or an empty key included, and 1 otherwise.
+  without quoting it, and left out. When the plan is committed in git
+  and its approved files have uncommitted changes, it prints what they
+  say now, and a note on stderr that this may not be approved yet. It
+  exits 0 when every statement asked for was printed, 2 when called
+  wrongly, an option it doesn't know or an empty key included, and 1
+  otherwise.
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
   @spec(partly: "spec-pipeline:requirements.setup.any-computer")
 - `write-slice`: `sh <folder>/scripts/slice-component.sh <component
@@ -369,7 +373,9 @@ What its commands do:
   wrote the slice, and not 0 otherwise. A component the plan doesn't
   have, a package folder that doesn't exist or is inside the plan's
   folder, or a statement it can't read is refused, and an older slice
-  stays as it was.
+  stays as it was. So is any slice while the plan is committed in git
+  and its approved files have uncommitted changes, which may not be
+  approved: it can be written once they are committed or undone.
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
   @spec(partly: "spec-pipeline:requirements.integrations.problem-to-working-solution")
   @spec(partly: "spec-pipeline:requirements.setup.any-computer")

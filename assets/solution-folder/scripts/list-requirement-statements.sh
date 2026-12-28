@@ -8,7 +8,8 @@
 # .feature file only from its Feature line to the first keyword after it, so
 # cases can't reach the output. Problems are reported by key, never by quoting
 # the file. Drafts (.draft.feature, solution-spec.draft.yaml) aren't approved
-# yet and are skipped.
+# yet and are skipped. In a git folder, uncommitted changes in the files it
+# reads may not be approved either: it prints them, and says so on stderr.
 #
 # --yaml prints YAML keyed by group, then name, with each statement as a
 #   folded string, instead of one `group.name: statement` line each.
@@ -177,6 +178,21 @@ if [ -n "$yaml" ]; then
   printf '# Requirement statements of the %s solution, as its\n' "${name:-this}"
   printf '# statement script prints them. Statements only, never cases.\n'
   [ -n "$keys" ] || echo '{}'
+fi
+
+# Whether git shows uncommitted changes in the approved files under spec/. In
+# git, the planner changes those files before anyone has approved the change.
+# A plan that was never committed has nothing to compare with.
+has_uncommitted() {
+  command -v git >/dev/null 2>&1 || return 1
+  [ -n "$(git -C "$solution" ls-tree --name-only HEAD spec/solution-spec.yaml 2>/dev/null)" ] || return 1
+  git --no-optional-locks -C "$solution" status --porcelain --no-renames --untracked-files=all -- spec 2>/dev/null |
+    grep -E 'spec/(solution-spec\.yaml|model-providers/[^/]+\.yaml|requirements/[^/]+/[^/]+\.feature)"?$' |
+    grep -qv '\.draft\.'
+}
+
+if has_uncommitted; then
+  echo "Note: the plan's files have uncommitted changes, so what this prints may not be approved yet" >&2
 fi
 
 status=0

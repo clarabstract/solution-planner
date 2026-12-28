@@ -20,6 +20,9 @@
 # at the slice, adding the file or the line if needed. Only approved files are
 # read, never drafts, and no test case is read or written.
 #
+# In a git folder it refuses while those files have uncommitted changes, since
+# that is how a change nobody has approved yet looks there.
+#
 # The cut reads the spec by indentation, so components and connections must
 # be written in block style, as the planner writes them.
 
@@ -180,6 +183,22 @@ for ($i = 0; $i -lt $lines.Count; $i++) {
     } elseif ($s -cne 'components' -and $s -cne 'connections') {
         [void] $context.Append($lines[$i]).Append("`n")
     }
+}
+
+# Whether git shows uncommitted changes in the approved files under spec/. In
+# git, the planner changes those files before anyone has approved the change.
+# A plan that was never committed has nothing to compare with.
+function Test-Uncommitted {
+    $ErrorActionPreference = 'Continue'
+    if (-not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) { return $false }
+    if (-not (& git -C $solutionDir ls-tree --name-only HEAD spec/solution-spec.yaml 2>$null)) { return $false }
+    $changed = @(& git --no-optional-locks -C $solutionDir status --porcelain --no-renames --untracked-files=all -- spec 2>$null |
+        Where-Object { $_ -cmatch 'spec/(solution-spec\.yaml|model-providers/[^/]+\.yaml|requirements/[^/]+/[^/]+\.feature)"?$' -and $_ -cnotmatch '\.draft\.' })
+    return $changed.Count -gt 0
+}
+
+if (Test-Uncommitted) {
+    Fail "The approved plan's files have uncommitted changes, which may not be approved. Commit or undo them, then run this again. No slice was written"
 }
 
 $plan = Join-Path (Join-Path $packageDir 'spec') 'plan'

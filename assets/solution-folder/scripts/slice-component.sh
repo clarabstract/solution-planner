@@ -21,6 +21,9 @@
 # at the slice, adding the file or the line if needed. Only approved files are
 # read, never drafts, and no test case is read or written.
 #
+# In a git folder it refuses while those files have uncommitted changes, since
+# that is how a change nobody has approved yet looks there.
+#
 # The cut reads the spec by indentation, so components and connections must
 # be written in block style, as the planner writes them.
 
@@ -72,6 +75,22 @@ name=$(awk '
 ' "$spec")
 if ! printf '%s\n' "$name" | grep -Eq "$kebab"; then
   echo "spec/solution-spec.yaml needs a kebab-case solution: field" >&2
+  exit 1
+fi
+
+# Whether git shows uncommitted changes in the approved files under spec/. In
+# git, the planner changes those files before anyone has approved the change.
+# A plan that was never committed has nothing to compare with.
+has_uncommitted() {
+  command -v git >/dev/null 2>&1 || return 1
+  [ -n "$(git -C "$solution_dir" ls-tree --name-only HEAD spec/solution-spec.yaml 2>/dev/null)" ] || return 1
+  git --no-optional-locks -C "$solution_dir" status --porcelain --no-renames --untracked-files=all -- spec 2>/dev/null |
+    grep -E 'spec/(solution-spec\.yaml|model-providers/[^/]+\.yaml|requirements/[^/]+/[^/]+\.feature)"?$' |
+    grep -qv '\.draft\.'
+}
+
+if has_uncommitted; then
+  echo "The approved plan's files have uncommitted changes, which may not be approved. Commit or undo them, then run this again. No slice was written" >&2
   exit 1
 fi
 

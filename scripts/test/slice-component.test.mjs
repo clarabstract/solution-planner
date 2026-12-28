@@ -107,6 +107,60 @@ for (const shell of shells) {
     }
   });
 
+  test(`${shell.name}: uncommitted changes in a committed plan stop a slice, and are said with the statements`, { skip }, () => {
+    const { root, solution, pkg } = setUp();
+    const git = (...args) => {
+      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd: solution, encoding: 'utf8' });
+      assert.equal(r.status, 0, r.stderr);
+    };
+    const key = 'room-booking-service';
+    const slice = () => shell.run('slice-component', [key, pkg], solution);
+    const statements = () => shell.run('list-requirement-statements', [], solution);
+    const spec = path.join(solution, 'spec', 'solution-spec.yaml');
+    const feature = path.join(solution, 'spec', 'requirements', 'zz', 'added.feature');
+    const clean = (what) => {
+      const s = slice();
+      assert.equal(s.status, 0, `${what}: ${s.stderr}`);
+      assert.doesNotMatch(s.stderr + statements().stderr, /uncommitted/, what);
+    };
+    const changed = (what) => {
+      const before = read(path.join(pkg, 'spec', 'plan', 'room-booking', 'spec', 'solution-spec.yaml'));
+      const s = slice();
+      assert.equal(s.status, 1, what);
+      assert.match(s.stderr, /uncommitted changes.*No slice was written/, what);
+      assert.equal(s.stdout, '');
+      assert.equal(read(path.join(pkg, 'spec', 'plan', 'room-booking', 'spec', 'solution-spec.yaml')), before);
+      assert.deepEqual(readdirSync(path.join(pkg, 'spec', 'plan')), ['room-booking']);
+      const l = statements();
+      assert.equal(l.status, 0, l.stderr);
+      assert.match(l.stderr, /^Note: .*uncommitted changes/, what);
+      assert.notEqual(l.stdout, '');
+    };
+    try {
+      clean('outside git');
+      git('init', '-q');
+      clean('a plan never committed');
+      git('add', '.');
+      git('commit', '-qm', 'Plan');
+      clean('committed');
+      writeFileSync(path.join(solution, 'spec', 'solution-spec.draft.yaml'), 'solution: room-booking\n');
+      writeFileSync(path.join(solution, 'spec', 'other.txt'), 'x\n');
+      clean('only a draft and a file they never read');
+      const was = read(spec);
+      writeFileSync(spec, `${was}# changed\n`);
+      changed('the spec');
+      git('add', 'spec/solution-spec.yaml');
+      changed('staged');
+      git('commit', '-qm', 'Approved');
+      clean('approved');
+      mkdirSync(path.dirname(feature), { recursive: true });
+      writeFileSync(feature, 'Feature: zz.added\n  Something new.\n\n  Scenario: s\n    Given x\n');
+      changed('a new requirement');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test(`${shell.name}: an option it doesn't know is refused, printing no statement`, { skip }, () => {
     const { root, solution } = setUp();
     try {

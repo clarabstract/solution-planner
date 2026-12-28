@@ -6,7 +6,9 @@
 # under the folder above this script, and reads each .feature file only from
 # its Feature line to the first keyword after it, so cases can't reach the
 # output. Drafts (.draft.feature, solution-spec.draft.yaml) aren't approved
-# yet and are skipped. Problems are reported by key, never by quoting the
+# yet and are skipped. In a git folder, uncommitted changes in the files it
+# reads may not be approved either: it prints them, and says so on stderr.
+# Problems are reported by key, never by quoting the
 # file.
 #
 # -Yaml prints YAML keyed by group, then name, with each statement as a
@@ -200,6 +202,22 @@ if ($Yaml) {
     [Console]::Out.Write("# Requirement statements of the $name solution, as its`n")
     [Console]::Out.Write("# statement script prints them. Statements only, never cases.`n")
     if ($sorted.Count -eq 0) { [Console]::Out.Write("{}`n") }
+}
+
+# Whether git shows uncommitted changes in the approved files under spec/. In
+# git, the planner changes those files before anyone has approved the change.
+# A plan that was never committed has nothing to compare with.
+function Test-Uncommitted {
+    $ErrorActionPreference = 'Continue'
+    if (-not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) { return $false }
+    if (-not (& git -C $solution ls-tree --name-only HEAD spec/solution-spec.yaml 2>$null)) { return $false }
+    $changed = @(& git --no-optional-locks -C $solution status --porcelain --no-renames --untracked-files=all -- spec 2>$null |
+        Where-Object { $_ -cmatch 'spec/(solution-spec\.yaml|model-providers/[^/]+\.yaml|requirements/[^/]+/[^/]+\.feature)"?$' -and $_ -cnotmatch '\.draft\.' })
+    return $changed.Count -gt 0
+}
+
+if (Test-Uncommitted) {
+    [Console]::Error.WriteLine("Note: the plan's files have uncommitted changes, so what this prints may not be approved yet")
 }
 
 $status = 0
