@@ -135,7 +135,8 @@ What it does with the person:
   specialist when the reviewer's profile names one that decides alone,
   and otherwise for the person. What the plan does for people, how
   they use it and how it is designed are always the person's to
-  decide. Whatever waits, the rest carries on.
+  decide, which raises the rating of a question that touches them.
+  Whatever waits, the rest carries on.
   @spec(partly: "spec-pipeline:requirements.review.waits-only-where-needed")
 - `explains-on-a-page`: the reviewer decides on a web page made from
   the plan's files, and gets its address. They can accept, overrule,

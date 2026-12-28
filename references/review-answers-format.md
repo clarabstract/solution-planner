@@ -25,7 +25,7 @@ node scripts/review-server.mjs revising <solution folder> [--minutes n]
 node scripts/review-server.mjs revised <solution folder>
 ```
 
-The planner runs `revising` before its first edit to a plan under review and `revised` once its edits are done and the checks pass. Neither needs the server running.
+The planner runs `revising` before its first edit to a plan under review and `revised` once its edits are done, the checks pass and what changed is rated. The ratings aren't part of the copy, so it runs `revised` right after the rating. Neither needs the server running.
 
 - **`revising`** copies the spec and its draft, the requirement files and the presentation to `review/revising-snapshot/` and writes the mark, `review/revising.json`. While the mark holds, the page, the targets saves are checked against and the `reply` and `outcome` commands all use the copy, and the page says "The planner is revising the plan. You are seeing the version from before the revision." A woken answerer is told to read the copy.
 - **`revised`** removes the mark, then the copy, and prints the check results of the files as they are. It exits 1 when the revised plan can't be read.
