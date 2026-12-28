@@ -299,20 +299,64 @@ const sumOf = (dir) => /^OPEN finding:hole \[of ([\w-]{16})\]/m.exec(run(dir, '-
 test("the planner's own mark settles nothing, whatever the rating or an answer says", (t) => {
   const rated = (level) => ({ 'review/findings-attention.json': { items: { 'finding:hole': { level } } } });
   const answer = (e) => ({ [ANSWERS]: { answers: [e] } });
-  const outright = [[{}], [{ status: 'moot' }], [{ status: 'moot' }, rated('skip')], [{ status: 'not-fixed' }], [{ status: 'logged' }], [{}, answer({ finding: 'hole', verdict: 'accept', status: 'fixed', 'verdict-of': OLD })]];
-  // what it says it fixed, or left as a small one, waits for another agent instead
-  const wait = [[{ status: 'fixed' }], [{ status: 'fixed' }, rated('skip')], [{ status: 'logged', severity: 'low' }], [{ status: 'fixed' }, answer({ at: 'findings', verdict: 'accept', 'verdict-of': { hole: OLD } })]];
-  for (const [cases, there] of [[outright, false], [wait, true]]) {
-    for (const [mark, more = {}] of cases) {
-      const what = JSON.stringify([mark, more]);
-      const dir = plan(t, { ...about, ...more, 'review/findings.yaml': reviewed([weak(mark)]) });
-      const r = run(dir);
-      assert.match(r.stdout, there ? /^HELD review\/provenance\.yaml 1 entry/m : /^HELD review\/provenance\.yaml requirements\.book\.confirm/m, what);
+  const outright = [[{}], [{ status: 'not-fixed' }], [{ status: 'logged' }], [{}, answer({ finding: 'hole', verdict: 'accept', status: 'fixed', 'verdict-of': OLD })]];
+  // what it marked is shown for another agent to confirm, and held till then
+  const mark = [[{ status: 'fixed' }], [{ status: 'moot' }], [{ status: 'moot' }, rated('skip')], [{ status: 'logged', severity: 'low' }], [{ status: 'fixed' }, answer({ at: 'findings', verdict: 'accept', 'verdict-of': { hole: OLD } })]];
+  for (const [cases, shown] of [[outright, false], [mark, true]]) {
+    for (const [over, more = {}] of cases) {
+      const what = JSON.stringify([over, more]);
+      const dir = plan(t, { ...about, ...more, 'review/findings.yaml': reviewed([weak(over)]) });
+      const r = run(dir, '--show-verdicts');
+      assert.equal(/WORDS/.test(r.stdout), shown, what);
+      assert.match(r.stdout, shown ? /^OPEN finding:hole \[of [\w-]{16}\] marked \w+, not confirmed$/m : /^OPEN finding:hole \[of [\w-]{16}\]$/m, what);
+      assert.match(run(dir, '--with-text').stdout, shown ? /^HELD review\/provenance\.yaml requirements\.book\.confirm \(nobody has confirmed/m : /^HELD review\/provenance\.yaml requirements\.book\.confirm \(an open finding/m, what);
       assert.doesNotMatch(history(dir), /WORDS/, what);
-      commitAll(dir);
-      assert.equal(/WORDS/.test(history(dir)), there, what);
     }
   }
+});
+
+test('the reading agent settles a marked finding by confirming its mark, till the finding is reworded or reviewed again', (t) => {
+  const confirmed = (dir, over = {}) => write(dir, DECISIONS, { 'finding:hole': { 'outcome-confirmed': { by: 'reading-agent', status: 'fixed', of: sumOf(dir), ...over } } });
+  const start = (status = 'fixed', more = {}) => plan(t, { ...about, 'review/findings.yaml': reviewed([weak({ status, ...more })]) });
+  for (const [status, more] of [['fixed'], ['moot'], ['logged', { severity: 'low' }]]) {
+    const dir = start(status, more);
+    confirmed(dir, { status });
+    assert.match(run(dir, '--with-text').stdout, /^COMMITTED/m, status);
+    assert.match(inGit(dir, PROVENANCE), /WORDS/);
+    // and what is written later doesn't wait for anybody
+    write(dir, PROVENANCE, { 'notes.a': { origin: 'own', background: 'LATER' } });
+    assert.match(run(dir).stdout, /^COMMITTED \w+ review\/provenance\.yaml\n$/, status);
+  }
+  // not by the planner, under another mark, or on another wording
+  for (const over of [{ by: 'planner' }, { by: 'the session that wrote the plan' }, { by: undefined }, { status: 'moot' }, { of: OLD }, { of: undefined }]) {
+    const dir = start();
+    confirmed(dir, over);
+    assert.match(run(dir).stdout, /^HELD/m, JSON.stringify(over));
+  }
+  const unmarked = start(undefined);
+  confirmed(unmarked, { status: undefined });
+  assert.match(run(unmarked).stdout, /^HELD/m);
+  for (const later of [reviewed([weak({ status: 'fixed', text: 'Something else is off.' })]), { ...reviewed([weak({ status: 'fixed' })]), reviewed: { commit: 'def5678', date: '2026-12-02' } }]) {
+    const dir = start();
+    confirmed(dir);
+    write(dir, 'review/findings.yaml', later);
+    assert.match(run(dir).stdout, /^HELD/m);
+    assert.doesNotMatch(history(dir), /WORDS/);
+  }
+});
+
+test('confirming one of two findings lets in what was shown, but not what the other holds', (t) => {
+  const own = (added) => ({ origin: 'own', added });
+  const dir = plan(t, {
+    'review/findings.yaml': reviewed([weak({ status: 'moot' }), weak({ id: 'other', breaks: 'x:requirements.pay.once' })]),
+    [PROVENANCE]: { 'requirements.book.confirm': own('ONE'), 'requirements.pay.once': own('TWO'), 'notes.a': own('THREE') },
+  });
+  const r = run(dir, '--show-verdicts');
+  assert.match(r.stdout, /ONE/);
+  assert.doesNotMatch(r.stdout, /TWO/);
+  write(dir, DECISIONS, { 'finding:hole': { 'outcome-confirmed': { by: 'reading-agent', status: 'moot', of: /finding:hole \[of (.{16})\]/.exec(r.stdout)[1] } } });
+  assert.match(run(dir, '--with-text').stdout, /^HELD review\/provenance\.yaml requirements\.pay\.once/m);
+  assert.deepEqual(Object.keys(parse(inGit(dir, PROVENANCE))), ['requirements.book.confirm', 'notes.a']);
 });
 
 test('a finding is settled once a later review no longer lists it', (t) => {

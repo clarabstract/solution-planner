@@ -17,12 +17,13 @@
 //   review's own, lists that isn't settled (see `settled` below), or lists as
 //   not checked: that review isn't finished.
 // - While anything is open, all other new written words wait until an agent
-//   that didn't write them has read them. So does an entry about what a
-//   finding names once the planner has marked that finding fixed.
+//   that didn't write them has read them. That agent also confirms what the
+//   planner marked a finding of the review as, which settles it. So the
+//   entries such a finding holds are shown to it with the rest.
 //     --show-verdicts   puts them in review/shown-words.yaml, which git
 //                       ignores, prints them, and commits nothing
 //     --with-text       commits those that still read as they were shown,
-//                       if what is open is still what it was then
+//                       if nothing has been opened since
 //   Without a review/findings.yaml that says when the review was done, nothing
 //   tells whether one found something, so then all written words wait too. If
 //   it was there at the last run, what was open then still holds.
@@ -43,7 +44,8 @@
 // waiting to be read), an IGNORED line for each record the repository's
 // ignore rules keep out, and NOTE lines. Only --show-verdicts prints words,
 // and an OPEN line for each finding of the review that isn't settled, with
-// the sum of its wording, which a decision on it records as its `of`.
+// the sum of its wording, which a decision on it, or the confirmation of
+// its mark, records as its `of`.
 // Exits 0, 1 when it can't go on (nothing is committed), 2 for a wrong call.
 
 import { execFileSync } from 'node:child_process';
@@ -277,11 +279,17 @@ function wordingSum({ status: _s, outcome: _o, ...finding }, reviewed) {
 }
 
 // Whether a finding the review lists is dealt with (SKILL.md, "The findings
-// file"). The planner's `fixed` or `moot` isn't enough by itself: the person,
-// or a specialist that decides alone, has to have decided on it as it reads
-// now. Otherwise only the next review settles it, by not listing it again.
+// file"). What the planner marked it as isn't enough by itself: the agent that
+// reads the words has to have confirmed that mark, or the person, or a
+// specialist that decides alone, has to have decided on it, as it reads now.
+// Otherwise only the next review settles it, by not listing it again.
+const marked = ({ status, severity }) => ['fixed', 'moot'].includes(status) || (status === 'logged' && severity === 'low');
 function settled(finding, of, decision, alone) {
-  if (!['fixed', 'moot'].includes(finding.status) || !isObject(decision) || decision.of !== of) return false;
+  if (!marked(finding) || !isObject(decision)) return false;
+  const confirmed = decision['outcome-confirmed'];
+  // one name only, so that the planner can't pass under another
+  if (isObject(confirmed) && confirmed.by === 'reading-agent' && confirmed.status === finding.status && confirmed.of === of) return true;
+  if (finding.status === 'logged' || decision.of !== of) return false;
   if (decision.origin === 'told') return typeof decision.quote === 'string' && decision.quote.trim() !== '';
   return decision.origin === 'specialist' && alone().has(specialistKey(decision.specialist));
 }
@@ -304,9 +312,9 @@ function traceFile(dir) {
   return path.resolve(dir, must(dir, ['rev-parse', '--git-path', `solution-planner/${name}.json`]).trim());
 }
 
-// { open: [{ id, refs, fixed, of, text }], unknown }: what is open, and, when
-// there may be more that nothing here lists, why. `fixed`: the planner says
-// so, or left it as a small one, and nobody has confirmed it.
+// { open: [{ id, refs, mark, of, text }], unknown }: what is open, and, when
+// there may be more that nothing here lists, why. `mark`: what the planner
+// marked it as, which nobody has confirmed.
 function openFindings(dir) {
   const open = [];
   const folder = path.join(dir, 'findings');
@@ -335,7 +343,7 @@ function openFindings(dir) {
   let alone;
   const left = findings.map((f) => ({ f, of: wordingSum(f, reviewed) }))
     .filter(({ f, of }) => !settled(f, of, decisions[`finding:${f.id}`], () => (alone ??= deciders(dir))))
-    .map(({ f, of }) => ({ id: String(f.id), refs: refsIn(stringify(f)), fixed: f.status === 'fixed' || (f.status === 'logged' && f.severity === 'low'), of, text: stringify(f) }));
+    .map(({ f, of }) => ({ id: String(f.id), refs: refsIn(stringify(f)), mark: marked(f) ? f.status : undefined, of, text: stringify(f) }));
   // as open as a finding, until a review has checked it
   for (const u of unchecked) left.push({ id: null, refs: refsIn(stringify(u)), text: stringify(u) });
   fs.mkdirSync(path.dirname(trace), { recursive: true });
@@ -407,10 +415,10 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
   const plan = planItems(dir);
   const { open, unknown, deleted } = openFindings(dir);
   if (deleted) notes.push(`NOTE ${unknown}: what it had open then still holds, until a review writes a new one`);
-  // what was shown was read beside the findings open then
-  const beside = contentHash([open, unknown]);
+  // what was shown was read beside what was open then, and maybe settled since
+  const beside = [...open.map((f) => contentHash([f.id, f.text])), ...(unknown ? [contentHash(unknown)] : [])];
   const shownBefore = mapping(dir, SHOWN);
-  const read = (file, name) => (shownBefore.beside === beside ? shownBefore[file]?.[name] : undefined);
+  const read = (file, name) => (beside.every((sum) => shownBefore.beside?.includes(sum)) ? shownBefore[file]?.[name] : undefined);
   const toRead = {};
   const records = [];
   for (const record of RECORDS) {
@@ -442,7 +450,8 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
         continue;
       }
       const on = findingsOn(open, plan, name, entry);
-      const why = on.some((f) => !f.fixed);
+      const confirmable = on.length > 0 && on.every((f) => f.mark);
+      const why = on.length > 0 && !(show && confirmable);
       const waits = (on.length || ((open.length || unknown) && hasWords(plan, name, entry)))
         && !(withText && same(read(file, name), entry.value));
       if (!why && !waits) {
@@ -451,7 +460,7 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
       }
       whole = false;
       if (before && name !== COMMENTS) keep.set(name, before.value);
-      if (why) notes.push(`HELD ${file} ${called(plan, name, entry)} (an open finding is about this)`);
+      if (why) notes.push(`HELD ${file} ${called(plan, name, entry)} (${confirmable ? `nobody has confirmed what a finding about this is marked: run --show-verdicts, and have ${READER} do it` : 'an open finding is about this'})`);
       else {
         unread += 1;
         (toRead[file] ??= {})[name] = entry.value;
@@ -468,7 +477,7 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
   }
 
   if (show) {
-    for (const f of open) if (f.of) notes.push(`OPEN finding:${f.id} [of ${f.of}]${f.fixed ? ' (not confirmed yet)' : ''}`);
+    for (const f of open) if (f.of) notes.push(`OPEN finding:${f.id} [of ${f.of}]${f.mark ? ` marked ${f.mark}, not confirmed` : ''}`);
     if (Object.keys(toRead).length) notes.push(`NOTE ${unknown ?? 'a finding is open'}: have ${READER} read these words for a weakness that is still there, before you run --with-text`);
     const file = path.join(dir, SHOWN);
     if (!Object.keys(toRead).length) {
@@ -477,7 +486,7 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
     }
     ignoreShown(dir, notes);
     const words = stringify(toRead, { lineWidth: 0, aliasDuplicateObjects: false });
-    fs.writeFileSync(file, `# What commit-records.mjs would commit with --with-text. Never checked in.\nbeside: ${beside}\n${words}`);
+    fs.writeFileSync(file, `# What commit-records.mjs would commit with --with-text. Never checked in.\nbeside: [${beside.join(', ')}]\n${words}`);
     return { status: 'SHOWN', detail: `${SHOWN} (nothing was committed)`, notes, words };
   }
 
