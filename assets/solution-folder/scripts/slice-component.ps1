@@ -55,115 +55,117 @@ function Fail([string] $Message, [int] $Code = 1) {
     exit $Code
 }
 
-if (-not $Component -or -not $Package) {
-    Fail 'Usage: powershell -ExecutionPolicy Bypass -File scripts\slice-component.ps1 <component key> <package folder>' 2
-}
-
-$kebab = '^[a-z][a-z0-9]*(-[a-z0-9]+)*$'
-if ($Component -cnotmatch $kebab) {
-    Fail 'The component key must be kebab-case, such as billing-service' 2
-}
-if (-not (Test-Path -LiteralPath $Package -PathType Container)) {
-    Fail "No package folder at $Package"
-}
-
-$utf8 = New-Object System.Text.UTF8Encoding($false)
-$scripts = $PSScriptRoot
-$solutionDir = [System.IO.Path]::GetFullPath((Split-Path -Parent $scripts))
-$packageDir = [System.IO.Path]::GetFullPath((Resolve-Path -LiteralPath $Package).ProviderPath)
-
-$sep = [System.IO.Path]::DirectorySeparatorChar
-if (($packageDir.TrimEnd($sep) + $sep).StartsWith($solutionDir.TrimEnd($sep) + $sep, [StringComparison]::OrdinalIgnoreCase)) {
-    Fail "The package folder is inside the solution folder; a slice goes in the component's own package"
-}
-
-function Get-Indent([string] $Line) {
-    return $Line.Length - $Line.TrimStart(' ').Length
-}
-
-# A scalar written plainly or quoted, without a trailing comment.
-function Get-Plain([string] $Value) {
-    return ($Value -replace '[ \t]+#.*$', '').Trim().Trim('"', "'")
-}
-
-# The lines of a text file, without a byte order mark or carriage returns.
-function Read-Lines([string] $Path) {
-    $text = [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8)
-    $text = $text.TrimStart([char]0xFEFF) -replace "`r", ''
-    if ($text.EndsWith("`n")) { $text = $text.Substring(0, $text.Length - 1) }
-    if ($text -eq '') { return ,@() }
-    return ,($text -split "`n")
-}
-
-# What git says of the approved files under spec/, in a word. In git, the
-# planner changes those files before anyone has approved the change.
-#   outside      not in a git folder, or one with no commit yet
-#   untracked    this folder's spec isn't in the last commit
-#   clean, changed
-#   unreadable   git isn't there, or can't read its own repository
-function Get-PlanState {
-    $ErrorActionPreference = 'Continue'
-    $readable = $false
-    if (Get-Command git -CommandType Application -ErrorAction SilentlyContinue) {
-        [void] (& git -C $solutionDir rev-parse --git-dir 2>$null)
-        $readable = $LASTEXITCODE -eq 0
-    }
-    if (-not $readable) {
-        $at = [System.IO.Path]::GetFullPath($solutionDir)
-        while ($at -and -not (Test-Path -LiteralPath ([System.IO.Path]::Combine($at, '.git')))) {
-            $at = [System.IO.Path]::GetDirectoryName($at)
-        }
-        if ($at) { return 'unreadable' }
-        return 'outside'
-    }
-    [void] (& git -C $solutionDir rev-parse -q --verify HEAD 2>$null)
-    if ($LASTEXITCODE -ne 0) {
-        $any = & git -C $solutionDir rev-list -n 1 --all 2>$null
-        if ($LASTEXITCODE -eq 0 -and -not $any) { return 'outside' }
-        return 'unreadable'
-    }
-    $committed = & git -C $solutionDir ls-tree --name-only HEAD spec/solution-spec.yaml 2>$null
-    if ($LASTEXITCODE -ne 0) { return 'unreadable' }
-    if (-not $committed) { return 'untracked' }
-    $status = @(& git --no-optional-locks -C $solutionDir status --porcelain --no-renames --untracked-files=all -- spec 2>$null)
-    if ($LASTEXITCODE -ne 0) { return 'unreadable' }
-    $changed = @($status | Where-Object { $_ -cmatch 'spec/(solution-spec\.yaml|model-providers/[^/]+\.yaml|requirements/[^/]+/[^/]+\.feature)"?$' -and $_ -cnotmatch '\.draft\.(yaml|feature)"?$' })
-    if ($changed.Count -gt 0) { return 'changed' }
-    return 'clean'
-}
-
-# Writes the committed files to $committed: here and not in the system's
-# temporary folder, because they hold test cases, and ignored before the first
-# one is in. Through an index of their own, because git archive leaves out what
-# .gitattributes says to. Says whether it could.
-function Write-Committed {
-    $ErrorActionPreference = 'Continue'
-    if (Test-Path -LiteralPath $committed) { Remove-Item -LiteralPath $committed -Recurse -Force }
-    $files = Join-Path $committed 'spec'
-    foreach ($folder in @($files, (Join-Path $committed 'scripts'))) { [void] [System.IO.Directory]::CreateDirectory($folder) }
-    [System.IO.File]::WriteAllText((Join-Path $committed '.gitignore'), "*`n", $utf8)
-    Copy-Item -LiteralPath (Join-Path $scripts 'list-requirement-statements.ps1') -Destination (Join-Path $committed 'scripts')
-    $was = $env:GIT_INDEX_FILE
-    $env:GIT_INDEX_FILE = Join-Path $committed 'index'
-    try {
-        [void] (& git -C $solutionDir read-tree HEAD:./spec 2>$null)
-        if ($LASTEXITCODE -ne 0) { return $false }
-        [void] (& git -C $solutionDir "--work-tree=$files" checkout-index -a 2>$null)
-        return $LASTEXITCODE -eq 0
-    } finally {
-        $env:GIT_INDEX_FILE = $was
-    }
-}
-
-# A run that was killed leaves its folder of committed files. One that old
-# isn't in use: a slice takes seconds.
-Get-ChildItem -LiteralPath $solutionDir -Directory -Force -Filter '.committed.*' |
-    Where-Object { $_.LastWriteTime -lt (Get-Date).AddMinutes(-10) } |
-    ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
-
-$source = $solutionDir
 # finally, because nothing else runs on Ctrl+C.
 try {
+    if (-not $Component -or -not $Package) {
+        Fail 'Usage: powershell -ExecutionPolicy Bypass -File scripts\slice-component.ps1 <component key> <package folder>' 2
+    }
+
+    $kebab = '^[a-z][a-z0-9]*(-[a-z0-9]+)*$'
+    if ($Component -cnotmatch $kebab) {
+        Fail 'The component key must be kebab-case, such as billing-service' 2
+    }
+    if (-not (Test-Path -LiteralPath $Package -PathType Container)) {
+        Fail "No package folder at $Package"
+    }
+
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    $scripts = $PSScriptRoot
+    $solutionDir = [System.IO.Path]::GetFullPath((Split-Path -Parent $scripts))
+    $packageDir = [System.IO.Path]::GetFullPath((Resolve-Path -LiteralPath $Package).ProviderPath)
+
+    $sep = [System.IO.Path]::DirectorySeparatorChar
+    if (($packageDir.TrimEnd($sep) + $sep).StartsWith($solutionDir.TrimEnd($sep) + $sep, [StringComparison]::OrdinalIgnoreCase)) {
+        Fail "The package folder is inside the solution folder; a slice goes in the component's own package"
+    }
+
+    function Get-Indent([string] $Line) {
+        return $Line.Length - $Line.TrimStart(' ').Length
+    }
+
+    # A scalar written plainly or quoted, without a trailing comment.
+    function Get-Plain([string] $Value) {
+        return ($Value -replace '[ \t]+#.*$', '').Trim().Trim('"', "'")
+    }
+
+    # The lines of a text file, without a byte order mark or carriage returns.
+    function Read-Lines([string] $Path) {
+        $text = [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8)
+        $text = $text.TrimStart([char]0xFEFF) -replace "`r", ''
+        if ($text.EndsWith("`n")) { $text = $text.Substring(0, $text.Length - 1) }
+        if ($text -eq '') { return ,@() }
+        return ,($text -split "`n")
+    }
+
+    # What git says of the approved files under spec/, in a word. In git, the
+    # planner changes those files before anyone has approved the change.
+    #   outside      not in a git folder, or one with no commit yet
+    #   untracked    this folder's spec isn't in the last commit
+    #   clean, changed
+    #   unreadable   git isn't there, or can't read its own repository
+    function Get-PlanState {
+        $ErrorActionPreference = 'Continue'
+        $readable = $false
+        if (Get-Command git -CommandType Application -ErrorAction SilentlyContinue) {
+            [void] (& git -C $solutionDir rev-parse --git-dir 2>$null)
+            $readable = $LASTEXITCODE -eq 0
+        }
+        if (-not $readable) {
+            $at = [System.IO.Path]::GetFullPath($solutionDir)
+            while ($at -and -not (Test-Path -LiteralPath ([System.IO.Path]::Combine($at, '.git')))) {
+                $at = [System.IO.Path]::GetDirectoryName($at)
+            }
+            if ($at) { return 'unreadable' }
+            return 'outside'
+        }
+        [void] (& git -C $solutionDir rev-parse -q --verify HEAD 2>$null)
+        if ($LASTEXITCODE -ne 0) {
+            $any = & git -C $solutionDir rev-list -n 1 --all 2>$null
+            if ($LASTEXITCODE -eq 0 -and -not $any) { return 'outside' }
+            return 'unreadable'
+        }
+        $committed = & git -C $solutionDir ls-tree --name-only HEAD spec/solution-spec.yaml 2>$null
+        if ($LASTEXITCODE -ne 0) { return 'unreadable' }
+        if (-not $committed) { return 'untracked' }
+        $status = @(& git --no-optional-locks -C $solutionDir status --porcelain --no-renames --untracked-files=all -- spec 2>$null)
+        if ($LASTEXITCODE -ne 0) { return 'unreadable' }
+        $changed = @($status | Where-Object { $_ -cmatch 'spec/(solution-spec\.yaml|model-providers/[^/]+\.yaml|requirements/[^/]+/[^/]+\.feature)"?$' -and $_ -cnotmatch '\.draft\.(yaml|feature)"?$' })
+        if ($changed.Count -gt 0) { return 'changed' }
+        return 'clean'
+    }
+
+    # Writes the committed files to $committed: here and not in the system's
+    # temporary folder, because they hold test cases, and ignored before the first
+    # one is in. Through an index of their own, because git archive leaves out what
+    # .gitattributes says to. Says whether it could.
+    function Write-Committed {
+        $ErrorActionPreference = 'Continue'
+        if (Test-Path -LiteralPath $committed) { Remove-Item -LiteralPath $committed -Recurse -Force }
+        $files = Join-Path $committed 'spec'
+        foreach ($folder in @($files, (Join-Path $committed 'scripts'))) { [void] [System.IO.Directory]::CreateDirectory($folder) }
+        [System.IO.File]::WriteAllText((Join-Path $committed '.gitignore'), "*`n", $utf8)
+        Copy-Item -LiteralPath (Join-Path $scripts 'list-requirement-statements.ps1') -Destination (Join-Path $committed 'scripts')
+        $was = $env:GIT_INDEX_FILE
+        $env:GIT_INDEX_FILE = Join-Path $committed 'index'
+        try {
+            [void] (& git -C $solutionDir read-tree HEAD:./spec 2>$null)
+            if ($LASTEXITCODE -ne 0) { return $false }
+            # As committed: the .gitattributes above spec/ isn't in this index, so
+            # git would go by this computer's own setting for line ends.
+            [void] (& git -c core.autocrlf=false -C $solutionDir "--work-tree=$files" checkout-index -a 2>$null)
+            return $LASTEXITCODE -eq 0
+        } finally {
+            $env:GIT_INDEX_FILE = $was
+        }
+    }
+
+    # A run that was killed leaves its folder of committed files. One that old
+    # isn't in use: a slice takes seconds.
+    Get-ChildItem -LiteralPath $solutionDir -Directory -Force -Filter '.committed.*' |
+        Where-Object { $_.LastWriteTime -lt (Get-Date).AddMinutes(-10) } |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+
+    $source = $solutionDir
     switch (Get-PlanState) {
         'unreadable' { Fail "Git can't read the repository the plan is in, so there's no telling what is approved. Run git status in the plan's folder to see why. No slice was written" }
         'untracked' { [Console]::Error.WriteLine("Note: the plan isn't in its git repository's last commit, so the slice holds what's on disk, approved or not") }

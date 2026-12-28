@@ -16,7 +16,8 @@
 // takes as --wording.
 //
 // The sum is of all the item says, for a component also the statements of the
-// requirements it lists. It leaves out test cases, because correcting one
+// requirements it lists, and of the plan's stakes, because the rater judges
+// impact at those. It leaves out test cases, because correcting one
 // doesn't change a rating, and levels and where an item came from, because
 // recording a decision would undo the rating it is recorded with. Drafts stand
 // in for what they replace, as on the review page.
@@ -33,11 +34,12 @@ import { isObject, toList } from './util.mjs';
 const SECTIONS = { component: 'components', connection: 'connections', constraint: 'constraints', 'no-go': 'no-gos' };
 
 // Line breaks and spacing don't count, as in spec-component's goes-ahead.mjs.
-const sumOf = (said) => contentHash(JSON.stringify(said).replace(/(?:\s|\\+[nrt])+/g, ' '));
+const textSum = (said) => contentHash(JSON.stringify(said).replace(/(?:\s|\\+[nrt])+/g, ' '));
 
 /** The sum of every item and note, by the reference its rating has. */
 export function itemSums(loaded) {
   const { notes, items } = targetsOf(buildModel(loaded));
+  const sumOf = (said) => textSum([said ?? null, loaded.spec.stakes ?? null]);
   const statement = (key) => {
     const r = loaded.requirements.get(key);
     // never the parser's own message, which quotes the line
@@ -61,7 +63,7 @@ export function itemSums(loaded) {
 /** [{ ref, of, rated }] for each whose rating isn't of what it says now. */
 export function unratedItems(loaded) {
   const ratings = loaded.ratings?.items ?? {};
-  return [...itemSums(loaded)].filter(([ref, of]) => ratings[ref]?.of !== of).map(([ref, of]) => ({ ref, of, rated: Boolean(ratings[ref]) }));
+  return [...itemSums(loaded)].filter(([ref, of]) => !ratings[ref]?.level || ratings[ref].of !== of).map(([ref, of]) => ({ ref, of, rated: Boolean(ratings[ref]?.level) }));
 }
 
 function main(args) {

@@ -427,13 +427,14 @@ What its commands do:
   prints a line, `<ref> [of <sum>]`, for each item and note of the
   plan that has no rating made of what it says now. The sum is of its
   wording, for a component with the statements of the requirements it
-  lists, and never of a case, a level or where the item came from. The
-  rating carries the sum it was made of. One with another sum, or with
-  none, counts for nothing: the skill shows and goes ahead on no level
-  until this lists nothing. With `--all` it prints every item and
-  note, and exits 0. With nothing to rate it prints a line starting
-  `NONE LEFT`. It exits 0 then, 1 when there is something to rate, and
-  2 when it is called wrongly or can't read the plan or its ratings.
+  lists, and of the plan's `stakes`, and never of a case, a level or
+  where the item came from. The rating carries the sum it was made of.
+  One with another sum, or with none, counts for nothing: the skill
+  shows and goes ahead on no level until this lists nothing. With
+  `--all` it prints every item and note, and exits 0. With nothing to
+  rate it prints a line starting `NONE LEFT`. It exits 0 then, 1 when
+  there is something to rate, and 2 when it is called wrongly or can't
+  read the plan or its ratings.
   @spec(partly: "spec-pipeline:requirements.review.ratings-learn")
   @spec(partly: "spec-pipeline:requirements.review.independent-of-author")
 - `commit-records`: `node <skill>/scripts/commit-records.mjs <folder>`

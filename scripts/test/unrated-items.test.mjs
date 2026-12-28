@@ -36,6 +36,11 @@ test('new wording changes the sum of the item, and of a component responsible fo
   assert.deepEqual(changedBy((l) => { l.presentation.notes[0].text = 'Something else'; }), [`notes.${note.key}`]);
 });
 
+test('new stakes change every sum, and a new problem none', () => {
+  assert.deepEqual(changedBy((l) => { l.spec.stakes = 'People get hurt'; }), [...before.keys()].sort());
+  assert.deepEqual(changedBy((l) => { l.spec.problem = 'Something else'; }), []);
+});
+
 test('test cases, levels, spacing and where an item came from do not', () => {
   assert.deepEqual(changedBy((l) => {
     assert.ok(requirement(l).items.length);
@@ -54,7 +59,8 @@ test('a rating with no sum, or of another text, counts for nothing', () => {
   delete items['notes.no-sms'].of;
   items['requirements.remind.after-a-week'].of = 'another';
   delete items['solution-spec.no-gos.taking-payment'];
-  assert.deepEqual(unratedItems(loaded).map((u) => [u.ref, u.rated]).sort(), [['notes.no-sms', true], ['requirements.remind.after-a-week', true], ['solution-spec.no-gos.taking-payment', false]]);
+  delete items['solution-spec.no-gos.multiple-contacts'].level;
+  assert.deepEqual(unratedItems(loaded).map((u) => [u.ref, u.rated]).sort(), [['notes.no-sms', true], ['requirements.remind.after-a-week', true], ['solution-spec.no-gos.multiple-contacts', false], ['solution-spec.no-gos.taking-payment', false]]);
 });
 
 test('the command lists what is left, says when nothing is, and never quotes a broken file', () => {

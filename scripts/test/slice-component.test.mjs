@@ -121,7 +121,7 @@ for (const { name, skip, stop } of INTERRUPTS) {
       assert.ok(existsSync(path.join(solution, 'waiting')), `it never got that far: ${r.stderr}`);
       assert.equal(r.status, 1, r.status === 9 ? 'it went on' : `exit ${r.status}: ${r.stderr}`);
       assert.deepEqual(temporary(solution), []);
-      assert.equal(existsSync(sliceOf(pkg)), false);
+      assert.deepEqual(filesUnder(pkg), []);
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
@@ -300,6 +300,23 @@ for (const shell of shells) {
       } finally {
         rmSync(root, { recursive: true, force: true });
       }
+    }
+  });
+
+  test(`${shell.name}: a slice of the last commit has the line ends that were committed`, { skip }, () => {
+    const { root, solution, pkg } = setUp('plans');
+    try {
+      const top = path.dirname(solution);
+      writeFileSync(path.join(top, '.gitattributes'), '* text=auto eol=lf\n');
+      mkdirSync(path.join(solution, 'spec', 'model-providers'), { recursive: true });
+      writeFileSync(path.join(solution, 'spec', 'model-providers', 'someone.yaml'), 'a: 1\nb: 2\n');
+      changedPlan({ solution, top })('config', 'core.autocrlf', 'true');
+      const s = shell.run('slice-component', [KEY, pkg], solution);
+      assert.equal(s.status, 0, s.stderr);
+      const copied = path.join(path.dirname(sliceOf(pkg)), 'model-providers', 'someone.yaml');
+      assert.equal(read(copied), 'a: 1\nb: 2\n');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 

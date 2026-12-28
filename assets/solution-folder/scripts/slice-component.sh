@@ -104,9 +104,18 @@ write_committed() (
   here=$(pwd -W 2>/dev/null || pwd)
   GIT_INDEX_FILE="$here/${source##*/}/index"
   export GIT_INDEX_FILE
+  # As committed: the .gitattributes above spec/ isn't in this index, so
+  # git would go by this computer's own setting for line ends.
   git read-tree HEAD:./spec &&
-    git --work-tree="$here/${source##*/}/spec" checkout-index -a
+    git -c core.autocrlf=false --work-tree="$here/${source##*/}/spec" checkout-index -a
 )
+
+# The committed files, when the slice is made of them, and the slice while it
+# is written.
+committed=
+work=
+trap 'for left in "$committed" "$work"; do [ -z "$left" ] || rm -rf "$left"; done' EXIT
+trap 'exit 1' HUP INT TERM
 
 case $(plan_state) in
   unreadable)
@@ -116,9 +125,8 @@ case $(plan_state) in
   untracked) echo "Note: the plan isn't in its git repository's last commit, so the slice holds what's on disk, approved or not" >&2 ;;
   changed)
     echo "Note: the plan's files have uncommitted changes, which may not be approved; the slice holds the plan as last committed" >&2
-    source="$solution_dir/.committed.$$"
-    trap 'rm -rf "$source"' EXIT
-    trap 'exit 1' HUP INT TERM
+    committed="$solution_dir/.committed.$$"
+    source=$committed
     rm -rf "$source"
     if ! write_committed; then
       echo "The plan's committed files can't be read; no slice was written" >&2
