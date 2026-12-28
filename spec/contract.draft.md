@@ -221,7 +221,11 @@ How the plan is checked:
 
 - `reviewed-by-another-agent`: an agent that didn't write the plan
   reviews it before it is rated and before the reviewer sees it, on a
-  different model from the author's when one is available. It writes
+  different model from the author's when one is available. The one
+  exception is a question that much of the plan depends on, about
+  where a part ends, what is stored or what a contradiction means: it
+  can be rated and put to the reviewer before there is a whole plan to
+  review, and the answer is reviewed with the plan. The agent writes
   what it found to `review/findings.yaml`, which git ignores, with an
   empty list when it found nothing. So no file, or one without the day
   of the review, means that no review was done, and one that lists

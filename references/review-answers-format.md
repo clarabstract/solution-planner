@@ -29,7 +29,7 @@ The planner runs `revising` before its first edit to a plan under review and `re
 
 - **`revising`** copies the spec and its draft, the requirement files and the presentation to `review/revising-snapshot/` and writes the mark, `review/revising.json`. While the mark holds, the page, the targets saves are checked against and the `reply` and `outcome` commands all use the copy, and the page says "The planner is revising the plan. You are seeing the version from before the revision." A woken answerer is told to read the copy.
 - **`revised`** removes the mark, then the copy, and prints the check results of the files as they are. It exits 1 when the revised plan can't be read.
-- **The mark expires** `--minutes` (30) after it was last set; the page then says the revision didn't finish cleanly until `revised` or a new `revising` runs.
+- **The mark expires** `--minutes` (30) after it was last set; the page then says the revision didn't finish cleanly until `revised` or a new `revising` runs. Renewing it in time keeps the copy. A `revising` after it ran out makes a new copy, of the files as they are then, so finish the change and run `revised` instead.
 
 Both are working files, never checked in, and not searched. The details are in the server reference.
 
