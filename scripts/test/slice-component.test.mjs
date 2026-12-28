@@ -3,8 +3,8 @@
 // Each test runs once per shell found here: sh, and PowerShell (pwsh or
 // powershell). A shell that isn't installed is skipped.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -29,27 +29,23 @@ const shells = [
   {
     name: 'sh',
     available: works('sh', ['-c', 'exit 0']),
-    run: (script, args, cwd) => spawnSync('sh', [`scripts/${script}.sh`, ...args], { cwd, encoding: 'utf8' }),
+    command: (script, args) => ['sh', [`scripts/${script}.sh`, ...args]],
     flags: { yaml: '--yaml', component: '--component' },
   },
   {
     name: 'PowerShell',
     available: Boolean(powershell),
-    run: (script, args, cwd) =>
-      spawnSync(
-        powershell,
-        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join('scripts', `${script}.ps1`), ...args],
-        { cwd, encoding: 'utf8' },
-      ),
+    command: (script, args) => [powershell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join('scripts', `${script}.ps1`), ...args]],
     flags: { yaml: '-Yaml', component: '-Component' },
   },
 ];
+for (const shell of shells) shell.run = (script, args, cwd) => spawnSync(...shell.command(script, args), { cwd, encoding: 'utf8' });
 
 // A fresh solution folder holding the fixture and the scripts, and an
 // empty package folder beside it.
-function setUp() {
+function setUp(...folder) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'slice-'));
-  const solution = path.join(root, 'room-booking');
+  const solution = path.join(root, ...folder, 'room-booking');
   cpSync(path.join(FIXTURE, 'room-booking'), solution, { recursive: true });
   cpSync(ASSETS, path.join(solution, 'scripts'), { recursive: true });
   const pkg = path.join(root, 'room-booking-service');
@@ -65,6 +61,72 @@ const filesUnder = (dir, prefix = '') =>
   ).sort();
 
 const read = (file) => readFileSync(file, 'utf8');
+
+const gitIn = (cwd) => (...args) => {
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout;
+};
+const KEY = 'room-booking-service';
+const UNAPPROVED = /unapproved/;
+const specOf = (solution) => path.join(solution, 'spec', 'solution-spec.yaml');
+const sliceOf = (pkg) => path.join(pkg, 'spec', 'plan', 'room-booking', 'spec', 'solution-spec.yaml');
+const temporary = (solution) => readdirSync(solution).filter((name) => name.startsWith('.committed'));
+// A plan committed with the files every solution folder gets, then changed on
+// disk only. `top` is the folder of its repository.
+function changedPlan({ solution, top = solution }) {
+  cpSync(path.join(ASSETS, '..'), solution, { recursive: true });
+  const git = gitIn(top);
+  git('init', '-q');
+  git('add', '-A', '-f');
+  git('commit', '-qm', 'Plan');
+  const was = read(specOf(solution));
+  const edited = was.replace(/^( +)room-booking-service:.*$/m, '$&\n$1$1unapproved: yes');
+  assert.notEqual(edited, was);
+  writeFileSync(specOf(solution), edited);
+  return git;
+}
+// The slice script's last step, for a run that can be interrupted while the
+// committed files are there: says so in a file, and waits.
+const WAITING = {
+  sh: 'echo here >"$(dirname "$0")/../../waiting"\nsleep 60\n',
+  PowerShell: "[System.IO.File]::WriteAllText((Join-Path $PSScriptRoot '..\\..\\waiting'), 'here')\nStart-Sleep 60\n",
+};
+async function until(done, what) {
+  for (const end = Date.now() + 60_000; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) if (done()) return;
+  assert.fail(`${what} never happened`);
+}
+
+// Pressing Ctrl+C, or its signal, once the committed files are there.
+const INTERRUPTS = [
+  { name: 'sh', skip: !shells[0].available, stop: (solution, pkg) => spawnSync('sh', ['-c', 'sh scripts/slice-component.sh "$1" "$2" & until [ -e waiting ]; do sleep 1; done; kill -TERM $!; wait $!', 'sh', KEY, pkg], { cwd: solution, encoding: 'utf8' }) },
+  ...['pwsh', 'powershell'].map((name) => ({
+    name,
+    skip: process.platform !== 'win32' || !works(name, ['-NoProfile', '-Command', 'exit 0']),
+    stop: (solution, pkg) => {
+      const given = { Shell: name, Script: 'scripts\\slice-component.ps1', Arguments: `${KEY} ${pkg}`, Folder: solution, Once: path.join(solution, 'waiting') };
+      const args = `-NoProfile -ExecutionPolicy Bypass -File "${path.join(here, 'ctrl-c.ps1')}" ${Object.entries(given).map(([k, v]) => `-${k} "${v}"`).join(' ')}`;
+      return spawnSync('powershell', ['-NoProfile', '-Command', `$p = Start-Process powershell -WindowStyle Hidden -Wait -PassThru -ArgumentList $env:CTRL_C_ARGS; exit $p.ExitCode`], { encoding: 'utf8', env: { ...process.env, CTRL_C_ARGS: args } });
+    },
+  })),
+];
+for (const { name, skip, stop } of INTERRUPTS) {
+  test(`${name}: an interrupted run takes the committed files away`, { skip }, () => {
+    const { root, solution, pkg } = setUp();
+    try {
+      changedPlan({ solution });
+      const [file, kind] = name === 'sh' ? ['list-requirement-statements.sh', 'sh'] : ['list-requirement-statements.ps1', 'PowerShell'];
+      writeFileSync(path.join(solution, 'scripts', file), WAITING[kind].replace('sleep 60', 'sleep 5'));
+      const r = stop(solution, pkg);
+      assert.ok(existsSync(path.join(solution, 'waiting')), `it never got that far: ${r.stderr}`);
+      assert.equal(r.status, 1, r.status === 9 ? 'it went on' : `exit ${r.status}: ${r.stderr}`);
+      assert.deepEqual(temporary(solution), []);
+      assert.equal(existsSync(sliceOf(pkg)), false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  });
+}
 
 for (const shell of shells) {
   const skip = shell.available ? false : `${shell.name} isn't installed here`;
@@ -109,12 +171,8 @@ for (const shell of shells) {
 
   test(`${shell.name}: uncommitted changes in a committed plan stay out of a slice, and are said with the statements`, { skip }, () => {
     const { root, solution, pkg } = setUp();
-    const git = (...args) => {
-      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd: solution, encoding: 'utf8' });
-      assert.equal(r.status, 0, r.stderr);
-    };
-    const key = 'room-booking-service';
-    const slice = () => shell.run('slice-component', [key, pkg], solution);
+    const git = gitIn(solution);
+    const slice = () => shell.run('slice-component', [KEY, pkg], solution);
     const statements = () => shell.run('list-requirement-statements', [], solution);
     const spec = path.join(solution, 'spec', 'solution-spec.yaml');
     const feature = path.join(solution, 'spec', 'requirements', 'zz', 'added.feature');
@@ -182,6 +240,99 @@ for (const shell of shells) {
       changed('a new requirement');
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test(`${shell.name}: when git can't read its repository there is no slice, and the statements say so`, { skip }, () => {
+    for (const [what, breakIt, env] of [
+      ['an index it cannot read', (solution) => writeFileSync(path.join(solution, '.git', 'index'), 'not an index')],
+      ['a repository of another account', () => {}, { GIT_TEST_ASSUME_DIFFERENT_OWNER: '1', GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1' }],
+      ['a last commit that is gone', (solution) => rmSync(path.join(solution, '.git', 'objects'), { recursive: true, force: true })],
+    ]) {
+      const at = setUp();
+      const was = { ...process.env };
+      try {
+        changedPlan(at);
+        breakIt(at.solution);
+        Object.assign(process.env, env);
+        const s = shell.run('slice-component', [KEY, at.pkg], at.solution);
+        assert.equal(s.status, 1, `${what}: ${s.stderr}`);
+        assert.match(s.stderr, /^Git can't read the repository.*No slice was written/, what);
+        assert.deepEqual(readdirSync(at.pkg), [], what);
+        const l = shell.run('list-requirement-statements', [], at.solution);
+        assert.equal(l.status, 0, l.stderr);
+        assert.match(l.stderr, /^Note: git can't read the repository.*may not be approved/, what);
+      } finally {
+        for (const name of Object.keys(env ?? {})) if (name in was) process.env[name] = was[name]; else delete process.env[name];
+        rmSync(at.root, { recursive: true, force: true });
+      }
+    }
+  });
+
+  test(`${shell.name}: a plan moved since the last commit is sliced as it is on disk, and stderr says so`, { skip }, () => {
+    const { root, solution, pkg } = setUp('plans');
+    try {
+      changedPlan({ solution, top: path.dirname(solution) });
+      const moved = path.join(path.dirname(solution), 'moved');
+      renameSync(solution, moved);
+      const s = shell.run('slice-component', [KEY, pkg], moved);
+      assert.equal(s.status, 0, s.stderr);
+      assert.equal(s.stderr.match(/isn't in its git repository's last commit/g)?.length, 1, s.stderr);
+      assert.match(shell.run('list-requirement-statements', [], moved).stderr, /^Note: the plan isn't in its git repository's last commit/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test(`${shell.name}: neither the folder's path nor .gitattributes lets an uncommitted change through`, { skip }, () => {
+    for (const [folder, attributes] of [['my.draft.plans'], ["o'brien & co"], ['pl [1] x'], ['caf\u00e9 $x'], ['plain', '*.feature export-ignore\n*.yaml export-ignore\n']]) {
+      const { root, solution, pkg } = setUp(folder);
+      try {
+        const top = path.dirname(solution);
+        if (attributes) writeFileSync(path.join(top, '.gitattributes'), attributes);
+        changedPlan({ solution, top });
+        const s = shell.run('slice-component', [KEY, pkg], solution);
+        assert.equal(s.status, 0, `${folder}: ${s.stderr}`);
+        assert.match(s.stderr, /as last committed/, folder);
+        assert.doesNotMatch(read(sliceOf(pkg)), UNAPPROVED, folder);
+        assert.deepEqual(temporary(solution), [], folder);
+        assert.match(shell.run('list-requirement-statements', [], solution).stderr, /uncommitted changes/, folder);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  });
+
+  test(`${shell.name}: what a killed run leaves is out of git's and a search's sight, and goes with a later run`, { skip }, async () => {
+    const { root, solution, pkg } = setUp();
+    try {
+      const git = changedPlan({ solution });
+      // a folder set up before its .gitignore knew of these
+      writeFileSync(path.join(solution, '.gitignore'), '');
+      git('add', '.gitignore');
+      git('commit', '-qm', 'An older .gitignore');
+      const script = path.join(solution, 'scripts', `list-requirement-statements.${shell.name === 'sh' ? 'sh' : 'ps1'}`);
+      const was = read(script);
+      writeFileSync(script, WAITING[shell.name]);
+      const run = spawn(...shell.command('slice-component', [KEY, pkg]), { cwd: solution, stdio: 'ignore' });
+      await until(() => existsSync(path.join(solution, 'waiting')), 'the last step');
+      const [left] = temporary(solution);
+      assert.ok(filesUnder(path.join(solution, left)).some((file) => file.endsWith('.feature')));
+      assert.doesNotMatch(git('status', '--porcelain', '-uall'), /committed/);
+      if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(run.pid), '/T', '/F']);
+      else run.kill('SIGKILL');
+      await new Promise((r) => { if (run.exitCode !== null || run.signalCode) r(); else run.on('exit', r); });
+      writeFileSync(script, was);
+      assert.deepEqual(temporary(solution), [left]);
+      // one that another run may still be using stays
+      assert.equal(shell.run('slice-component', [KEY, pkg], solution).status, 0);
+      assert.deepEqual(temporary(solution), [left]);
+      const old = new Date(Date.now() - 20 * 60_000);
+      utimesSync(path.join(solution, left), old, old);
+      assert.equal(shell.run('slice-component', [KEY, pkg], solution).status, 0);
+      assert.deepEqual(temporary(solution), []);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
   });
 

@@ -56,32 +56,76 @@ case $package/ in
     exit 1
     ;;
 esac
-# Whether git shows uncommitted changes in the approved files under spec/. In
-# git, the planner changes those files before anyone has approved the change.
-# A plan that was never committed has nothing to compare with.
-has_uncommitted() {
-  command -v git >/dev/null 2>&1 || return 1
-  [ -n "$(git -C "$solution_dir" ls-tree --name-only HEAD spec/solution-spec.yaml 2>/dev/null)" ] || return 1
-  git --no-optional-locks -C "$solution_dir" status --porcelain --no-renames --untracked-files=all -- spec 2>/dev/null |
-    grep -E 'spec/(solution-spec\.yaml|model-providers/[^/]+\.yaml|requirements/[^/]+/[^/]+\.feature)"?$' |
-    grep -qv '\.draft\.'
-}
+# A run that was killed leaves its folder of committed files. One that old
+# isn't in use: a slice takes seconds.
+find "$solution_dir" -maxdepth 1 -type d -name '.committed.*' -mmin +10 -exec rm -rf {} + 2>/dev/null
 
-# The committed files go in a folder here, not in the system's temporary one,
-# because they hold test cases.
-if has_uncommitted; then
-  echo "Note: the plan's files have uncommitted changes, which may not be approved; the slice holds the plan as last committed" >&2
-  source="$solution_dir/.committed.$$"
-  trap 'rm -rf "$source"' EXIT
-  trap 'exit 1' HUP INT TERM
-  mkdir -p "$source/scripts" &&
+# What git says of the approved files under spec/, in a word. In git, the
+# planner changes those files before anyone has approved the change.
+#   outside      not in a git folder, or one with no commit yet
+#   untracked    this folder's spec isn't in the last commit
+#   clean, changed
+#   unreadable   git isn't there, or can't read its own repository
+plan_state() (
+  cd "$solution_dir" || { echo unreadable; exit; }
+  # Run from the folder, not with -C: Git Bash doesn't convert a path with
+  # a bracket or a quote in it.
+  if ! git rev-parse --git-dir >/dev/null 2>&1; then
+    at=$PWD
+    until [ -e "$at/.git" ]; do
+      [ -n "$at" ] || { echo outside; exit; }
+      at=${at%/*}
+    done
+    echo unreadable
+    exit
+  fi
+  if ! git rev-parse -q --verify HEAD >/dev/null 2>&1; then
+    if any=$(git rev-list -n 1 --all 2>/dev/null) && [ -z "$any" ]; then echo outside; else echo unreadable; fi
+    exit
+  fi
+  committed=$(git ls-tree --name-only HEAD spec/solution-spec.yaml 2>/dev/null) || { echo unreadable; exit; }
+  [ -n "$committed" ] || { echo untracked; exit; }
+  status=$(git --no-optional-locks status --porcelain --no-renames --untracked-files=all -- spec 2>/dev/null) || { echo unreadable; exit; }
+  if printf '%s\n' "$status" |
+    grep -E 'spec/(solution-spec\.yaml|model-providers/[^/]+\.yaml|requirements/[^/]+/[^/]+\.feature)"?$' |
+    grep -Eqv '\.draft\.(yaml|feature)"?$'; then echo changed; else echo clean; fi
+)
+
+# The committed files, in $source: here and not in the system's temporary
+# folder, because they hold test cases, and ignored before the first one is in.
+# Written through an index of their own, because git archive leaves out what
+# .gitattributes says to.
+write_committed() (
+  mkdir -p "$source/scripts" "$source/spec" &&
+    echo '*' >"$source/.gitignore" &&
     cp "$scripts/list-requirement-statements.sh" "$source/scripts/" &&
-    git -C "$solution_dir" archive --format=tar -o "$source/spec.tar" HEAD spec &&
-    (cd "$source" && tar -xf spec.tar) || {
+    cd "$solution_dir" || exit 1
+  # Git for Windows needs its own form of a path here.
+  here=$(pwd -W 2>/dev/null || pwd)
+  GIT_INDEX_FILE="$here/${source##*/}/index"
+  export GIT_INDEX_FILE
+  git read-tree HEAD:./spec &&
+    git --work-tree="$here/${source##*/}/spec" checkout-index -a
+)
+
+case $(plan_state) in
+  unreadable)
+    echo "Git can't read the repository the plan is in, so there's no telling what is approved. Run git status in the plan's folder to see why. No slice was written" >&2
+    exit 1
+    ;;
+  untracked) echo "Note: the plan isn't in its git repository's last commit, so the slice holds what's on disk, approved or not" >&2 ;;
+  changed)
+    echo "Note: the plan's files have uncommitted changes, which may not be approved; the slice holds the plan as last committed" >&2
+    source="$solution_dir/.committed.$$"
+    trap 'rm -rf "$source"' EXIT
+    trap 'exit 1' HUP INT TERM
+    rm -rf "$source"
+    if ! write_committed; then
       echo "The plan's committed files can't be read; no slice was written" >&2
       exit 1
-    }
-fi
+    fi
+    ;;
+esac
 spec="$source/spec/solution-spec.yaml"
 if [ ! -f "$spec" ]; then
   echo "No solution spec at $spec" >&2
@@ -235,7 +279,7 @@ cut_spec slice >"$work/spec/solution-spec.yaml" || fail
 } >"$work/plan-context.yaml" || fail
 echo plan-context.yaml >"$work/.gitignore" || fail
 
-sh "$source/scripts/list-requirement-statements.sh" --yaml --component "$component" \
+SLICE_CHECKED_GIT=1 sh "$source/scripts/list-requirement-statements.sh" --yaml --component "$component" \
   >"$work/spec/requirements.yaml" || fail
 
 providers="$source/spec/model-providers"

@@ -51,7 +51,8 @@ Paths are inside the plan's folder, unless one says otherwise.
   files](https://github.com/clarabstract/solution-planner/blob/v0.6/references/solution-spec-format.md#requirement-files).
   For a new plan they are `<name>.draft.feature` until approval, with
   the statement and no case. Only the planner, the person, whoever
-  runs the cases and the test specialist open them.
+  runs the cases, the test specialist and an agent that checks a
+  change to the plan are to open them.
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
   @spec(partly: "spec-pipeline:requirements.approve.before-next-stage")
 - `statements`: the wording of the requirements and never a case, as
@@ -86,11 +87,13 @@ Paths are inside the plan's folder, unless one says otherwise.
   @spec(partly: "spec-pipeline:requirements.review.origin-shown")
   @spec(partly: "spec-pipeline:requirements.review.decisions-kept")
 - `folder-guards`: `AGENTS.md`, `.ignore`, `.gitignore`,
-  `spec/requirements/AGENTS.md` and `scripts/`, added on approval.
-  They tell agents to leave the plan to this skill and its cases
-  unread, and hold the commands for reading it without them, as
-  [listed in the
+  `spec/requirements/AGENTS.md` and `scripts/`. `.gitignore` is added
+  with the first draft, so that findings and open weaknesses stay out
+  of git from the start, and the rest on approval. They tell agents to
+  leave the plan to this skill and its cases unread, and hold the
+  commands for reading it without them, as [listed in the
   format](https://github.com/clarabstract/solution-planner/blob/v0.6/references/solution-spec-format.md#keeping-cases-out-of-later-work).
+  They stop no command from opening a case.
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
 
 ## Calls
@@ -123,10 +126,16 @@ What it does with the person:
 - `guesses-only-when-safe`: when being wrong would cost little to put
   right and it is fairly sure, it goes ahead on its suggested answer,
   marks the item as a guess on the review page, and replaces it if the
-  person answers later. It never guesses where one part ends and
-  another begins, who may do what, what is stored, or what a request
-  that contradicts itself means. Those wait, with what depends on
-  them, and the rest carries on.
+  person answers later. A question about where one part ends and
+  another begins, what is stored, or what a request that contradicts
+  itself means is recorded as the skill's own choice and rated like
+  any other item. Rated Look or Maybe, it waits for the person, with
+  what depends on it. Rated Skip, it goes ahead, and the person is
+  told which did. Who may see or do what is for the security
+  specialist when the reviewer's profile names one that decides alone,
+  and otherwise for the person. What the plan does for people, how
+  they use it and how it is designed are always the person's to
+  decide. Whatever waits, the rest carries on.
   @spec(partly: "spec-pipeline:requirements.review.waits-only-where-needed")
 - `explains-on-a-page`: the reviewer decides on a web page made from
   the plan's files, and gets its address. They can accept, overrule,
@@ -187,13 +196,18 @@ What it does with the person:
   finding names is held: git keeps the last committed version of it
   until the finding is settled, as `reviewed-by-another-agent` says
   for those of the plan's review. That covers notes on the item, and
-  whatever gives its reference. While any finding is open, or when
-  nothing says that the plan was reviewed, all other new words are
-  committed only once an agent that didn't write them has read them
-  for a weakness that is still there. The reviewer is never asked to
-  read them, and is told what is held. If the records can't be
-  committed, because the folder isn't in git or its rules keep them
-  out, the person is told what has no history.
+  whatever gives its reference. A weakness that an answer or a
+  specialist's decision describes, and that the plan doesn't fix yet,
+  is recorded as open before the commit. While any finding is open, or
+  when nothing says that the plan was reviewed, all other new words
+  are committed only once an agent that didn't write them has read
+  them for a weakness that is still there. What it isn't sure about
+  stays out. The reviewer is never asked to read them, and is told
+  what is held. This is an agent's check, not a guarantee: what it
+  misses stays in git for good. The plan's own files and the commit
+  messages don't get this reading. If the records can't be committed,
+  because the folder isn't in git or its rules keep them out, the
+  person is told what has no history.
   @spec(partly: "spec-pipeline:requirements.review.decisions-kept")
 - `name-is-final`: the plan has a name in kebab-case, which other
   repositories use to refer to its items, as in
@@ -323,9 +337,13 @@ What happens after approval:
 - `keeps-cases-hidden`: it never puts a case in a slice, in a report
   to whoever specifies or builds a component, or in a question to a
   specialist who decides requirements. In the plan's folder, cases are
-  only under `spec/requirements/` and `review/`. Only the person, the
-  test specialist and whoever ran a failed case are shown one. This is
-  a rule, not a barrier: nothing stops a command from opening them.
+  only under `spec/requirements/` and `review/`, in the tests that run
+  them under `acceptance/`, and, while `write-slice` runs, in a
+  `.committed.<number>` folder that it deletes. Only the person, the
+  test specialist, whoever ran a failed case, and an agent that checks
+  a change to the plan or its records are shown one, and none of those
+  agents specifies, builds or security-reviews a component. This is a
+  rule, not a barrier: nothing stops a command from opening them.
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
 
 Work with nobody there:
@@ -355,36 +373,42 @@ What its commands do:
   statements of the approved requirements, and skips drafts.
   `--component <key>` limits them to one component's. On Windows it is
   `list-requirement-statements.ps1`, with `-Component`. It needs
-  nothing installed. A requirement it can't read is named on stderr,
-  without quoting it, and left out. When the plan is committed in git
-  and its approved files have uncommitted changes, it prints what they
-  say now, and a note on stderr that this may not be approved yet. It
-  exits 0 when every statement asked for was printed, 2 when called
-  wrongly, an option it doesn't know or an empty key included, and 1
-  otherwise.
+  nothing installed, except git when the folder is in a git
+  repository. A requirement it can't read is named on stderr, without
+  quoting it, and left out. In a repository it prints what the files
+  say now. If that isn't what was last committed, or git can't tell, a
+  note on stderr says that it may not be approved yet. It exits 0 when
+  every statement asked for was printed, 2 when called wrongly, an
+  option it doesn't know or an empty key included, and 1 otherwise.
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
   @spec(partly: "spec-pipeline:requirements.setup.any-computer")
 - `write-slice`: `sh <folder>/scripts/slice-component.sh <component
   key> <package folder>` writes the slice, in place of any older one
   of this plan, and points the plan's line in the package's
   `spec-locations.yaml` at it. On Windows it is `slice-component.ps1`.
-  It needs nothing installed, reads only the approved files by name,
-  never a draft, and prints `Wrote <slice folder>`. It exits 0 when it
-  wrote the slice, and not 0 otherwise. A component the plan doesn't
-  have, a package folder that doesn't exist or is inside the plan's
-  folder, or a statement it can't read is refused, and an older slice
-  stays as it was. When the plan is committed in git and its approved
-  files have uncommitted changes, which may not be approved, the slice
-  holds the plan as last committed, and a note on stderr says so.
+  It needs nothing installed, except git when the folder is in a git
+  repository, reads only the approved files by name, never a draft,
+  and prints `Wrote <slice folder>`. It exits 0 when it wrote the
+  slice, and not 0 otherwise. A component the plan doesn't have, a
+  package folder that doesn't exist or is inside the plan's folder, or
+  a statement it can't read is refused, and an older slice stays as it
+  was. When the plan is committed in git and its approved files have
+  uncommitted changes, which may not be approved, the slice holds the
+  plan as last committed, and a note on stderr says so. If git can't
+  read the repository, no slice is written. If the plan's folder isn't
+  in the last commit, the slice holds what is on disk, and a note says
+  that.
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
   @spec(partly: "spec-pipeline:requirements.integrations.problem-to-working-solution")
   @spec(partly: "spec-pipeline:requirements.setup.any-computer")
 - `print-statements`: `node <skill>/scripts/print-statements.mjs
   <folder>` prints the wording of every requirement the plan lists,
   drafts included, as YAML keyed by activity and then name, for a
-  specialist's copies. If any statement can't be told apart from a
-  case, it prints none, names it on stderr without quoting it, and
-  exits 1. It exits 0 when it printed them, and 2 when called wrongly.
+  specialist's copies. If a requirement has no statement it can read,
+  or its statement has a line that starts as a step or a case does, it
+  prints none, names the requirement on stderr without quoting it, and
+  exits 1. A case written as ordinary prose isn't noticed. It exits 0
+  when it printed them, and 2 when called wrongly.
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
   @spec(partly: "spec-pipeline:requirements.review.security-goes-to-specialist")
 - `unchecked-cases`: `node <skill>/scripts/unchecked-cases.mjs
@@ -399,6 +423,19 @@ What its commands do:
   left, 1 with some, and 2 when it is called wrongly or can't read the
   plan, its presentation or the record of where items came from.
   @spec(partly: "spec-pipeline:requirements.test-cases.security-cases-checked")
+- `unrated-items`: `node <skill>/scripts/unrated-items.mjs <folder>`
+  prints a line, `<ref> [of <sum>]`, for each item and note of the
+  plan that has no rating made of what it says now. The sum is of its
+  wording, for a component with the statements of the requirements it
+  lists, and never of a case, a level or where the item came from. The
+  rating carries the sum it was made of. One with another sum, or with
+  none, counts for nothing: the skill shows and goes ahead on no level
+  until this lists nothing. With `--all` it prints every item and
+  note, and exits 0. With nothing to rate it prints a line starting
+  `NONE LEFT`. It exits 0 then, 1 when there is something to rate, and
+  2 when it is called wrongly or can't read the plan or its ratings.
+  @spec(partly: "spec-pipeline:requirements.review.ratings-learn")
+  @spec(partly: "spec-pipeline:requirements.review.independent-of-author")
 - `commit-records`: `node <skill>/scripts/commit-records.mjs <folder>`
   commits the review records named in `keeps-decisions` and nothing
   else. With the plan reviewed and nothing open, everything goes in at
@@ -410,8 +447,11 @@ What its commands do:
   folder's doesn't have it, and leaves that change to be committed
   with the plan. An entry taken out of the file stays uncommitted.
   `--with-text` then commits what is still in it, if it reads as it
-  was shown and no finding has come in or changed since. The two can't
-  be given together. The records themselves are never changed.
+  was shown and no finding has come in or changed since. It can't tell
+  whether anyone has read them, or who recorded that a finding is
+  settled: those are this skill's rules. It guards against slips, not
+  against someone set on getting words into git. The two can't be
+  given together. The records themselves are never changed.
   A `HELD` line names an entry that is held, or how many in a file
   wait to be read, and why. It never gives their words, a name that
   isn't an item's reference included. A `NOTE` line says what to know

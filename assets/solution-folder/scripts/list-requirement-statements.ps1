@@ -204,20 +204,50 @@ if ($Yaml) {
     if ($sorted.Count -eq 0) { [Console]::Out.Write("{}`n") }
 }
 
-# Whether git shows uncommitted changes in the approved files under spec/. In
-# git, the planner changes those files before anyone has approved the change.
-# A plan that was never committed has nothing to compare with.
-function Test-Uncommitted {
+# What git says of the approved files under spec/, in a word. In git, the
+# planner changes those files before anyone has approved the change.
+#   outside      not in a git folder, or one with no commit yet
+#   untracked    this folder's spec isn't in the last commit
+#   clean, changed
+#   unreadable   git isn't there, or can't read its own repository
+function Get-PlanState {
     $ErrorActionPreference = 'Continue'
-    if (-not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) { return $false }
-    if (-not (& git -C $solution ls-tree --name-only HEAD spec/solution-spec.yaml 2>$null)) { return $false }
-    $changed = @(& git --no-optional-locks -C $solution status --porcelain --no-renames --untracked-files=all -- spec 2>$null |
-        Where-Object { $_ -cmatch 'spec/(solution-spec\.yaml|model-providers/[^/]+\.yaml|requirements/[^/]+/[^/]+\.feature)"?$' -and $_ -cnotmatch '\.draft\.' })
-    return $changed.Count -gt 0
+    $readable = $false
+    if (Get-Command git -CommandType Application -ErrorAction SilentlyContinue) {
+        [void] (& git -C $solution rev-parse --git-dir 2>$null)
+        $readable = $LASTEXITCODE -eq 0
+    }
+    if (-not $readable) {
+        $at = [System.IO.Path]::GetFullPath($solution)
+        while ($at -and -not (Test-Path -LiteralPath ([System.IO.Path]::Combine($at, '.git')))) {
+            $at = [System.IO.Path]::GetDirectoryName($at)
+        }
+        if ($at) { return 'unreadable' }
+        return 'outside'
+    }
+    [void] (& git -C $solution rev-parse -q --verify HEAD 2>$null)
+    if ($LASTEXITCODE -ne 0) {
+        $any = & git -C $solution rev-list -n 1 --all 2>$null
+        if ($LASTEXITCODE -eq 0 -and -not $any) { return 'outside' }
+        return 'unreadable'
+    }
+    $committed = & git -C $solution ls-tree --name-only HEAD spec/solution-spec.yaml 2>$null
+    if ($LASTEXITCODE -ne 0) { return 'unreadable' }
+    if (-not $committed) { return 'untracked' }
+    $status = @(& git --no-optional-locks -C $solution status --porcelain --no-renames --untracked-files=all -- spec 2>$null)
+    if ($LASTEXITCODE -ne 0) { return 'unreadable' }
+    $changed = @($status | Where-Object { $_ -cmatch 'spec/(solution-spec\.yaml|model-providers/[^/]+\.yaml|requirements/[^/]+/[^/]+\.feature)"?$' -and $_ -cnotmatch '\.draft\.(yaml|feature)"?$' })
+    if ($changed.Count -gt 0) { return 'changed' }
+    return 'clean'
 }
 
-if (Test-Uncommitted) {
-    [Console]::Error.WriteLine("Note: the plan's files have uncommitted changes, so what this prints may not be approved yet")
+# The slice script has looked already.
+if (-not $env:SLICE_CHECKED_GIT) {
+    switch (Get-PlanState) {
+        'changed' { [Console]::Error.WriteLine("Note: the plan's files have uncommitted changes, so what this prints may not be approved yet") }
+        'untracked' { [Console]::Error.WriteLine("Note: the plan isn't in its git repository's last commit, so what this prints may not be approved yet") }
+        'unreadable' { [Console]::Error.WriteLine("Note: git can't read the repository the plan is in, so what this prints may not be approved yet") }
+    }
 }
 
 $status = 0

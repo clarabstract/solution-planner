@@ -18,13 +18,13 @@ A component's package gets a slice of the plan rather than this folder: its own 
 - Windows: `powershell -ExecutionPolicy Bypass -File scripts\slice-component.ps1 <component key> <package folder>`
 - macOS or Linux: `sh scripts/slice-component.sh <component key> <package folder>`
 
-It reads only approved files and never a case. Run it again whenever the plan changes.
+It reads only approved files and never a case. In a git repository with uncommitted changes to them, the slice holds the plan as last committed. Run it again whenever the plan changes.
 
 ## Reading requirements
 
-Unless you're the solution-planner skill or editing cases at the user's request:
+Unless you're the solution-planner skill, an agent it started to check a change to the plan, or editing cases at the user's request:
 
-- Don't open or search files under `spec/requirements/`, `review/` or `acceptance/`. The review page shows the same cases, and `acceptance/` holds the tests that run them.
+- Don't open or search files under `spec/requirements/`, `review/` or `acceptance/`, or in a folder named `.committed.<number>`. The review page shows the same cases, `acceptance/` holds the tests that run them, and the last is a copy the slice script makes while it runs.
 - Specialist reviewers, such as a security reviewer, are barred from this whole folder, with no exception for any file. They work from a bundle of copies handed to them elsewhere. (A reviewer whose job is the test cases themselves isn't covered by this.) If you're a barred one and you're reading this, stop and say so.
 - To get the requirement statements, run the script for your system from this folder. It prints all of them at once, without the cases.
   - Windows: `powershell -ExecutionPolicy Bypass -File scripts\list-requirement-statements.ps1`

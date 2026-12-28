@@ -13,3 +13,4 @@ review/revising.json
 review/revising-snapshot/
 review/*.tmp-*
 review/revising-snapshot.tmp-*/
+.committed.*/

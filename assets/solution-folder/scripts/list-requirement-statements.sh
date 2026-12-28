@@ -180,19 +180,44 @@ if [ -n "$yaml" ]; then
   [ -n "$keys" ] || echo '{}'
 fi
 
-# Whether git shows uncommitted changes in the approved files under spec/. In
-# git, the planner changes those files before anyone has approved the change.
-# A plan that was never committed has nothing to compare with.
-has_uncommitted() {
-  command -v git >/dev/null 2>&1 || return 1
-  [ -n "$(git -C "$solution" ls-tree --name-only HEAD spec/solution-spec.yaml 2>/dev/null)" ] || return 1
-  git --no-optional-locks -C "$solution" status --porcelain --no-renames --untracked-files=all -- spec 2>/dev/null |
+# What git says of the approved files under spec/, in a word. In git, the
+# planner changes those files before anyone has approved the change.
+#   outside      not in a git folder, or one with no commit yet
+#   untracked    this folder's spec isn't in the last commit
+#   clean, changed
+#   unreadable   git isn't there, or can't read its own repository
+plan_state() (
+  cd "$solution" || { echo unreadable; exit; }
+  # Run from the folder, not with -C: Git Bash doesn't convert a path with
+  # a bracket or a quote in it.
+  if ! git rev-parse --git-dir >/dev/null 2>&1; then
+    at=$PWD
+    until [ -e "$at/.git" ]; do
+      [ -n "$at" ] || { echo outside; exit; }
+      at=${at%/*}
+    done
+    echo unreadable
+    exit
+  fi
+  if ! git rev-parse -q --verify HEAD >/dev/null 2>&1; then
+    if any=$(git rev-list -n 1 --all 2>/dev/null) && [ -z "$any" ]; then echo outside; else echo unreadable; fi
+    exit
+  fi
+  committed=$(git ls-tree --name-only HEAD spec/solution-spec.yaml 2>/dev/null) || { echo unreadable; exit; }
+  [ -n "$committed" ] || { echo untracked; exit; }
+  status=$(git --no-optional-locks status --porcelain --no-renames --untracked-files=all -- spec 2>/dev/null) || { echo unreadable; exit; }
+  if printf '%s\n' "$status" |
     grep -E 'spec/(solution-spec\.yaml|model-providers/[^/]+\.yaml|requirements/[^/]+/[^/]+\.feature)"?$' |
-    grep -qv '\.draft\.'
-}
+    grep -Eqv '\.draft\.(yaml|feature)"?$'; then echo changed; else echo clean; fi
+)
 
-if has_uncommitted; then
-  echo "Note: the plan's files have uncommitted changes, so what this prints may not be approved yet" >&2
+# The slice script has looked already.
+if [ -z "${SLICE_CHECKED_GIT-}" ]; then
+  case $(plan_state) in
+    changed) echo "Note: the plan's files have uncommitted changes, so what this prints may not be approved yet" >&2 ;;
+    untracked) echo "Note: the plan isn't in its git repository's last commit, so what this prints may not be approved yet" >&2 ;;
+    unreadable) echo "Note: git can't read the repository the plan is in, so what this prints may not be approved yet" >&2 ;;
+  esac
 fi
 
 status=0

@@ -18,7 +18,7 @@ A new folder, wherever you choose, with:
 - `spec/requirements/`: one Gherkin file per requirement, with draft test cases. You review those of the requirements rated `high`
 - `AGENTS.md`, `.ignore` and the statement scripts: these keep the test cases out of later work. They make overfitting less likely, but they won't stop an agent that tries to get around them. `AGENTS.md` also tells agents the folder belongs to this skill and how to report a problem with the plan
 - The slice scripts: they copy one component's part of the plan into its own package, statements and all but never the cases
-- `.gitignore`: keeps `findings/`, where later work reports those problems, out of version control
+- `.gitignore`: there from the first draft, keeps `findings/`, where later work reports those problems, out of version control
 
 ## Install
 
@@ -44,10 +44,12 @@ node scripts/review-server.mjs restart
 
 It checks the new code first and keeps the old server if that fails, so read what it prints: `RESTARTED`, or `NOT RESTARTED` and why. Open pages reconnect by themselves. Don't stop and start the server by hand.
 
+**Plans rated before 28 December 2026** need one full new rating the next time they change. A rating now says which text it was made of, and the old ones don't. Their folders also need the current `.gitignore`, `.ignore`, `AGENTS.md` files and scripts, which the skill copies in when you ask it to.
+
 ## Needs
 
 - An agent with web search. Looking for existing tools is part of the job, so the skill stops and says so if it doesn't have it
-- PowerShell on Windows, or `sh` and `awk` on macOS and Linux, to run the scripts
+- PowerShell on Windows, or `sh` and `awk` on macOS and Linux, to run the scripts, and git if the plan is in a git repository
 
 I've only really run this with one agent so far, so it may need some tweaking on others. Issues are welcome.
 
@@ -55,7 +57,7 @@ I've only really run this with one agent so far, so it may need some tweaking on
 
 Ask your agent to plan or break down something new. A rough description is fine.
 
-- It asks its questions together, each with a suggested answer. Where little is at stake it goes ahead on its own answer and marks it as a guess you can change
+- It asks its questions together, each with a suggested answer. Where little is at stake it goes ahead on its own answer and marks it as a guess you can change. Its own answers about where a part ends, what is stored or what a contradiction means are rated like the rest of the plan, so you decide those that need you and get a list of the others
 - Another agent reviews the plan before you see it
 - It writes a draft spec, `spec/solution-spec.draft.yaml`, for you to refer to, then summarises the breakdown in plain language and waits for your approval
 - The summary lists what it inferred, with where each inference ended up in the draft, so you can object before anything is final

@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..');
-for (const name of ['outside-systems.mjs', 'print-statements.mjs', 'render-review.mjs', 'review-server.mjs', 'wake-claude-code.mjs']) {
+for (const name of ['outside-systems.mjs', 'print-statements.mjs', 'render-review.mjs', 'review-server.mjs', 'unrated-items.mjs', 'wake-claude-code.mjs']) {
   test(`${name} runs when started through a link`, (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'link-'));
     const link = join(dir, 'scripts');
