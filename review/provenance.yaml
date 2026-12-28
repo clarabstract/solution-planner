@@ -14,9 +14,14 @@ arguments.change:
     the shape of a finding, that it is a file in findings/, and
     that a change can also be asked for without one
 arguments.failed-case:
-  origin: own
-  added: >
-    who hands a failed case over
+  origin: specialist
+  specialist: security
+  decision: "a failed case is handed over only by whoever ran it, never by whoever built the component"
+  why: "it is what the requirement asks, and keeps-cases-hidden already says that it is a rule and not a barrier"
+  checked:
+    - "SKILL.md: A failing case"
+    - "assets/solution-folder/AGENTS.md"
+  date: 2026-12-27
 arguments.reviewer:
   origin: own
   added: >
@@ -41,14 +46,19 @@ outputs.plan:
     the file, its format, and the draft name that keeps an
     unapproved plan apart
 outputs.requirement-files:
-  origin: own
-  added: >
-    the files and their format, that cases are written only after
-    a new plan is approved, and who may open them
+  origin: specialist
+  specialist: security
+  decision: "an agent that checks a change to the plan may open the requirement files too"
+  why: "the reviewer of a change is handed them with their cases, and specifies and builds nothing"
+  checked:
+    - "SKILL.md: steps 7, 8 and 10"
+    - "SKILL.md: Revising a plan"
+    - "references/solution-spec-format.md"
+  date: 2026-12-27
 outputs.statements:
   origin: own
   added: >
-    the two forms it is printed in
+    the form it is printed in
 outputs.slice:
   origin: own
   added: >
@@ -67,9 +77,15 @@ outputs.provenance:
     that it is a file of its own in the plan's folder, in
     attention-rater's format
 outputs.folder-guards:
-  origin: own
-  added: >
-    which files do this
+  origin: specialist
+  specialist: security
+  decision: "`.gitignore` arrives with the first draft, the rest on approval, and the guards stop no command"
+  why: "findings were written before git ignored them, so one git add could have put them in its history"
+  checked:
+    - "SKILL.md: steps 7 to 10"
+    - "assets/solution-folder"
+    - "scripts/commit-records.mjs"
+  date: 2026-12-27
 promises.plans-and-stops:
   origin: own
   added: >
@@ -79,6 +95,13 @@ promises.stops-without-web-search:
   origin: own
   added: >
     web search is required, instead of planning without it
+  title: "No planning when web search is unavailable"
+  gets: "A plan never tells you to build something that already exists only because nobody could look, or relies on a tool nobody confirmed."
+  costs: "With web search off or down, you get no plan at all until it is back, even for something that needs no outside tool. Perhaps one or two days a year (a guess)."
+  alternative:
+    text: "It plans anyway, and marks every tool it couldn't confirm."
+    gets: "You can plan at any time."
+    costs: "You or a later run has to check each marked tool, and the plan may change when one turns out wrong or a ready-made one turns up."
 promises.sorts-the-whole-request:
   origin: own
   added: >
@@ -90,10 +113,9 @@ promises.asks-together:
     the numbered list, and that a question which could not change
     the plan is not asked
 promises.guesses-only-when-safe:
-  origin: own
-  added: >
-    the four things it never guesses, and that a guess is marked
-    on the review page
+  origin: told
+  quote: "this should stick to the rules i specified earlier for spec-reviewer"
+  date: 2026-12-27
 promises.explains-on-a-page:
   origin: own
   added: >
@@ -119,46 +141,57 @@ promises.shows-origin:
     that the reviewer's own words are kept with the day, and that
     a specialist's decisions are told apart too
 promises.waits-for-approval:
-  origin: own
-  added: >
-    how approval is given, that cases come after it, and the one
-    kind of change that needs none
+  origin: told
+  quote: "yes to all"
+  date: 2026-12-27
 promises.asks-for-case-review:
-  origin: own
-  added: >
-    which cases the reviewer reads, and that a tick stops counting
-    when the requirement or its cases change
+  origin: told
+  quote: "yes to all"
+  date: 2026-12-27
 promises.says-when-ready:
   origin: own
   added: >
     the three conditions, and the new session
 promises.keeps-decisions:
-  origin: own
-  added: >
-    which files are committed and when, what is held and until
-    when, that another agent and not the reviewer reads the words
-    close to an open finding, and that the person is told when
-    they cannot be committed
+  origin: specialist
+  specialist: security
+  decision: "an agent and not the person reads the words, a doubtful one stays out, and a weakness that an answer describes is recorded as open first"
+  why: "with nothing open, an answer that describes a weakness the review missed was committed at once"
+  checked:
+    - "scripts/commit-records.mjs"
+    - "SKILL.md: Review records"
+  date: 2026-12-27
 promises.name-is-final:
-  origin: own
-  added: >
-    that the plan has a name, its form, and that it is final once
-    approved
+  origin: told
+  quote: "yes to the rest"
+  date: 2026-12-27
 promises.reviewed-by-another-agent:
-  origin: own
-  added: >
-    that the review comes before the rating, the file it leaves,
-    and that whoever starts an agent chooses its model
+  origin: told
+  quote: "\"yes to all\" on 2026-12-27; on the early question, \"1 yes\" on 2026-12-28"
+  date: 2026-12-28
+  title: "A big early question can be asked before the check"
+  gets: "You settle a question that much of the plan depends on before the rest is worked out, so the plan isn't built on a wrong guess."
+  costs: "Now and then you get a question that a second agent's check would have dropped."
+  alternative:
+    text: "Every question waits until a second agent has checked the plan."
+    gets: "You are asked only what the check left standing."
+    costs: "The plan may have to be redone after your answer."
 promises.review-ends:
-  origin: own
-  added: >
-    three reviews at most, where the rest goes, and that fixes
-    taken as only wording are named
+  origin: told
+  quote: "yes to all"
+  date: 2026-12-27
 promises.small-problems-wait:
   origin: own
   added: >
     the two files, what is never left, and that each problem is
     offered once
+  title: "Small problems left in a plan are offered once"
+  gets: "They hold nothing up, and you are not asked about the same ones again."
+  costs: "One you pass over stays in the plan, and nobody raises it again. It is still in a list you can open."
+  alternative:
+    text: "The list comes back with every later change to the plan, until each is fixed or you drop it."
+    gets: "None is forgotten."
+    costs: "You go through the same list again with each change, usually a few lines (a guess)."
 promises.specialist-decides:
   origin: own
   added: >
@@ -184,24 +217,31 @@ promises.settles-findings:
   added: >
     who decides, and that the file is deleted either way
 promises.changes-in-place:
-  origin: own
-  added: >
-    changing the files themselves in git, drafts elsewhere, and
-    that a removed key is not reused
+  origin: told
+  quote: "yes to the rest"
+  date: 2026-12-27
 promises.reports-what-a-change-touches:
   origin: own
   added: >
     what the report holds
+promises.answers-later-stages:
+  origin: own
+  added: >
+    the two things a later stage can ask for
 promises.settles-failed-cases:
   origin: own
   added: >
     what the person is shown, that the profile has to leave the
     cases to specialists, and what the report on wrong code says
 promises.keeps-cases-hidden:
-  origin: own
-  added: >
-    where cases are kept, what never holds one, and who is shown
-    one
+  origin: specialist
+  specialist: security
+  decision: "it names every place that holds a case and every agent that is shown one, none of which specifies, builds or security-reviews a component"
+  why: "both lists left some out, and the rule itself is as strong as the requirement asks"
+  checked:
+    - "assets/solution-folder/scripts/slice-component.sh"
+    - "assets/solution-folder/scripts/slice-component.ps1"
+  date: 2026-12-27
 promises.unattended-is-a-workflow:
   origin: own
   added: >
@@ -218,25 +258,48 @@ promises.plans-missed-and-half-done-runs:
 promises.list-statements:
   origin: own
   added: >
-    the command, its options and how it ends
+    the command, its options, that it says when what it prints may
+    not be approved, and how it ends
 promises.write-slice:
   origin: own
   added: >
-    the command, what it refuses and how it ends
+    the command, what it refuses, that uncommitted changes to the
+    plan are left out, what happens when git can't tell, and how
+    it ends
 promises.print-statements:
-  origin: own
-  added: >
-    the command, that drafts are included, and that it prints all
-    or nothing
+  origin: specialist
+  specialist: security
+  decision: "it refuses a line that starts as a step or a case does, and says that a case in ordinary prose isn't noticed"
+  why: "the check goes only by how a line starts, which is enough because the person approves the wording"
+  checked:
+    - "scripts/print-statements.mjs"
+    - "scripts/load.mjs"
+  date: 2026-12-27
 promises.unchecked-cases:
   origin: own
   added: >
-    the command, its last line and how it ends
-promises.commit-records:
+    the command, its last line, how it ends, and who counts as a
+    checker: the reviewer, quoted, or a specialist their profile
+    names, other than the one that decided the requirement
+promises.unrated-items:
   origin: own
   added: >
-    the command, its two steps, what it prints and how it ends
+    the command, what the sum is made of, that a rating of another
+    text counts for nothing, and how it ends
+promises.commit-records:
+  origin: specialist
+  specialist: security
+  decision: "it says that it can't tell who read the words or settled a finding, and guards against slips, not intent"
+  why: "the command can be run straight after showing the words, and the record of a confirmation is a file the planner can write"
+  checked:
+    - "scripts/commit-records.mjs"
+  date: 2026-12-27
 promises.review-server:
   origin: own
   added: >
     the commands, their first and last lines and how they end
+finding:early-rating-precedes-review:
+  origin: told
+  quote: 1 yes
+  of: hxWju0S4y0_chu2d
+  date: 2026-12-28

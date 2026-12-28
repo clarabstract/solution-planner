@@ -8,3 +8,4 @@ review/*
 !review/verdicts.yaml
 !review/ticks.yaml
 findings/
+!review/rated-contract.json
