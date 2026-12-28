@@ -61,6 +61,30 @@ test('4. a note on a top-level field sits beside it in the facts block; the head
   assert.ok([...header.querySelectorAll('summary')].some((x) => x.textContent === '1 note on the whole plan'));
 });
 
+test('4b. a note on a fact is not repeated when a notes block of the same section writes it out', () => {
+  const summaries = (d) => [...d.querySelectorAll('details.doc-marker > summary')].map((x) => x.textContent);
+  const note = { key: 'stakes-guess', kind: 'provisional', on: 'solution-spec.stakes', title: 'Stakes are a guess', text: 'Stakes were guessed.' };
+  const collect = { block: 'notes', kinds: ['provisional'], on: 'solution-spec.stakes' };
+  const here = page((l) => { l.presentation.notes.push(note); l.presentation.story[0].blocks.push(collect); });
+  assert.ok(!summaries(here.d).includes('1 note on Stakes'));
+  assert.equal(here.d.querySelectorAll('#section-1 [data-target="note:stakes-guess"]').length, 1);
+  // collected in another section, the fact still points to it
+  const later = page((l) => { l.presentation.notes.push(note); l.presentation.story[1].blocks.push(collect); });
+  assert.ok(summaries(later.d).includes('1 note on Stakes'));
+});
+
+test('every connection is on one map at the top of the connections, each arrow a link to its connection', () => {
+  const { m, d } = page((l) => { l.spec.components.alone = { ...l.spec.components['write-reminder'], requirements: [] }; });
+  const section = d.getElementById('reference-connections');
+  const map = section.querySelector('svg.map');
+  assert.ok(map.compareDocumentPosition(section.querySelector('.doc-item')) & 4, 'above the list');
+  assert.deepEqual([...map.querySelectorAll('a.edge-link')].map((a) => a.getAttribute('href')).sort(), m.connections.map((c) => `#connection-${c.key}`).sort());
+  for (const a of map.querySelectorAll('a.edge-link')) assert.ok(d.getElementById(a.getAttribute('href').slice(1)));
+  assert.match(section.querySelector('figcaption').textContent, /Not connected to anything: alone/);
+  const none = page((l) => { l.spec.connections = {}; });
+  assert.equal(none.d.querySelector('#reference-connections svg'), null);
+});
+
 test('5. the strip shows every high row, with no "more" fold', () => {
   const { d } = page((l) => {
     for (let i = 0; i < 9; i++) l.presentation.notes.push({ key: `extra-${i}`, kind: 'inferred', level: 'high', text: `Extra ${i}.` });

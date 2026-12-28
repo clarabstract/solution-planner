@@ -139,8 +139,9 @@ function noteItem(cx, n) {
 const noteEntry = (cx, n, here) => (cx.m.noteHome.get(n.id) === here ? noteItem(cx, n) : { ref: noteId(n) });
 
 // The notes on something, folded under "N notes" (the classic marker).
-function markerBlock(cx, anchor, { about = '', lead = false } = {}) {
-  const notes = cx.m.notesByAnchor.get(anchorKey(anchor)) ?? [];
+// `except`: those written out in full close by, which it would only repeat.
+function markerBlock(cx, anchor, { about = '', lead = false, except = [] } = {}) {
+  const notes = (cx.m.notesByAnchor.get(anchorKey(anchor)) ?? []).filter((n) => !except.includes(n));
   if (!notes.length) return null;
   return { block: 'items', items: notes.map((n) => ({ ref: noteId(n) })), folded: `${plural(notes.length, 'note')}${about ? ` ${about}` : ''}`, ...(lead ? { lead: true } : {}) };
 }
@@ -341,6 +342,28 @@ const mapLegend = (states) => ({
   dim: 'not in focus',
 });
 
+// Every connection on one map, laid out by the viewer: pointing at an arrow
+// shows its connection. Components nothing connects are named under it.
+function connectionsMap(cx) {
+  const { m } = cx;
+  if (!m.drawable.length) return [];
+  const joined = new Set(m.drawable.flatMap((c) => [c.fromKey, c.toKey]));
+  const [on, off] = [m.components.filter((c) => joined.has(c.key)), m.components.filter((c) => !joined.has(c.key))];
+  return [{
+    block: 'diagram',
+    dom: 'connections-map',
+    diagram: {
+      kind: 'graph',
+      boxes: on.map((c) => ({ id: c.key, shape: text(c.action), kind: kindTag(c).text, title: c.purpose, level: c.lvl ?? 'normal' })),
+      conns: m.drawable.map((c) => ({ key: c.key, ref: itemId('connection', c.key), from: c.fromKey, to: c.toKey })),
+      peek: true,
+      label: 'All connections',
+      legend: mapLegend(false),
+      caption: `Point at an arrow to see what the connection is for, or at a component to pick out its own arrows.${off.length ? ` Not connected to anything: ${off.map((c) => `{${itemId('component', c.key)}}`).join(', ')}.` : ''}`,
+    },
+  }];
+}
+
 // The map, then (as the classic export does) its components' notes, one
 // fold per component, each with the id the note badge previews.
 function mapBlocks(cx, b, id, own) {
@@ -386,7 +409,8 @@ const FACT_LABELS = { problem: 'Problem', budget: 'Budget', stakes: 'Stakes' };
 // A fact is plain text, or a list or a mapping of it.
 const factValue = (v) => (Array.isArray(v) ? v.map(factValue) : v !== null && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, factValue(x)])) : lit(v));
 
-function storyBlocks(cx, b, id) {
+// `collected`: the notes that the notes blocks of the same section write out.
+function storyBlocks(cx, b, id, collected) {
   const { m } = cx;
   const w = cx.walk.get(id);
   // diagrams and build orders take a comment of their own; other blocks are commented on with their section
@@ -399,7 +423,7 @@ function storyBlocks(cx, b, id) {
       const fields = b.fields.filter((f) => m.spec[f] !== undefined);
       out = [{ block: 'fields', ...own, ...caption, fields: fields.map((f) => ({ label: FACT_LABELS[f], value: factValue(m.spec[f]) })) }];
       for (const f of fields) {
-        const marker = markerBlock(cx, { type: 'field', key: f }, { about: `on ${FACT_LABELS[f]}` });
+        const marker = markerBlock(cx, { type: 'field', key: f }, { about: `on ${FACT_LABELS[f]}`, except: collected });
         if (marker) out.push(marker);
       }
       break;
@@ -500,7 +524,7 @@ function referenceSections(cx) {
   return [
     part('components', 'Components', m.components.length, [levelled('components', m.components.map((c) => componentItem(cx, c)))]),
     part('requirements', 'Requirements', m.requirements.length, reqBlocks),
-    part('connections', 'Connections', m.connections.length, [levelled('connections', m.connections.map((c) => connectionItem(cx, c)))]),
+    part('connections', 'Connections', m.connections.length, [...connectionsMap(cx), levelled('connections', m.connections.map((c) => connectionItem(cx, c)))]),
     part('constraints', 'Constraints', m.constraints.length, [{ ...levelled('constraints', m.constraints.map((e) => statementItem(cx, 'constraint', e))), ruled: true }]),
     part('no-gos', 'No-gos', m.noGos.length, [levelled('no-gos', m.noGos.map((e) => statementItem(cx, 'no-go', e)))]),
   ];
@@ -556,13 +580,14 @@ export function toDoc(model, { served = false } = {}) {
   const sections = m.sections.map((s, i) => {
     const n = i + 1;
     const w = cx.walk.get(`section-${n}`);
+    const collected = s.blocks.flatMap((b) => (b.type === 'notes' ? b.notes : []));
     return {
       key: w?.at ?? `section-${n}`,
       dom: `section-${n}`,
       target: w?.at ?? null,
       title: s.title,
       ...(s.text ? { text: docText(m, s.text) } : {}),
-      blocks: s.blocks.flatMap((b, bi) => storyBlocks(cx, b, `s${n}-b${bi + 1}`)),
+      blocks: s.blocks.flatMap((b, bi) => storyBlocks(cx, b, `s${n}-b${bi + 1}`, collected)),
     };
   });
   const top = [strip(cx), markerBlock(cx, { type: 'spec' }, { about: 'on the whole plan' })].filter(Boolean);
