@@ -106,8 +106,8 @@ test-cases:
     agreed with are checked for being too weak, by an agent that
     didn't write them, before anything is built on them. If the
     reviewer has left such cases to specialists, that agent has them
-    corrected and the reviewer isn't asked. If not, what it finds
-    goes to the reviewer.
+    corrected and the reviewer is asked only if the specialists
+    can't settle them. If not, what it finds goes to the reviewer.
 workflows:
   runs-anywhere: >
     The same workflow program runs on the person's computer or on a
