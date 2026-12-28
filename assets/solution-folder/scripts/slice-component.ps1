@@ -20,8 +20,8 @@
 # at the slice, adding the file or the line if needed. Only approved files are
 # read, never drafts, and no test case is read or written.
 #
-# In a git folder it refuses while those files have uncommitted changes, since
-# that is how a change nobody has approved yet looks there.
+# In a git folder, uncommitted changes in those files may not be approved yet.
+# The slice then holds the plan as last committed, and stderr says so.
 #
 # The cut reads the spec by indentation, so components and connections must
 # be written in block style, as the planner writes them.
@@ -33,7 +33,16 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+$committed = ''
+function Remove-Committed {
+    if ($committed -and (Test-Path -LiteralPath $committed)) {
+        Remove-Item -LiteralPath $committed -Recurse -Force
+    }
+}
+trap { Remove-Committed; break }
+
 function Fail([string] $Message, [int] $Code = 1) {
+    Remove-Committed
     [Console]::Error.WriteLine($Message)
     exit $Code
 }
@@ -54,12 +63,39 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 $scripts = $PSScriptRoot
 $solutionDir = [System.IO.Path]::GetFullPath((Split-Path -Parent $scripts))
 $packageDir = [System.IO.Path]::GetFullPath((Resolve-Path -LiteralPath $Package).ProviderPath)
-$spec = Join-Path (Join-Path $solutionDir 'spec') 'solution-spec.yaml'
 
 $sep = [System.IO.Path]::DirectorySeparatorChar
 if (($packageDir.TrimEnd($sep) + $sep).StartsWith($solutionDir.TrimEnd($sep) + $sep, [StringComparison]::OrdinalIgnoreCase)) {
     Fail "The package folder is inside the solution folder; a slice goes in the component's own package"
 }
+# Whether git shows uncommitted changes in the approved files under spec/. In
+# git, the planner changes those files before anyone has approved the change.
+# A plan that was never committed has nothing to compare with.
+function Test-Uncommitted {
+    $ErrorActionPreference = 'Continue'
+    if (-not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) { return $false }
+    if (-not (& git -C $solutionDir ls-tree --name-only HEAD spec/solution-spec.yaml 2>$null)) { return $false }
+    $changed = @(& git --no-optional-locks -C $solutionDir status --porcelain --no-renames --untracked-files=all -- spec 2>$null |
+        Where-Object { $_ -cmatch 'spec/(solution-spec\.yaml|model-providers/[^/]+\.yaml|requirements/[^/]+/[^/]+\.feature)"?$' -and $_ -cnotmatch '\.draft\.' })
+    return $changed.Count -gt 0
+}
+
+# The committed files go in a folder here, not in the system's temporary one,
+# because they hold test cases.
+$source = $solutionDir
+if (Test-Uncommitted) {
+    [Console]::Error.WriteLine("Note: the plan's files have uncommitted changes, which may not be approved; the slice holds the plan as last committed")
+    $committed = Join-Path $solutionDir ".committed.$PID"
+    $source = $committed
+    [void] (New-Item -ItemType Directory -Force -Path (Join-Path $source 'scripts'))
+    Copy-Item -LiteralPath (Join-Path $scripts 'list-requirement-statements.ps1') -Destination (Join-Path $source 'scripts')
+    $zip = Join-Path $source 'spec.zip'
+    & git -C $solutionDir archive --format=zip -o $zip HEAD spec
+    if ($LASTEXITCODE -ne 0) { Fail "The plan's committed files can't be read; no slice was written" }
+    $ProgressPreference = 'SilentlyContinue'
+    Expand-Archive -LiteralPath $zip -DestinationPath $source
+}
+$spec = Join-Path (Join-Path $source 'spec') 'solution-spec.yaml'
 if (-not (Test-Path -LiteralPath $spec -PathType Leaf)) {
     Fail "No solution spec at $spec"
 }
@@ -185,22 +221,6 @@ for ($i = 0; $i -lt $lines.Count; $i++) {
     }
 }
 
-# Whether git shows uncommitted changes in the approved files under spec/. In
-# git, the planner changes those files before anyone has approved the change.
-# A plan that was never committed has nothing to compare with.
-function Test-Uncommitted {
-    $ErrorActionPreference = 'Continue'
-    if (-not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) { return $false }
-    if (-not (& git -C $solutionDir ls-tree --name-only HEAD spec/solution-spec.yaml 2>$null)) { return $false }
-    $changed = @(& git --no-optional-locks -C $solutionDir status --porcelain --no-renames --untracked-files=all -- spec 2>$null |
-        Where-Object { $_ -cmatch 'spec/(solution-spec\.yaml|model-providers/[^/]+\.yaml|requirements/[^/]+/[^/]+\.feature)"?$' -and $_ -cnotmatch '\.draft\.' })
-    return $changed.Count -gt 0
-}
-
-if (Test-Uncommitted) {
-    Fail "The approved plan's files have uncommitted changes, which may not be approved. Commit or undo them, then run this again. No slice was written"
-}
-
 $plan = Join-Path (Join-Path $packageDir 'spec') 'plan'
 $slice = Join-Path $plan $name
 $work = Join-Path $plan ".$name.writing"
@@ -219,7 +239,7 @@ try {
     $host_ = (Get-Process -Id $PID).Path
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = $host_
-    $statements = Join-Path $scripts 'list-requirement-statements.ps1'
+    $statements = Join-Path (Join-Path $source 'scripts') 'list-requirement-statements.ps1'
     $info.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$statements`" -Yaml -Component $Component"
     $info.UseShellExecute = $false
     $info.RedirectStandardOutput = $true
@@ -230,7 +250,7 @@ try {
     if ($process.ExitCode -ne 0) { throw 'The statement script found problems, listed above' }
     [System.IO.File]::WriteAllText((Join-Path $workSpec 'requirements.yaml'), ($output -replace "`r", ''), $utf8)
 
-    $providers = Join-Path (Join-Path $solutionDir 'spec') 'model-providers'
+    $providers = Join-Path (Join-Path $source 'spec') 'model-providers'
     $isService = $cut.ToString() -cmatch '(?m)^ +kind:[ \t]*["'']?service["'']?[ \t]*(#.*)?$'
     if ($isService -and (Test-Path -LiteralPath $providers -PathType Container)) {
         $files = @(Get-ChildItem -LiteralPath $providers -Filter '*.yaml' -File |
@@ -285,4 +305,5 @@ if ($drafts.Count -gt 0) {
     [Console]::Error.WriteLine("Note: the solution has drafts awaiting approval; the slice holds only what's approved")
 }
 
+Remove-Committed
 [Console]::Out.WriteLine("Wrote $slice")

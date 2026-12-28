@@ -107,7 +107,7 @@ for (const shell of shells) {
     }
   });
 
-  test(`${shell.name}: uncommitted changes in a committed plan stop a slice, and are said with the statements`, { skip }, () => {
+  test(`${shell.name}: uncommitted changes in a committed plan stay out of a slice, and are said with the statements`, { skip }, () => {
     const { root, solution, pkg } = setUp();
     const git = (...args) => {
       const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd: solution, encoding: 'utf8' });
@@ -123,19 +123,24 @@ for (const shell of shells) {
       assert.equal(s.status, 0, `${what}: ${s.stderr}`);
       assert.doesNotMatch(s.stderr + statements().stderr, /uncommitted/, what);
     };
+    const sliceFiles = () => {
+      const dir = path.join(pkg, 'spec', 'plan', 'room-booking');
+      return Object.fromEntries(filesUnder(dir).map((file) => [file, read(path.join(dir, file)).replaceAll('\r', '')]));
+    };
+    // The slice is of the last commit, whatever is on disk.
     const changed = (what) => {
-      const before = read(path.join(pkg, 'spec', 'plan', 'room-booking', 'spec', 'solution-spec.yaml'));
+      rmSync(path.join(pkg, 'spec'), { recursive: true });
       const s = slice();
-      assert.equal(s.status, 1, what);
-      assert.match(s.stderr, /uncommitted changes.*No slice was written/, what);
-      assert.equal(s.stdout, '');
-      assert.equal(read(path.join(pkg, 'spec', 'plan', 'room-booking', 'spec', 'solution-spec.yaml')), before);
-      assert.deepEqual(readdirSync(path.join(pkg, 'spec', 'plan')), ['room-booking']);
+      assert.equal(s.status, 0, `${what}: ${s.stderr}`);
+      assert.match(s.stderr, /^Note: .*uncommitted changes.*as last committed\r?\n$/, what);
+      assert.deepEqual(sliceFiles(), committed, what);
+      assert.deepEqual(readdirSync(solution).filter((name) => name.startsWith('.committed')), [], what);
       const l = statements();
       assert.equal(l.status, 0, l.stderr);
       assert.match(l.stderr, /^Note: .*uncommitted changes/, what);
       assert.notEqual(l.stdout, '');
     };
+    let committed;
     try {
       clean('outside git');
       git('init', '-q');
@@ -145,16 +150,35 @@ for (const shell of shells) {
       clean('committed');
       writeFileSync(path.join(solution, 'spec', 'solution-spec.draft.yaml'), 'solution: room-booking\n');
       writeFileSync(path.join(solution, 'spec', 'other.txt'), 'x\n');
-      clean('only a draft and a file they never read');
+      rmSync(path.join(solution, 'spec', 'solution-spec.draft.yaml'));
+      for (const file of filesUnder(path.join(solution, 'spec')).filter((name) => name.includes('.draft.'))) rmSync(path.join(solution, 'spec', file));
+      clean('only a file they never read');
+      committed = sliceFiles();
       const was = read(spec);
-      writeFileSync(spec, `${was}# changed\n`);
+      const edited = was.replace(/^( +)room-booking-service:.*$/m, '$&\n$1$1unapproved: yes');
+      assert.notEqual(edited, was);
+      writeFileSync(spec, edited);
       changed('the spec');
       git('add', 'spec/solution-spec.yaml');
       changed('staged');
+      const listed = path.join(solution, 'spec', 'requirements', 'book');
+      const statement = path.join(listed, readdirSync(listed).find((name) => name.endsWith('.feature')));
+      writeFileSync(statement, read(statement).replace(/^Feature:.*$/m, '$&\n  Unapproved words.'));
+      changed('a statement');
+      rmSync(spec);
+      assert.equal(slice().status, 0);
+      assert.deepEqual(sliceFiles(), committed, 'the spec gone from disk');
+      writeFileSync(spec, edited);
+      const none = shell.run('slice-component', ['no-such-component', pkg], solution);
+      assert.equal(none.status, 1);
+      assert.deepEqual(readdirSync(solution).filter((name) => name.startsWith('.committed')), []);
+      git('add', 'spec');
       git('commit', '-qm', 'Approved');
       clean('approved');
+      assert.match(sliceFiles()['spec/solution-spec.yaml'], /unapproved: yes/);
       mkdirSync(path.dirname(feature), { recursive: true });
       writeFileSync(feature, 'Feature: zz.added\n  Something new.\n\n  Scenario: s\n    Given x\n');
+      committed = sliceFiles();
       changed('a new requirement');
     } finally {
       rmSync(root, { recursive: true, force: true });

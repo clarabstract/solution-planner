@@ -288,9 +288,9 @@ What happens after approval:
   the plan's own files, uncommitted until approved, after asking about
   any uncommitted work in them. Otherwise it is written as drafts
   beside them. So files in a folder in git can hold a change nobody
-  has approved, until it is committed. `write-slice` refuses while
-  they do, and `list-statements` says so. A key taken out is never
-  used again.
+  has approved, until it is committed. `write-slice` leaves such a
+  change out, and `list-statements` prints it and says so. A key taken
+  out is never used again.
   @spec(partly: "spec-pipeline:requirements.integrations.wrong-plan-gets-fixed")
 - `reports-what-a-change-touches`: after a change it says which
   components need their contracts looked at again, which were held
@@ -373,9 +373,9 @@ What its commands do:
   wrote the slice, and not 0 otherwise. A component the plan doesn't
   have, a package folder that doesn't exist or is inside the plan's
   folder, or a statement it can't read is refused, and an older slice
-  stays as it was. So is any slice while the plan is committed in git
-  and its approved files have uncommitted changes, which may not be
-  approved: it can be written once they are committed or undone.
+  stays as it was. When the plan is committed in git and its approved
+  files have uncommitted changes, which may not be approved, the slice
+  holds the plan as last committed, and a note on stderr says so.
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
   @spec(partly: "spec-pipeline:requirements.integrations.problem-to-working-solution")
   @spec(partly: "spec-pipeline:requirements.setup.any-computer")

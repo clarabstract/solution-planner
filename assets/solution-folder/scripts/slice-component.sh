@@ -21,8 +21,8 @@
 # at the slice, adding the file or the line if needed. Only approved files are
 # read, never drafts, and no test case is read or written.
 #
-# In a git folder it refuses while those files have uncommitted changes, since
-# that is how a change nobody has approved yet looks there.
+# In a git folder, uncommitted changes in those files may not be approved yet.
+# The slice then holds the plan as last committed, and stderr says so.
 #
 # The cut reads the spec by indentation, so components and connections must
 # be written in block style, as the planner writes them.
@@ -38,7 +38,7 @@ package=$2
 
 scripts=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
 solution_dir=$(CDPATH= cd -- "$scripts/.." && pwd) || exit 1
-spec="$solution_dir/spec/solution-spec.yaml"
+source=$solution_dir
 
 kebab='^[a-z][a-z0-9]*(-[a-z0-9]+)*$'
 if ! printf '%s\n' "$component" | grep -Eq "$kebab"; then
@@ -56,6 +56,33 @@ case $package/ in
     exit 1
     ;;
 esac
+# Whether git shows uncommitted changes in the approved files under spec/. In
+# git, the planner changes those files before anyone has approved the change.
+# A plan that was never committed has nothing to compare with.
+has_uncommitted() {
+  command -v git >/dev/null 2>&1 || return 1
+  [ -n "$(git -C "$solution_dir" ls-tree --name-only HEAD spec/solution-spec.yaml 2>/dev/null)" ] || return 1
+  git --no-optional-locks -C "$solution_dir" status --porcelain --no-renames --untracked-files=all -- spec 2>/dev/null |
+    grep -E 'spec/(solution-spec\.yaml|model-providers/[^/]+\.yaml|requirements/[^/]+/[^/]+\.feature)"?$' |
+    grep -qv '\.draft\.'
+}
+
+# The committed files go in a folder here, not in the system's temporary one,
+# because they hold test cases.
+if has_uncommitted; then
+  echo "Note: the plan's files have uncommitted changes, which may not be approved; the slice holds the plan as last committed" >&2
+  source="$solution_dir/.committed.$$"
+  trap 'rm -rf "$source"' EXIT
+  trap 'exit 1' HUP INT TERM
+  mkdir -p "$source/scripts" &&
+    cp "$scripts/list-requirement-statements.sh" "$source/scripts/" &&
+    git -C "$solution_dir" archive --format=tar -o "$source/spec.tar" HEAD spec &&
+    (cd "$source" && tar -xf spec.tar) || {
+      echo "The plan's committed files can't be read; no slice was written" >&2
+      exit 1
+    }
+fi
+spec="$source/spec/solution-spec.yaml"
 if [ ! -f "$spec" ]; then
   echo "No solution spec at $spec" >&2
   exit 1
@@ -75,22 +102,6 @@ name=$(awk '
 ' "$spec")
 if ! printf '%s\n' "$name" | grep -Eq "$kebab"; then
   echo "spec/solution-spec.yaml needs a kebab-case solution: field" >&2
-  exit 1
-fi
-
-# Whether git shows uncommitted changes in the approved files under spec/. In
-# git, the planner changes those files before anyone has approved the change.
-# A plan that was never committed has nothing to compare with.
-has_uncommitted() {
-  command -v git >/dev/null 2>&1 || return 1
-  [ -n "$(git -C "$solution_dir" ls-tree --name-only HEAD spec/solution-spec.yaml 2>/dev/null)" ] || return 1
-  git --no-optional-locks -C "$solution_dir" status --porcelain --no-renames --untracked-files=all -- spec 2>/dev/null |
-    grep -E 'spec/(solution-spec\.yaml|model-providers/[^/]+\.yaml|requirements/[^/]+/[^/]+\.feature)"?$' |
-    grep -qv '\.draft\.'
-}
-
-if has_uncommitted; then
-  echo "The approved plan's files have uncommitted changes, which may not be approved. Commit or undo them, then run this again. No slice was written" >&2
   exit 1
 fi
 
@@ -224,10 +235,10 @@ cut_spec slice >"$work/spec/solution-spec.yaml" || fail
 } >"$work/plan-context.yaml" || fail
 echo plan-context.yaml >"$work/.gitignore" || fail
 
-sh "$scripts/list-requirement-statements.sh" --yaml --component "$component" \
+sh "$source/scripts/list-requirement-statements.sh" --yaml --component "$component" \
   >"$work/spec/requirements.yaml" || fail
 
-providers="$solution_dir/spec/model-providers"
+providers="$source/spec/model-providers"
 if [ -d "$providers" ] && grep -Eq '^ +kind:[[:space:]]*["'\'']?service["'\'']?[[:space:]]*(#.*)?$' "$work/spec/solution-spec.yaml"; then
   for file in "$providers"/*.yaml; do
     [ -f "$file" ] || continue
