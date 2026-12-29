@@ -58,7 +58,7 @@ Paths are inside the plan's folder, unless one says otherwise.
 - `statements`: the wording of the requirements and never a case, as
   `<activity>.<name>: <statement>` lines. `list-statements` below
   prints it, and it is described with the [folder's
-  scripts](https://github.com/clarabstract/solution-planner/blob/v0.6/references/solution-spec-format.md#keeping-cases-out-of-later-work).
+  scripts](https://github.com/clarabstract/solution-planner/blob/v0.7/references/solution-spec-format.md#keeping-cases-out-of-later-work).
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
 - `slice`: one component's part of the plan, written into that
   component's package as `spec/plan/<solution>/`, in the format under
@@ -92,7 +92,7 @@ Paths are inside the plan's folder, unless one says otherwise.
   of git from the start, and the rest on approval. They tell agents to
   leave the plan to this skill and its cases unread, and hold the
   commands for reading it without them, as [listed in the
-  format](https://github.com/clarabstract/solution-planner/blob/v0.6/references/solution-spec-format.md#keeping-cases-out-of-later-work).
+  format](https://github.com/clarabstract/solution-planner/blob/v0.7/references/solution-spec-format.md#keeping-cases-out-of-later-work).
   They stop no command from opening a case.
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
 
@@ -226,23 +226,25 @@ How the plan is checked:
   where a part ends, what is stored or what a contradiction means: it
   can be rated and put to the reviewer before there is a whole plan to
   review, and the answer is reviewed with the plan. The agent writes
-  what it found to `review/findings.yaml`, which git ignores, with an
-  empty list when it found nothing. So no file, or one without the day
-  of the review, means that no review was done, and one that lists
-  something under `not-checked` that it isn't finished: that holds
-  things back as an open finding does. The skill marks what it did
-  about each finding there, but its own mark settles none: a finding
-  is settled when the next review no longer lists it, or, once marked
-  `fixed` or `moot`, when the reviewer or a specialist who decides
-  alone has decided on it. An agent that wrote neither the plan nor
-  the mark can confirm the mark too, against the plan as it is now.
-  Rewording the finding, or a later review that lists it, undoes
-  either. The agent that rates the plan's items, and a specialist who
-  decides alone, are also agents that didn't write the plan, on a
-  different model from its author's when one is available. Neither can
-  choose its own model, so the skill names one when it starts them,
-  and tells whoever else starts the specialist which model the plan
-  was written on.
+  what it found to `review/findings.yaml`, in [spec-reviewer's
+  findings
+  format](https://github.com/clarabstract/spec-reviewer/blob/v0.1/docs/findings-format.md),
+  which git ignores, with an empty list when it found nothing. So no
+  file, or one without the day of the review, means that no review was
+  done, and one that lists something under `not-checked` that it isn't
+  finished: that holds things back as an open finding does. The skill
+  marks what it did about each finding there, but its own mark settles
+  none: a finding is settled when the next review no longer lists it,
+  or, once marked `fixed` or `moot`, when the reviewer or a specialist
+  who decides alone has decided on it. An agent that wrote neither the
+  plan nor the mark can confirm the mark too, against the plan as it
+  is now. Rewording the finding, or a later review that lists it,
+  undoes either. The agent that rates the plan's items, and a
+  specialist who decides alone, are also agents that didn't write the
+  plan, on a different model from its author's when one is available.
+  Neither can choose its own model, so the skill names one when it
+  starts them, and tells whoever else starts the specialist which
+  model the plan was written on.
   @spec(partly: "spec-pipeline:requirements.review.independent-of-author")
 - `review-ends`: a plan gets one review of the whole and, unless the
   fixes only made the wording clearer, one follow-up of what changed.
@@ -329,14 +331,13 @@ What happens after approval:
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
 - `settles-failed-cases`: for a failed case the person decides whether
   the case, the statement or the code is wrong. They are shown the
-  case, the statement and what happened, with a recommendation. If a
-  specialist who decides alone decided the requirement or agreed with
-  it, and the reviewer's profile leaves those cases to a test
-  specialist, the specialists settle it, and the person is told which
-  of the three was wrong. A wrong case or statement becomes a change
-  to the plan. When the code is wrong, the report says only which
-  requirement isn't met and how the outcome differs from its
-  statement.
+  case, the statement and what happened, with a recommendation. If the
+  security specialist decided the requirement or agreed with it, and
+  the reviewer's profile leaves those cases to a test specialist, the
+  specialists settle it, and the person is told which of the three was
+  wrong. A wrong case or statement becomes a change to the plan. When
+  the code is wrong, the report says only which requirement isn't met
+  and how the outcome differs from its statement.
   @spec(partly: "spec-pipeline:requirements.test-cases.person-settles-failures")
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
 - `keeps-cases-hidden`: it never puts a case in a slice, in a report
