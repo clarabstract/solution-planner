@@ -2,12 +2,17 @@
 # statement script prints them. Statements only, never cases.
 approve:
   before-next-stage: >
-    No component is specified from a plan that isn't approved, or
-    built from a contract that still holds something the reviewer
-    has to decide. A contract with nothing for them to look at goes
-    ahead, and they are told, once its review is finished and
-    nothing in it waits for a specialist. One component's approval
-    never counts for another.
+    No component is specified from a plan whose first version isn't
+    approved. After that, only something rated as needing the
+    reviewer's look holds work back until they settle it. In a
+    change to an approved plan, no new work starts on what the
+    change touches or what relies on that. In a contract, nothing is
+    built from it. Any other change or contract goes ahead once its
+    review is finished, everything in it is rated, and nothing in it
+    waits for a specialist or for an answer a specialist needs from
+    the reviewer. They are told, and what is only maybe worth a look
+    stays open: turning it down is a new change. One component's
+    approval never counts for another.
 integrations:
   problem-to-working-solution: >
     A problem someone describes ends as working components that pass
