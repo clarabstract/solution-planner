@@ -283,13 +283,18 @@ How the plan is checked:
 - `security-cases-checked`: the cases of every requirement that the
   security specialist decided or agreed with are checked before later
   work starts, by an agent that didn't write the plan, the cases or
-  the component, and isn't that specialist. The skill corrects what it
-  finds weak, and has it look at most three times. Cases still weak
-  then go back to that specialist, by name only, to reword it or hand
-  it to the person. The person is asked about cases only when that
-  happens, or when their profile doesn't leave those cases to a test
-  specialist: then what the check finds goes to them, or that it found
-  nothing, and the record quotes what they said.
+  the component, and isn't that specialist. In a requirement that the
+  reviewer decided too, what follows from their words is theirs to
+  settle, and their words win over the specialist's. All of it is
+  theirs when the record doesn't say what the specialist decided. The
+  skill corrects what it finds weak, and has it look at most three
+  times. The second and third look read only the cases corrected since
+  the last one, and their statements. Cases still weak then go back to
+  that specialist, by name only, to reword it or hand it to the
+  person. The person is asked about cases only when that happens, or
+  when their profile doesn't leave those cases to a test specialist:
+  then what the check finds goes to them, or that it found nothing,
+  and the record quotes what they said.
   @spec(partly: "spec-pipeline:requirements.test-cases.security-cases-checked")
 - `learns-from-mistakes`: a rating the reviewer corrected, and a
   mistake found in something rated below Look, whether by a finding or
@@ -341,11 +346,13 @@ What happens after approval:
   security specialist decided the requirement or agreed with it, and
   the reviewer's profile leaves those cases to a test specialist, the
   specialists settle it, and the person is told which of the three was
-  wrong. If the same requirement fails again after they found the code
-  wrong, the person decides. A wrong case or statement becomes a
-  change to the plan. When the code is wrong, the report says only
-  which requirement isn't met and how the outcome differs from its
-  statement.
+  wrong. A case that follows from a part the person decided is theirs
+  to settle. That the code was found wrong is kept in
+  `review/open-weaknesses.yaml` until the requirement passes, and if
+  the same requirement fails again meanwhile, the person decides. A
+  wrong case or statement becomes a change to the plan. When the code
+  is wrong, the report says only which requirement isn't met and how
+  the outcome differs from its statement.
   @spec(partly: "spec-pipeline:requirements.test-cases.person-settles-failures")
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
 - `keeps-cases-hidden`: it never puts a case in a slice, in a report
@@ -431,15 +438,17 @@ What its commands do:
 - `unchecked-cases`: `node <skill>/scripts/unchecked-cases.mjs
   <folder>` lists on stdout, by name, each requirement the security
   specialist decided or agreed with whose cases haven't been checked
-  as they are now, and anything that could hide one. A check counts
-  only when it is recorded as made by the reviewer, by that word or
-  their name and nothing else, with a quote of what they said, or by a
-  specialist that the reviewer's profile names, other than the one
-  that decided the requirement. With none it prints a line starting
-  `NONE LEFT`; printing nothing means that it didn't run. It exits 0
-  with none left, 1 with some, and 2 when it is called wrongly or
-  can't read the plan, its presentation or the record of where items
-  came from.
+  as they are now, one that the reviewer decided too included, when
+  the record keeps what the specialist decided, and anything that
+  could hide one. A check counts only when it is recorded as made by
+  the reviewer, by that word or their name and nothing else, with a
+  quote of what they said, or by a specialist that the reviewer's
+  profile names, other than the one that decided the requirement. The
+  security specialist is known by the word "security" in its name.
+  With none it prints a line starting `NONE LEFT`; printing nothing
+  means that it didn't run. It exits 0 with none left, 1 with some,
+  and 2 when it is called wrongly or can't read the plan, its
+  presentation or the record of where items came from.
   @spec(partly: "spec-pipeline:requirements.test-cases.security-cases-checked")
 - `unrated-items`: `node <skill>/scripts/unrated-items.mjs <folder>`
   prints a line, `<ref> [of <sum>]`, for each item and note of the

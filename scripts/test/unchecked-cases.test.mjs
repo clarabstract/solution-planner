@@ -24,8 +24,13 @@ const find = (entry, loaded = fixtureLoaded()) => uncheckedCases(loaded, { [ON]:
 const checked = (of, over = {}) => ({ ...decided, 'cases-checked': { by: 'test-adequacy', outcome: 'adequate', of, ...over } });
 
 test('only what the security specialist decided or agreed with needs it', () => {
-  for (const entry of [decided, { ...decided, specialist: 'Specialist agent: security' }, { ...decided, specialist: undefined }, { origin: 'told', quote: 'q', 'specialist-review': { specialist: 'security', outcome: 'agrees' } }, { origin: 'told', quote: 'q', 'specialist-review': { outcome: 'agrees' } }]) assert.deepEqual(find(entry).map((u) => u.ref), [ON]);
-  for (const entry of [{ ...decided, specialist: 'naming' }, { origin: 'told', quote: 'q', 'specialist-review': { specialist: 'naming', outcome: 'agrees' } }, { origin: 'told', quote: 'q', 'specialist-review': { specialist: 'security', outcome: 'decided' } }, undefined, { origin: 'own' }, { origin: 'told', quote: 'q' }, { origin: 'own', 'specialist-review': { outcome: 'cant-decide' } }, { origin: 'own', 'specialist-review': { outcome: 'needs-approval' } }]) assert.deepEqual(find(entry), []);
+  for (const entry of [decided, { ...decided, specialist: 'Specialist agent: security' }, { ...decided, specialist: undefined }, { origin: 'told', quote: 'q', 'specialist-review': { specialist: 'security', outcome: 'agrees' } }, { origin: 'told', quote: 'q', 'specialist-review': { outcome: 'agrees' } },
+    // its half of an item that was partly the reviewer's, and a decision they approved
+    ...['decided', 'needs-approval'].map((outcome) => ({ origin: 'told', quote: 'q', 'specialist-review': { specialist: 'security', outcome, decision: 'd' } }))]) assert.deepEqual(find(entry).map((u) => u.ref), [ON]);
+  for (const entry of [{ ...decided, specialist: 'naming' }, { origin: 'told', quote: 'q', 'specialist-review': { specialist: 'naming', outcome: 'agrees' } }, { origin: 'told', quote: 'q', 'specialist-review': { specialist: 'naming', outcome: 'decided', decision: 'd' } }, { origin: 'told', quote: 'q', 'specialist-review': { specialist: 'security', outcome: 'cant-decide' } },
+    // no decision, or nobody's: all of it is the reviewer's
+    ...['decided', 'needs-approval'].flatMap((outcome) => [{ specialist: 'security' }, { specialist: 'security', decision: ' ' }, { decision: 'd' }].map((block) => ({ origin: 'told', quote: 'q', 'specialist-review': { ...block, outcome } }))),
+    { origin: 'own', 'specialist-review': { specialist: 'security', outcome: 'needs-approval', decision: 'd' } }, undefined, { origin: 'own' }, { origin: 'told', quote: 'q' }, { origin: 'own', 'specialist-review': { outcome: 'cant-decide' } }, { origin: 'own', 'specialist-review': { outcome: 'needs-approval' } }]) assert.deepEqual(find(entry), []);
 });
 
 test('a check counts only for the wording and cases it was made on', () => {
@@ -55,6 +60,9 @@ test('the specialist that decided it cannot have checked its cases', () => {
   const agreed = (by) => ({ origin: 'told', quote: 'q', 'specialist-review': { specialist: 'security', outcome: 'agrees' }, 'cases-checked': { by, outcome: 'adequate', of } });
   assert.match(find(agreed('security'))[0].why, /the specialist that decided/);
   assert.deepEqual(find(agreed('test-adequacy')), []);
+  const half = (by, over) => ({ origin: 'told', quote: 'q', 'specialist-review': { specialist: 'security', outcome: 'decided', decision: 'd' }, 'cases-checked': { by, outcome: 'adequate', of, ...over } });
+  assert.match(find(half('security'))[0].why, /the specialist that decided/);
+  assert.deepEqual([find(half('test-adequacy')), find(half('reviewer', { quote: 'fine as they are' }))], [[], []]);
   assert.deepEqual(find(checked(of, { by: 'reviewer', quote: 'fine as they are' })), [], 'the person can decide the cases');
 });
 

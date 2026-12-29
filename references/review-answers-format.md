@@ -89,7 +89,7 @@ One entry per target, under `answers`. Each entry names its target with exactly 
 | A requirement | `missing` | Cases the reviewer thinks are missing, as a list of text. Added on the page only to a `high` requirement; saved ones show on any |
 | Anything | `comment` | Free text |
 | An item the attention-rater rated | `factors` | Corrections to the rater's factors, such as `factors: { impact: medium }`. Written from the page's factor popup. Logged by [`calibrate`](#calibrating) |
-| | `decision` | A decision the reviewer says they already made, recorded from the popup: `{ quote, date, how: found | typed, question? }`. The server has already written it into `review/provenance.yaml` as `told` and corrected `decided` to yes; see [Already decided](#already-decided-find-where-i-said-it). Nothing to apply but keeping the provenance change |
+| | `decision` | A decision the reviewer says they already made, recorded from the popup: `{ quote, date, how: found | typed, question? }`. The server has already written it into `review/provenance.yaml` as `told` and corrected `decided` to yes; see [Already decided](#already-decided-find-where-i-said-it). Keep the provenance change. One they typed (`how: typed`) counts as something they wrote: read it, and give the entry an `outcome`, until which it is kept out of git in both files |
 | Anything, written by the planner | `outcome` | What was done about the entry. Written like a reply: the Markdown subset described under `reply` below |
 | | `resolved` | When the outcome was written, in ISO 8601 UTC |
 | A finding, written with its outcome | `status` | What became of the finding: `fixed`, `moot`, `logged` or `not-fixed` (the outcome command's `--status`) |

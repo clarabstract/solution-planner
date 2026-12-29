@@ -29,16 +29,20 @@ import { buildModel } from './resolve.mjs';
 import { casesHash } from './review-targets.mjs';
 import { isObject } from './util.mjs';
 
-// `needs-approval` isn't here: nothing is decided until the reviewer says so
-// (nor `decided` in the block of a `told` entry: the reviewer decided it after
-// the specialist did, so the requirement and its cases are theirs)
 const OUTCOMES = ['adequate', 'corrected'];
 
 // a specialist's name, however it's written: as the profile's table has it, or in kebab-case
 const nameKey = (name) => String(name ?? '').replace(/^\s*specialist agent:\s*/i, '').split(',')[0].trim().toLowerCase().replace(/[-_\s]+/g, ' ');
 const decidedBy = (entry) => [entry.specialist, entry['specialist-review']?.specialist].filter(Boolean).map(nameKey);
 // one that doesn't say which specialist may be the security one's
-const settledBySecurity = (entry) => (entry?.origin === 'specialist' || entry?.['specialist-review']?.outcome === 'agrees')
+// The block of a `told` entry keeps, in `decision`, what the security
+// specialist it names decided of the item before the reviewer did (`decided`),
+// or what they approved: the page leaves that one at `needs-approval`. With no
+// `decision` all of it is the reviewer's, and on any other entry nothing is
+// decided until they say so.
+const blockDecides = ({ origin, 'specialist-review': block }) => block?.outcome === 'agrees'
+  || (origin === 'told' && ['decided', 'needs-approval'].includes(block?.outcome) && Boolean(String(block.specialist ?? '').trim()) && Boolean(String(block.decision ?? '').trim()));
+const settledBySecurity = (entry) => isObject(entry) && (entry.origin === 'specialist' || blockDecides(entry))
   && (!decidedBy(entry).length || decidedBy(entry).some((name) => /\bsecurity\b/.test(name)));
 
 // Who may have checked the cases: a specialist that the reviewer's profile

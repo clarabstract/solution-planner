@@ -382,6 +382,22 @@ const about = { [PROVENANCE]: { 'requirements.book.confirm': { origin: 'own', ad
 const DECISIONS = 'review/findings-provenance.yaml';
 const sumOf = (dir) => /^OPEN finding:hole \[of ([\w-]{16})\]/m.exec(run(dir, '--show-verdicts').stdout)?.[1];
 
+test('a decision the reviewer typed waits until it is applied, in both files it is in, and one found does not', (t) => {
+  const item = 'requirements.book.confirm';
+  const files = (how, outcome) => ({
+    'review/findings.yaml': NO_FINDINGS,
+    [PROVENANCE]: { [item]: { origin: 'told', quote: 'TYPED words', date: '2026-12-01' } },
+    [ANSWERS]: { answers: [{ on: item, decision: { quote: 'TYPED words', date: '2026-12-01', how }, ...(outcome ? { outcome } : {}) }] },
+  });
+  const dir = plan(t, files('typed'));
+  const r = run(dir);
+  for (const file of ['answers', 'provenance']) assert.match(r.stdout, new RegExp(`^HELD review/${file}\\.yaml .*no outcome yet`, 'm'));
+  assert.doesNotMatch(history(dir) + r.stdout, /TYPED/);
+  write(dir, ANSWERS, files('typed', 'Done.')[ANSWERS]);
+  assert.match(run(dir).stdout, /^COMMITTED \w+ review\/provenance\.yaml review\/answers\.yaml$/m);
+  assert.match(run(plan(t, files('found'))).stdout, /^COMMITTED/);
+});
+
 test("the planner's own mark settles nothing, whatever the rating or an answer says", (t) => {
   const rated = (level) => ({ 'review/findings-attention.json': { items: { 'finding:hole': { level } } } });
   const answer = (e) => ({ [ANSWERS]: { answers: [e] } });

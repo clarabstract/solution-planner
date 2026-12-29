@@ -19,9 +19,10 @@
 //   review's own, lists that isn't settled (see `settled` below), or lists as
 //   not checked: that review isn't finished.
 // - An answer with something the reviewer wrote in it (a comment, an answer, a
-//   missing case) is held until it has an outcome, which is written when it is
-//   applied: until then nobody may have read it. So is one whose words changed
-//   since the outcome that git has.
+//   missing case, a decision they typed) is held until it has an outcome,
+//   which is written when it is applied: until then nobody may have read it. So
+//   is one whose words changed since the outcome that git has. The page puts a typed decision in
+//   review/provenance.yaml too, where it is held as long.
 // - While anything is open, all other new written words wait until an agent
 //   that didn't write them has read them. That agent also confirms what the
 //   planner marked a finding of the review as, which settles it. So the
@@ -73,6 +74,7 @@ const SHOWN = 'review/shown-words.yaml';
 const FINDINGS = 'review/findings.yaml';
 const DECISIONS = 'review/findings-provenance.yaml';
 const WEAKNESSES = 'review/open-weaknesses.yaml';
+const PROVENANCE = 'review/provenance.yaml';
 const ANSWERS = 'review/answers.yaml';
 const LOGGED = 'review/logged-findings.yaml';
 const MESSAGE = "Record where the plan came from, its review ratings and the reviewer's answers";
@@ -81,7 +83,7 @@ const MESSAGE = "Record where the plan came from, its review ratings and the rev
 // under, a list or a mapping. Whatever else is at the top is an entry too.
 // With no `entries`, the whole file is one.
 const RECORDS = [
-  { file: 'review/provenance.yaml' },
+  { file: PROVENANCE },
   { file: 'review/attention.json', entries: 'items' },
   { file: ANSWERS, entries: 'answers', list: true },
   { file: 'review/ticks.yaml', entries: 'ticks', list: true },
@@ -381,10 +383,11 @@ function findingsOn(open, plan, file, name, { value, ref }) {
 
 // Whether an entry of the answers has words of the reviewer's that nobody has
 // said they dealt with: the page keeps an outcome when the comment is edited.
+const typed = (e) => (e?.decision?.how === 'typed' ? e.decision.quote ?? null : null);
 const REVIEWER_WORDS = ['comment', 'answer', 'missing'];
 function unapplied(value, before) {
   if (!isObject(value)) return false;
-  const said = (e) => REVIEWER_WORDS.map((k) => e?.[k] ?? null);
+  const said = (e) => [...REVIEWER_WORDS.map((k) => e?.[k] ?? null), typed(e)];
   if (said(value).every((v) => v === null)) return false;
   if (typeof value.outcome !== 'string' || !value.outcome.trim()) return true;
   return Boolean(before?.outcome) && same([before.outcome, before.resolved], [value.outcome, value.resolved]) && !same(said(before), said(value));
@@ -487,6 +490,8 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
     records.push({ record, text, old, now: entriesOf(record, text), was: old === null ? new Map() : entriesOf(record, old) });
   }
   keepTakenOut(dir, records.filter((r) => r.text !== null), shownBefore, open, plan, notes);
+  const answers = records.find((r) => r.record.file === ANSWERS);
+  const waiting = new Set([...answers?.now ?? []].filter(([name, e]) => unapplied(e.value, answers.was.get(name)?.value)).map(([, e]) => typed(e.value)?.trim()).filter(Boolean));
   const blobs = [];
   for (const { record, text, old, now, was } of records) {
     const { file } = record;
@@ -505,7 +510,7 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
       }
       const on = findingsOn(open, plan, file, name, entry);
       const confirmable = on.length > 0 && on.every((f) => f.mark);
-      const toApply = file === ANSWERS && unapplied(entry.value, before?.value);
+      const toApply = file === ANSWERS ? unapplied(entry.value, before?.value) : file === PROVENANCE && waiting.has(String(entry.value?.quote ?? '').trim());
       const why = toApply || (on.length > 0 && !(show && confirmable));
       const waits = (on.length || ((open.length || unknown) && hasWords(plan, name, entry)))
         && !(withText && same(read(file, name), entry.value));
