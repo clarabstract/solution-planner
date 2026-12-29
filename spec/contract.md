@@ -171,10 +171,14 @@ What it does with the person:
   @spec(partly: "spec-pipeline:requirements.review.origin-shown")
 - `waits-for-approval`: a plan, or a change to one, takes effect only
   when the person approves it, on the page or in chat. Until then a
-  new plan has only the draft names above, with no test case. The one
-  exception is a change of which every item is rated Skip and was
-  settled by a specialist who decides alone: it goes ahead, and the
-  person is told.
+  new plan has only the draft names above, with no test case. A change
+  to an approved plan waits only while something in it is rated Look.
+  Otherwise it goes ahead once its review is finished, every finding
+  is settled, all of it is rated, and nothing in it waits for a
+  specialist or for the person's yes to a security change. The person
+  is told, the commit says that they haven't approved it, and what is
+  rated Maybe stays on the page for them to decide. What a waiting
+  change touches, and what relies on it, is held back meanwhile.
   @spec(partly: "spec-pipeline:requirements.approve.before-next-stage")
   @spec(partly: "spec-pipeline:requirements.review.security-goes-to-specialist")
 - `asks-for-case-review`: after approval it asks the reviewer to read
@@ -331,12 +335,13 @@ What happens after approval:
   @spec(partly: "spec-pipeline:requirements.integrations.wrong-plan-gets-fixed")
   @spec(partly: "spec-pipeline:requirements.review.security-goes-to-specialist")
 - `changes-in-place`: when the folder is in git, a change is made in
-  the plan's own files, uncommitted until approved, after asking about
-  any uncommitted work in them. Otherwise it is written as drafts
-  beside them. So files in a folder in git can hold a change nobody
-  has approved, until it is committed. `write-slice` and
-  `list-statements` leave such a change out. A key taken out is never
-  used again.
+  the plan's own files, uncommitted until it is approved or goes ahead
+  as `waits-for-approval` says, after asking about any uncommitted
+  work in them. Otherwise it is written as drafts beside them. So
+  files in a folder in git can hold a change nobody has approved,
+  until it is committed. `write-slice` and `list-statements` leave a
+  change that is still waiting out. A key taken out is never used
+  again.
   @spec(partly: "spec-pipeline:requirements.integrations.wrong-plan-gets-fixed")
 - `reports-what-a-change-touches`: after a change it says which
   components need their contracts looked at again, which were held
