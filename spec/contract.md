@@ -130,8 +130,8 @@ What it does with the person:
   person answers later. A question about where one part ends and
   another begins, what is stored, or what a request that contradicts
   itself means is recorded as the skill's own choice and rated like
-  any other item. Rated Look or Maybe, it waits for the person, with
-  what depends on it. Rated Skip, it goes ahead, and the person is
+  any other item. Rated Look, it waits for the person, with what
+  depends on it. Rated Maybe or Skip, it goes ahead, and the person is
   told which did. Who may see or do what is for the security
   specialist when the reviewer's profile names one that decides alone,
   and otherwise for the person. What the plan does for people, how
