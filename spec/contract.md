@@ -51,8 +51,9 @@ Paths are inside the plan's folder, unless one says otherwise.
   files](https://github.com/clarabstract/solution-planner/blob/v0.8/references/solution-spec-format.md#requirement-files).
   For a new plan they are `<name>.draft.feature` until approval, with
   the statement and no case. Only the planner, the person, whoever
-  runs the cases, the test specialist and an agent that checks a
-  change to the plan are to open them.
+  runs the cases, the test specialist, the agent that steps back when
+  it isn't satisfied, and an agent that checks a change to the plan
+  are to open them.
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
   @spec(partly: "spec-pipeline:requirements.approve.before-next-stage")
 - `statements`: the wording of the requirements and never a case, as
@@ -225,13 +226,15 @@ How the plan is checked:
 
 - `reviewed-by-another-agent`: an agent that didn't write the plan
   reviews it before it is rated and before the reviewer sees it, on a
-  different model from the author's when one is available. The one
-  exception is a question that much of the plan depends on, about
-  where a part ends, what is stored or what a contradiction means: it
-  can be rated and put to the reviewer before there is a whole plan to
-  review, and the answer is reviewed with the plan. The agent writes
-  what it found to `review/findings.yaml`, in [spec-reviewer's
-  findings
+  different model from the author's when one is available. No review
+  here, a specialist's included, covers a component that another
+  project owns, only how this plan uses it. The one exception to
+  reviewing first is a question that much of the plan depends on,
+  about where a part ends, what is stored or what a contradiction
+  means: it can be rated and put to the reviewer before there is a
+  whole plan to review, and the answer is reviewed with the plan. The
+  agent writes what it found to `review/findings.yaml`, in
+  [spec-reviewer's findings
   format](https://github.com/clarabstract/spec-reviewer/blob/v0.1/docs/findings-format.md),
   which git ignores, with an empty list when it found nothing. So no
   file, or one without the day of the review, means that no review was
@@ -254,10 +257,19 @@ How the plan is checked:
   fixes only made the wording clearer, one follow-up of what changed.
   There is another only when the last fixes were for a problem of
   medium severity or more, or changed what people get, what is stored
-  or who can do what, and never more than three in all. What is still
-  open then goes to the person with a recommendation. The summary
-  names each fix taken as only wording. A change to a plan is reviewed
-  the same way, by itself.
+  or who can do what, three in all at most before it steps back: when
+  a fourth would be needed, one independent agent, on the strongest
+  model available and not the author's if there is a choice, gets each
+  round's findings and what was done about them, and says why the plan
+  isn't settling and the cheapest way to finish it well. The skill
+  does that without asking the person. They are asked only when the
+  cause is theirs to decide, or when a problem of medium severity or
+  more is still open afterwards. Nothing about who can see or do what,
+  or about lost data, is left open to get a plan through, and no
+  decision of theirs or a specialist's is overturned. A review after
+  that reads only what changed. The summary names each fix taken as
+  only wording. A change to a plan is reviewed the same way, by
+  itself.
   @spec(partly: "spec-pipeline:requirements.review.rounds-end")
 - `small-problems-wait`: a problem of low severity that isn't quick to
   fix can be left. It holds nothing up, is kept in
@@ -289,12 +301,14 @@ How the plan is checked:
   theirs when the record doesn't say what the specialist decided. The
   skill corrects what it finds weak, and has it look at most three
   times. The second and third look read only the cases corrected since
-  the last one, and their statements. Cases still weak then go back to
-  that specialist, by name only, to reword it or hand it to the
-  person. The person is asked about cases only when that happens, or
-  when their profile doesn't leave those cases to a test specialist:
-  then what the check finds goes to them, or that it found nothing,
-  and the record quotes what they said.
+  the last one, and their statements. When cases are still weak then,
+  it steps back as in `review-ends`, with an agent that may see cases.
+  Those still weak after that go back to that specialist, by name
+  only, to reword it or hand it to the person. The person is asked
+  about cases only when that happens, or when their profile doesn't
+  leave those cases to a test specialist: then what the check finds
+  goes to them, or that it found nothing, and the record quotes what
+  they said.
   @spec(partly: "spec-pipeline:requirements.test-cases.security-cases-checked")
 - `learns-from-mistakes`: a rating the reviewer corrected, and a
   mistake found in something rated below Look, whether by a finding or
@@ -361,10 +375,11 @@ What happens after approval:
   only under `spec/requirements/` and `review/`, in the tests that run
   them under `acceptance/`, and, while `write-slice` runs, in a
   `.committed.<number>` folder that it deletes. Only the person, the
-  test specialist, whoever ran a failed case, and an agent that checks
-  a change to the plan or its records are shown one, and none of those
-  agents specifies, builds or security-reviews a component. This is a
-  rule, not a barrier: nothing stops a command from opening them.
+  test specialist, the agent that steps back when it isn't satisfied,
+  whoever ran a failed case, and an agent that checks a change to the
+  plan or its records are shown one, and none of those agents
+  specifies, builds or security-reviews a component. This is a rule,
+  not a barrier: nothing stops a command from opening them.
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
 
 Work with nobody there:
