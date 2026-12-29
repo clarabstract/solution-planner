@@ -355,18 +355,18 @@ What happens after approval:
   @spec(partly: "spec-pipeline:requirements.integrations.problem-to-working-solution")
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
 - `settles-failed-cases`: for a failed case the person decides whether
-  the case, the statement or the code is wrong. They are shown the
-  case, the statement and what happened, with a recommendation. If the
-  security specialist decided the requirement or agreed with it, and
-  the reviewer's profile leaves those cases to a test specialist, the
-  specialists settle it, and the person is told which of the three was
-  wrong. A case that follows from a part the person decided is theirs
-  to settle. That the code was found wrong is kept in
-  `review/open-weaknesses.yaml` until the requirement passes, and if
-  the same requirement fails again meanwhile, the person decides. A
-  wrong case or statement becomes a change to the plan. When the code
-  is wrong, the report says only which requirement isn't met and how
-  the outcome differs from its statement.
+  the case, the statement or the code is wrong, or the test code that
+  runs the case. They are shown the case, the statement and what
+  happened, with a recommendation. If the security specialist decided
+  the requirement or agreed with it, and the reviewer's profile leaves
+  those cases to a test specialist, the specialists settle it, and the
+  person is told which of them was wrong. A case that follows from a
+  part the person decided is theirs to settle. That the code was found
+  wrong is kept in `review/open-weaknesses.yaml` until the requirement
+  passes, and if the same requirement fails again meanwhile, the
+  person decides. A wrong case or statement becomes a change to the
+  plan. When the code is wrong, the report says only which requirement
+  isn't met and how the outcome differs from its statement.
   @spec(partly: "spec-pipeline:requirements.test-cases.person-settles-failures")
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
 - `keeps-cases-hidden`: it never puts a case in a slice, in a report
