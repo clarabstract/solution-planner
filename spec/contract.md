@@ -177,7 +177,8 @@ What it does with the person:
   is settled, all of it is rated, and nothing in it waits for a
   specialist or for the person's yes to a security change. The person
   is told, the commit says that they haven't approved it, and what is
-  rated Maybe stays on the page for them to decide. What a waiting
+  rated Maybe stays on the page for them to decide, as do the changed
+  cases that they review, which then hold nothing up. What a waiting
   change touches, and what relies on it, is held back meanwhile.
   @spec(partly: "spec-pipeline:requirements.approve.before-next-stage")
   @spec(partly: "spec-pipeline:requirements.review.security-goes-to-specialist")
@@ -189,8 +190,9 @@ What it does with the person:
   @spec(partly: "spec-pipeline:requirements.approve.before-next-stage")
 - `says-when-ready`: it reports the plan as ready for later work only
   when it is approved, each case review it asked for is ticked as the
-  cases are now, and `unchecked-cases` below prints `NONE LEFT`. It
-  tells the person to start later work in a new session.
+  cases are now, but for those of a change that went ahead, and
+  `unchecked-cases` below prints `NONE LEFT`. It tells the person to
+  start later work in a new session.
   @spec(partly: "spec-pipeline:requirements.approve.before-next-stage")
   @spec(partly: "spec-pipeline:requirements.test-cases.security-cases-checked")
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
@@ -267,13 +269,14 @@ How the plan is checked:
   round's findings and what was done about them. It says whether the
   reviews go in a circle or need only a few more, three at most, and
   the cheapest way to finish the plan well. The skill does that
-  without asking the person. They are asked only when the cause is
-  theirs to decide, or when a problem of medium severity or more is
-  still open afterwards. Nothing about who can see or do what, or
-  about lost data, is left open to get a plan through, and no decision
-  of theirs or a specialist's is overturned. A review after that reads
-  only what changed. The summary names each fix taken as only wording.
-  A change to a plan is reviewed the same way, by itself.
+  without asking the person. Nothing follows those rounds. They are
+  asked only when the cause is theirs to decide, or when a problem of
+  medium severity or more is still open afterwards. Nothing about who
+  can see or do what, or about lost data, is left open to get a plan
+  through, and no decision of theirs or a specialist's is overturned.
+  A review after that reads only what changed. The summary names each
+  fix taken as only wording. A change to a plan is reviewed the same
+  way, by itself.
   @spec(partly: "spec-pipeline:requirements.review.rounds-end")
 - `small-problems-wait`: a problem of low severity that isn't quick to
   fix can be left. It holds nothing up, is kept in
@@ -339,9 +342,10 @@ What happens after approval:
   as `waits-for-approval` says, after asking about any uncommitted
   work in them. Otherwise it is written as drafts beside them. So
   files in a folder in git can hold a change nobody has approved,
-  until it is committed. `write-slice` and `list-statements` leave a
-  change that is still waiting out. A key taken out is never used
-  again.
+  until it is committed. A committed one can have gone ahead without
+  them, and its message says so. `write-slice` and `list-statements`
+  leave a change that is still waiting out. A key taken out is never
+  used again.
   @spec(partly: "spec-pipeline:requirements.integrations.wrong-plan-gets-fixed")
 - `reports-what-a-change-touches`: after a change it says which
   components need their contracts looked at again, which were held
