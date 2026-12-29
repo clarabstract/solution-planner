@@ -21,7 +21,8 @@
 // - An answer with something the reviewer wrote in it (a comment, an answer, a
 //   missing case, a decision they typed) is held until it has an outcome,
 //   which is written when it is applied: until then nobody may have read it. So
-//   is one whose words changed since the outcome that git has. The page puts a typed decision in
+//   is one whose words changed since that outcome: `words-of` says which it answers,
+//   and for an outcome without it, the entry git has. The page puts a typed decision in
 //   review/provenance.yaml too, where it is held as long.
 // - While anything is open, all other new written words wait until an agent
 //   that didn't write them has read them. That agent also confirms what the
@@ -64,7 +65,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { LEVEL_LABEL } from 'review-viewer/attention.mjs';
-import { OUTCOME_STATUSES, STATUSES, VERDICTS, contentHash } from 'review-viewer/review-files.mjs';
+import { OUTCOME_STATUSES, STATUSES, VERDICTS, contentHash, wordsSum } from 'review-viewer/review-files.mjs';
 import { decidesAlone, readProfile, resolveReviewer } from 'review-viewer/reviewer.mjs';
 import { specialistKey } from 'review-viewer/util.mjs';
 import { Lexer, parse, parseDocument, stringify } from 'yaml';
@@ -245,7 +246,7 @@ const FIELDS = new Map(Object.entries({
   skill: ['solution-planner'],
   value: RATES, decided: RATES, uncertainty: RATES, impact: RATES, leverage: RATES,
   date: DAY, rated: DAY, 'verdict-at': DAY, 'reviewed-at': DAY,
-  of: SUM, 'verdict-of': SUM, 'outcome-of': SUM, 'comment-of': SUM, 'back-of': SUM, 'factors-of': SUM, 'reviewed-hash': SUM,
+  of: SUM, 'verdict-of': SUM, 'outcome-of': SUM, 'comment-of': SUM, 'back-of': SUM, 'words-of': SUM, 'factors-of': SUM, 'reviewed-hash': SUM,
   on: REF, requirements: REF, checked: REF,
   at: ['summary', 'findings'],
   note: (v, plan) => plan.has(`notes.${v}`),
@@ -390,6 +391,7 @@ function unapplied(value, before) {
   const said = (e) => [...REVIEWER_WORDS.map((k) => e?.[k] ?? null), typed(e)];
   if (said(value).every((v) => v === null)) return false;
   if (typeof value.outcome !== 'string' || !value.outcome.trim()) return true;
+  if (typeof value['words-of'] === 'string') return value['words-of'] !== wordsSum(value);
   return Boolean(before?.outcome) && same([before.outcome, before.resolved], [value.outcome, value.resolved]) && !same(said(before), said(value));
 }
 

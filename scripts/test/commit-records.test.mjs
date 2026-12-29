@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { wordsSum } from 'review-viewer/review-files.mjs';
 import { parse, stringify } from 'yaml';
 
 const SPEC = { solution: 'x', stakes: 'low', components: { booking: { requirements: ['requirements.book.confirm', 'requirements.book.list'] }, billing: { requirements: ['requirements.pay.once'] }, 'booking-store': { owns: ['bookings'] } }, connections: { 'booking-bills': { from: 'components.booking', to: 'components.billing' } } };
@@ -376,6 +377,16 @@ test('what the reviewer wrote waits until it is applied, whoever has read it and
     write(dir, ANSWERS, { answers: [{ ...edited, resolved: '2026-12-02T10:00:00.000Z' }] });
     assert.match(run(dir).stdout, /^COMMITTED/m, what);
   }
+});
+
+test('words changed after their outcome wait for a new one, also when git never had the old ones', (t) => {
+  const files = (comment, answered) => ({ 'review/findings.yaml': NO_FINDINGS, [ANSWERS]: { answers: [{ note: 'a', comment, outcome: 'Done.', 'words-of': wordsSum({ comment: answered }) }] } });
+  const dir = plan(t, files('LATER words', 'first words'));
+  assert.match(run(dir).stdout, /^HELD review\/answers\.yaml note: a \(.*no outcome yet/m);
+  assert.doesNotMatch(history(dir), /LATER/);
+  write(dir, ANSWERS, files('LATER words', 'LATER words')[ANSWERS]);
+  assert.match(run(dir).stdout, /^COMMITTED/m);
+  assert.match(inGit(dir, ANSWERS), /LATER words/);
 });
 
 const about = { [PROVENANCE]: { 'requirements.book.confirm': { origin: 'own', added: 'WORDS' }, 'requirements.pay.once': { origin: 'own' } } };
