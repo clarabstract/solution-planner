@@ -260,16 +260,16 @@ How the plan is checked:
   or who can do what, three in all at most before it steps back: when
   a fourth would be needed, one independent agent, on the strongest
   model available and not the author's if there is a choice, gets each
-  round's findings and what was done about them, and says why the plan
-  isn't settling and the cheapest way to finish it well. The skill
-  does that without asking the person. They are asked only when the
-  cause is theirs to decide, or when a problem of medium severity or
-  more is still open afterwards. Nothing about who can see or do what,
-  or about lost data, is left open to get a plan through, and no
-  decision of theirs or a specialist's is overturned. A review after
-  that reads only what changed. The summary names each fix taken as
-  only wording. A change to a plan is reviewed the same way, by
-  itself.
+  round's findings and what was done about them. It says whether the
+  reviews go in a circle or need only a few more, three at most, and
+  the cheapest way to finish the plan well. The skill does that
+  without asking the person. They are asked only when the cause is
+  theirs to decide, or when a problem of medium severity or more is
+  still open afterwards. Nothing about who can see or do what, or
+  about lost data, is left open to get a plan through, and no decision
+  of theirs or a specialist's is overturned. A review after that reads
+  only what changed. The summary names each fix taken as only wording.
+  A change to a plan is reviewed the same way, by itself.
   @spec(partly: "spec-pipeline:requirements.review.rounds-end")
 - `small-problems-wait`: a problem of low severity that isn't quick to
   fix can be left. It holds nothing up, is kept in
@@ -302,13 +302,13 @@ How the plan is checked:
   skill corrects what it finds weak, and has it look at most three
   times. The second and third look read only the cases corrected since
   the last one, and their statements. When cases are still weak then,
-  it steps back as in `review-ends`, with an agent that may see cases.
-  Those still weak after that go back to that specialist, by name
-  only, to reword it or hand it to the person. The person is asked
-  about cases only when that happens, or when their profile doesn't
-  leave those cases to a test specialist: then what the check finds
-  goes to them, or that it found nothing, and the record quotes what
-  they said.
+  it steps back as in `review-ends`, with an agent that may see cases,
+  and a few more looks can follow. Those still weak after that go back
+  to that specialist, by name only, to reword it or hand it to the
+  person. The person is asked about cases only when that happens, or
+  when their profile doesn't leave those cases to a test specialist:
+  then what the check finds goes to them, or that it found nothing,
+  and the record quotes what they said.
   @spec(partly: "spec-pipeline:requirements.test-cases.security-cases-checked")
 - `learns-from-mistakes`: a rating the reviewer corrected, and a
   mistake found in something rated below Look, whether by a finding or
