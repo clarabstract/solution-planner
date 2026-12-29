@@ -7,7 +7,8 @@
 # its Feature line to the first keyword after it, so cases can't reach the
 # output. Drafts (.draft.feature, solution-spec.draft.yaml) aren't approved
 # yet and are skipped. In a git folder, uncommitted changes in the files it
-# reads may not be approved either: it prints them, and says so on stderr.
+# reads may not be approved either: it prints the plan as last committed, and
+# says so on stderr.
 # Problems are reported by key, never by quoting the
 # file.
 #
@@ -55,7 +56,7 @@ function Read-Statement([string] $Path) {
     $keyword = '^(Background|Example|Examples|Rule|Scenario|Scenario Outline|Scenario Template|Scenarios):|^[@#]'
     $step = '^(Given|When|Then|And|But)[ \t]|^\*[ \t]'
 
-    $reader = New-Object System.IO.StreamReader($Path, [System.Text.Encoding]::UTF8)
+    $reader = Open-File $Path
     try {
         $feature = $false
         $lines = New-Object System.Collections.Generic.List[string]
@@ -85,7 +86,8 @@ function Get-Indent([string] $Line) {
 
 # The lines of a YAML file, without a byte order mark or carriage returns.
 function Read-Lines([string] $Path) {
-    $text = [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8)
+    $reader = Open-File $Path
+    try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
     $text = $text.TrimStart([char]0xFEFF) -replace "`r", ''
     if ($text.EndsWith("`n")) { $text = $text.Substring(0, $text.Length - 1) }
     return ,($text -split "`n")
@@ -93,7 +95,7 @@ function Read-Lines([string] $Path) {
 
 # The top-level `solution:` value of the approved spec, or ''.
 function Get-SolutionName([string] $Path) {
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
+    if (-not (Test-File $Path)) { return '' }
     foreach ($line in (Read-Lines $Path)) {
         if ($line -cmatch '^solution:[ \t]*(.*)$') {
             return ($Matches[1] -replace '[ \t]+#.*$', '').Trim().Trim('"', "'")
@@ -164,45 +166,7 @@ function Write-Folded([string] $Name, [string] $Statement) {
 
 $solution = Split-Path -Parent $PSScriptRoot
 $requirements = Join-Path (Join-Path $solution 'spec') 'requirements'
-$spec = Join-Path (Join-Path $solution 'spec') 'solution-spec.yaml'
-
-if (-not (Test-Path -LiteralPath $requirements -PathType Container)) {
-    [Console]::Error.WriteLine("No requirements folder at $requirements")
-    exit 1
-}
-
-if ($Component) {
-    if (-not (Test-Path -LiteralPath $spec -PathType Leaf)) {
-        [Console]::Error.WriteLine("No solution spec at $spec")
-        exit 1
-    }
-    $listed = Get-ComponentKeys $spec $Component
-    if ($null -eq $listed) {
-        [Console]::Error.WriteLine("No component $Component in spec/solution-spec.yaml")
-        exit 1
-    }
-    $keys = @($listed | Sort-Object -Unique -CaseSensitive)
-} else {
-    $keys = @(
-        foreach ($group in Get-ChildItem -LiteralPath $requirements -Directory) {
-            foreach ($file in Get-ChildItem -LiteralPath $group.FullName -Filter '*.feature' -File |
-                    Where-Object { $_.Name -notlike '*.draft.feature' }) {
-                "$($group.Name).$($file.BaseName)"
-            }
-        }
-    )
-}
-# Ordinal, so both scripts list in the same order.
-$sorted = [string[]] $keys
-[Array]::Sort($sorted, [StringComparer]::Ordinal)
-
-if ($Yaml) {
-    $name = Get-SolutionName $spec
-    if (-not $name) { $name = 'this' }
-    [Console]::Out.Write("# Requirement statements of the $name solution, as its`n")
-    [Console]::Out.Write("# statement script prints them. Statements only, never cases.`n")
-    if ($sorted.Count -eq 0) { [Console]::Out.Write("{}`n") }
-}
+$spec = 'spec/solution-spec.yaml'
 
 # What git says of the approved files under spec/, in a word. In git, the
 # planner changes those files before anyone has approved the change.
@@ -241,21 +205,100 @@ function Get-PlanState {
     return 'clean'
 }
 
-# The slice script has looked already.
+# Whether to read the plan as last committed. The slice script has looked already.
+$committed = $false
 if (-not $env:SLICE_CHECKED_GIT) {
     switch (Get-PlanState) {
-        'changed' { [Console]::Error.WriteLine("Note: the plan's files have uncommitted changes, so what this prints may not be approved yet") }
+        'changed' {
+            [Console]::Error.WriteLine("Note: the plan's files have uncommitted changes, which may not be approved; these are the statements as last committed")
+            $committed = $true
+        }
         'untracked' { [Console]::Error.WriteLine("Note: the plan isn't in its git repository's last commit, so what this prints may not be approved yet") }
-        'unreadable' { [Console]::Error.WriteLine("Note: git can't read the repository the plan is in, so what this prints may not be approved yet") }
+        'unreadable' {
+            [Console]::Error.WriteLine("Git can't read the repository the plan is in, so there's no telling what is approved. Run git status in the plan's folder to see why. Nothing was printed")
+            exit 1
+        }
     }
+}
+
+# What git prints, as UTF-8 whatever this console is set to, or $null when it
+# fails. It runs in the folder, which any path is safe as.
+function Read-Git([string] $Arguments) {
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.FileName = (Get-Command git -CommandType Application | Select-Object -First 1).Source
+    $info.Arguments = $Arguments
+    $info.WorkingDirectory = $solution
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
+    $process = [System.Diagnostics.Process]::Start($info)
+    $text = $process.StandardOutput.ReadToEnd()
+    $process.WaitForExit()
+    if ($process.ExitCode -ne 0) { return $null }
+    return $text
+}
+
+$committedFiles = @()
+if ($committed) { $committedFiles = @((Read-Git 'ls-tree -r --name-only HEAD spec') -split "`n") }
+
+# A file of the plan, by its path from the solution folder: whether it's
+# there, and a reader over its text.
+function Test-File([string] $Path) {
+    if ($committed) { return $committedFiles -ccontains $Path }
+    return Test-Path -LiteralPath (Join-Path $solution $Path) -PathType Leaf
+}
+function Open-File([string] $Path) {
+    if ($committed) { return New-Object System.IO.StringReader ([string] (Read-Git "show `"HEAD:./$Path`"")) }
+    return New-Object System.IO.StreamReader((Join-Path $solution $Path), [System.Text.Encoding]::UTF8)
+}
+
+if (-not $committed -and -not (Test-Path -LiteralPath $requirements -PathType Container)) {
+    [Console]::Error.WriteLine("No requirements folder at $requirements")
+    exit 1
+}
+
+if ($Component) {
+    if (-not (Test-File $spec)) {
+        [Console]::Error.WriteLine("No solution spec at $(Join-Path $solution $spec)")
+        exit 1
+    }
+    $listed = Get-ComponentKeys $spec $Component
+    if ($null -eq $listed) {
+        [Console]::Error.WriteLine("No component $Component in spec/solution-spec.yaml")
+        exit 1
+    }
+    $keys = @($listed | Sort-Object -Unique -CaseSensitive)
+} elseif ($committed) {
+    $keys = @($committedFiles | Where-Object { $_ -cmatch '^spec/requirements/([^/]+)/([^/]+)\.feature$' -and $Matches[2] -cnotlike '*.draft' } | ForEach-Object { ($_ -creplace '^spec/requirements/([^/]+)/(.+)\.feature$', '$1.$2') })
+} else {
+    $keys = @(
+        foreach ($group in Get-ChildItem -LiteralPath $requirements -Directory) {
+            foreach ($file in Get-ChildItem -LiteralPath $group.FullName -Filter '*.feature' -File |
+                    Where-Object { $_.Name -notlike '*.draft.feature' }) {
+                "$($group.Name).$($file.BaseName)"
+            }
+        }
+    )
+}
+# Ordinal, so both scripts list in the same order.
+$sorted = [string[]] $keys
+[Array]::Sort($sorted, [StringComparer]::Ordinal)
+
+if ($Yaml) {
+    $name = Get-SolutionName $spec
+    if (-not $name) { $name = 'this' }
+    [Console]::Out.Write("# Requirement statements of the $name solution, as its`n")
+    [Console]::Out.Write("# statement script prints them. Statements only, never cases.`n")
+    if ($sorted.Count -eq 0) { [Console]::Out.Write("{}`n") }
 }
 
 $status = 0
 $lastGroup = ''
 foreach ($key in $sorted) {
     $group, $base = $key -split '\.', 2
-    $file = Join-Path (Join-Path $requirements $group) "$base.feature"
-    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+    $file = "spec/requirements/$group/$base.feature"
+    if (-not (Test-File $file)) {
         [Console]::Error.WriteLine("${key}: listed on $Component but has no approved requirement file")
         $status = 1
         continue

@@ -288,6 +288,22 @@ test('attention: item levels come from the ratings file, and an unrated item is 
   assert.ok([...m3.components, ...m3.requirements, ...m3.constraints, ...m3.noGos].every((x) => x.lvl === 'normal'));
 });
 
+test('attention: a Skip made of another text does not count, a higher level stays, and both are reported', () => {
+  const l = fixtureLoaded();
+  l.requirements.get('remind.gentler-for-long-standing').statement += ' Even on a holiday.';
+  l.requirements.get('remind.at-most-weekly').statement += ' Even on a holiday.';
+  l.presentation.notes.find((n) => n.key === 'small-enough').text = 'Something else.';
+  delete l.ratings.items['solution-spec.no-gos.multiple-contacts'].of;
+  const m = buildModel(l);
+  const lvl = (list, key) => list.find((e) => e.key === key).lvl;
+  assert.equal(lvl(m.requirements, 'remind.gentler-for-long-standing'), 'normal');
+  assert.equal(lvl(m.requirements, 'remind.at-most-weekly'), 'high');
+  assert.equal(lvl(m.notes, 'small-enough'), 'normal');
+  assert.equal(lvl(m.noGos, 'multiple-contacts'), 'normal');
+  assert.equal(lvl(m.notes, 'one-contact-per-client'), 'low');
+  assert.match(problemLines(m).join('\n'), /Attention: \d+ ratings were made of another text .* unrated-items\.mjs/);
+});
+
 test('attention: a rating on a whole group does not reach the items under it', () => {
   const m = buildModel(rate(fixtureLoaded(), { 'requirements.remind': 'review' }));
   assert.ok(m.requirements.every((r) => r.lvl === 'normal'));

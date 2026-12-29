@@ -14,56 +14,33 @@
 //
 // --all prints every item and exits 0: for the sum that mark-decided.mjs
 // takes as --wording.
-//
-// The sum is of all the item says, for a component also the statements of the
-// requirements it lists, and of the plan's stakes, because the rater judges
-// impact at those. It leaves out test cases, because correcting one
-// doesn't change a rating, and levels and where an item came from, because
-// recording a decision would undo the rating it is recorded with. Drafts stand
-// in for what they replace, as on the review page.
+// item-sums.mjs says what the sum is of.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { contentHash } from 'review-viewer/review-files.mjs';
+import { itemSum } from './item-sums.mjs';
 import { LoadError, loadSolution } from './load.mjs';
 import { buildModel } from './resolve.mjs';
 import { targetsOf } from './review-targets.mjs';
-import { isObject, toList } from './util.mjs';
-
-const SECTIONS = { component: 'components', connection: 'connections', constraint: 'constraints', 'no-go': 'no-gos' };
-
-// Line breaks and spacing don't count, as in spec-component's goes-ahead.mjs.
-const textSum = (said) => contentHash(JSON.stringify(said).replace(/(?:\s|\\+[nrt])+/g, ' '));
 
 /** The sum of every item and note, by the reference its rating has. */
 export function itemSums(loaded) {
   const { notes, items } = targetsOf(buildModel(loaded));
-  const sumOf = (said) => textSum([said ?? null, loaded.spec.stakes ?? null]);
-  const statement = (key) => {
-    const r = loaded.requirements.get(key);
-    // never the parser's own message, which quotes the line
-    if (r?.error) throw new LoadError(`requirements.${key} is not valid Gherkin`);
-    return r ? [r.title, r.statement] : null;
-  };
-  const said = ({ type, key }) => {
-    if (type === 'requirement') return statement(key);
-    const own = loaded.spec[SECTIONS[type]]?.[key];
-    if (type !== 'component') return own;
-    return [own, toList(own?.requirements).map((ref) => [ref, statement(String(ref).replace(/^requirements\./, ''))])];
-  };
-  const written = new Map(toList(loaded.presentation.notes).filter(isObject).map((n) => [String(n.key), n]));
-  const note = ({ note: key }) => {
-    const { key: _, level: __, ...rest } = written.get(key) ?? {};
-    return rest;
-  };
-  return new Map([...items.map((i) => [i.on, sumOf(said(i))]), ...notes.map((n) => [`notes.${n.note}`, sumOf(note(n))])]);
+  return new Map([...items.map((i) => [i.on, itemSum(loaded, i.type, i.key)]), ...notes.map((n) => [`notes.${n.note}`, itemSum(loaded, 'note', n.note)])]);
 }
 
 /** [{ ref, of, rated }] for each whose rating isn't of what it says now. */
 export function unratedItems(loaded) {
   const ratings = loaded.ratings?.items ?? {};
   return [...itemSums(loaded)].filter(([ref, of]) => !ratings[ref]?.level || ratings[ref].of !== of).map(([ref, of]) => ({ ref, of, rated: Boolean(ratings[ref]?.level) }));
+}
+
+/** The plan. A ratings file that can't be read is there, so its items aren't called unrated: that is an error, when `strict`. */
+export function loadRated(dir, { strict = true } = {}) {
+  const loaded = loadSolution(path.resolve(dir));
+  if (strict && !loaded.ratings && fs.existsSync(path.join(path.resolve(dir), 'review', 'attention.json'))) throw new LoadError("review/attention.json can't be read");
+  return loaded;
 }
 
 function main(args) {
@@ -74,10 +51,7 @@ function main(args) {
     return 2;
   }
   try {
-    const loaded = loadSolution(path.resolve(dir));
-    // a ratings file that can't be read is there, so don't call its items unrated
-    const unread = !loaded.ratings && fs.existsSync(path.join(path.resolve(dir), 'review', 'attention.json'));
-    if (unread && !all) throw new LoadError("review/attention.json can't be read");
+    const loaded = loadRated(dir, { strict: !all });
     if (all) {
       for (const [ref, of] of itemSums(loaded)) console.log(`${ref} [of ${of}]`);
       return 0;

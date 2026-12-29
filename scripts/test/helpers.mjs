@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSolution } from '../load.mjs';
+import { itemSums } from '../unrated-items.mjs';
 
 export const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixture');
 
@@ -13,7 +14,8 @@ export const fixtureLoaded = () => structuredClone(base);
 // Sets the loaded fixture's attention ratings (what review/attention.json holds):
 // rate(l, { 'solution-spec.components.billing-service': 'review' }) replaces them all.
 export function rate(l, levels) {
-  l.ratings = { reviewer: 'test', skill: 'solution-planner', scope: 'test', items: Object.fromEntries(Object.entries(levels).map(([ref, level]) => [ref, { level }])) };
+  const sums = itemSums(l);
+  l.ratings = { reviewer: 'test', skill: 'solution-planner', scope: 'test', items: Object.fromEntries(Object.entries(levels).map(([ref, level]) => [ref, { level, of: sums.get(ref) }])) };
   return l;
 }
 

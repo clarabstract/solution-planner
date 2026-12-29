@@ -6,7 +6,9 @@
 //   node commit-records.mjs <solution folder> [-m "<message>"]
 //                           [--show-verdicts | --with-text]
 //
-// The records are the files in RECORDS below, which nothing can rebuild.
+// The records are the files in RECORDS below, which nothing can rebuild. An
+// entry of review/logged-findings.yaml that a finding of the review led to
+// says which, in `finding`, and waits until that one is settled.
 // Each is taken entry by entry (an item, an answer, a tick):
 //
 // - An entry about something an open finding names is held: git keeps the
@@ -28,6 +30,9 @@
 //                       ignores, prints them, and commits nothing
 //     --with-text       commits those that still read as they were shown,
 //                       if nothing has been opened since
+//   One that agent took out of the shown words is written to
+//   review/open-weaknesses.yaml by the next run, unless a weakness there is
+//   about it already, so that it stays held once every finding is settled.
 //   Without a review/findings.yaml that says when the review was done, nothing
 //   tells whether one found something, so then all written words wait too. If
 //   it was there at the last run, what was open then still holds.
@@ -69,15 +74,18 @@ const FINDINGS = 'review/findings.yaml';
 const DECISIONS = 'review/findings-provenance.yaml';
 const WEAKNESSES = 'review/open-weaknesses.yaml';
 const ANSWERS = 'review/answers.yaml';
+const LOGGED = 'review/logged-findings.yaml';
 const MESSAGE = "Record where the plan came from, its review ratings and the reviewer's answers";
 
 // Each record, and where its entries are: `entries` is the key they are
 // under, a list or a mapping. Whatever else is at the top is an entry too.
+// With no `entries`, the whole file is one.
 const RECORDS = [
   { file: 'review/provenance.yaml' },
   { file: 'review/attention.json', entries: 'items' },
   { file: ANSWERS, entries: 'answers', list: true },
   { file: 'review/ticks.yaml', entries: 'ticks', list: true },
+  { file: LOGGED, list: true },
 ];
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -193,8 +201,8 @@ function entriesOf(record, text) {
   const out = new Map();
   if (text === null) return out;
   const { file } = record;
-  const doc = data(text, file) ?? {};
-  if (!isObject(doc)) throw unreadable(file);
+  const doc = data(text, file) ?? (record.entries || !record.list ? {} : []);
+  if (!isObject(doc) && record.entries) throw unreadable(file);
   const add = (name, value, { ref = '', key: under } = {}) => {
     let key = name;
     for (let n = 2; out.has(key); n += 1) key = `${name} (${n})`; // two answers on one item
@@ -316,9 +324,12 @@ function traceFile(dir) {
   return path.resolve(dir, must(dir, ['rev-parse', '--git-path', `solution-planner/${name}.json`]).trim());
 }
 
+const weakness = (w) => ({ id: null, weakness: true, entry: w.entry, refs: refsIn(stringify(w)), text: stringify(w) });
+
 // { open: [{ id, refs, mark, of, text }], unknown }: what is open, and, when
 // there may be more that nothing here lists, why. `mark`: what the planner
-// marked it as, which nobody has confirmed.
+// marked it as, which nobody has confirmed. `lost`: its file was deleted, so
+// no confirmation counts, only a new review.
 function openFindings(dir) {
   const open = [];
   const folder = path.join(dir, 'findings');
@@ -329,13 +340,14 @@ function openFindings(dir) {
       open.push({ id: path.parse(f.name).name, refs: refsIn(text), text });
     }
   }
-  for (const w of list(dir, WEAKNESSES) ?? []) open.push({ id: null, refs: refsIn(stringify(w)), text: stringify(w) });
+  for (const w of list(dir, WEAKNESSES) ?? []) open.push(weakness(w));
 
   const trace = traceFile(dir);
   const findings = list(dir, FINDINGS, 'findings');
   if (!findings) {
     if (!fs.existsSync(trace)) return { open, unknown: `there is no ${FINDINGS}` };
-    return { open: [...open, ...JSON.parse(fs.readFileSync(trace, 'utf8'))], unknown: `${FINDINGS} was deleted since the last run`, deleted: true };
+    const lost = JSON.parse(fs.readFileSync(trace, 'utf8')).map(({ mark: _, of: __, ...f }) => ({ ...f, lost: true }));
+    return { open: [...open, ...lost], unknown: `${FINDINGS} was deleted since the last run`, deleted: true };
   }
   // what the format says stops everything
   if (findings.some((f) => !f.id || !f.kind || !f.text) || new Set(findings.map((f) => String(f.id))).size < findings.length) throw unreadable(FINDINGS);
@@ -355,13 +367,15 @@ function openFindings(dir) {
   return { open: [...open, ...left], unknown: reviewed?.date ? null : `${FINDINGS} doesn't say when a review was done` };
 }
 
+const shownSum = (file, name, value) => contentHash([file, name, value]);
+
 const READER = "an agent that didn't write them";
 
 // The open findings an entry is about.
-function findingsOn(open, plan, name, { value, ref }) {
+function findingsOn(open, plan, file, name, { value, ref }) {
   const refs = refsIn(stringify([ref, name, value], { lineWidth: 0 }));
   const all = refs.flatMap((r) => [r, ...plan.noteOn.get(r) ?? []]);
-  return open.filter((f) => ref === 'findings' || (f.id !== null && (ref === `finding:${f.id}` || value?.because?.finding === f.id))
+  return open.filter((f) => ref === 'findings' || (f.entry !== undefined && f.entry === `${file} ${name}`) || (f.id !== null && (ref === `finding:${f.id}` || value?.because?.finding === f.id))
     || f.refs.some((r) => all.some((a) => about(r, a))));
 }
 
@@ -394,26 +408,49 @@ function rebuilt(record, text, keep) {
     return `${JSON.stringify(out, null, 2)}\n`;
   }
   let doc = parseDocument(text);
-  if (!keep.has(COMMENTS)) doc = parseDocument(stringify(doc.toJS() ?? {}, { lineWidth: 0 })); // which leaves them out
+  if (!keep.has(COMMENTS)) doc = parseDocument(stringify(doc.toJS() ?? (record.entries || !record.list ? {} : []), { lineWidth: 0 })); // which leaves them out
   const put = (at, name, value) => {
     if (!keep.has(name)) doc.deleteIn(at);
     else if (!same(keep.get(name), value)) doc.setIn(at, doc.createNode(keep.get(name), { aliasDuplicateObjects: false }));
   };
   const items = [...now].filter(([name]) => !name.startsWith('top: ') && name !== COMMENTS);
   // from the end, so that taking one out of a list doesn't move the others
-  for (const [i, [name, { value }]] of [...items.entries()].reverse()) put(record.entries ? [record.entries, record.list ? i : name] : [name], name, value);
+  for (const [i, [name, { value }]] of [...items.entries()].reverse()) put([...record.entries ? [record.entries] : [], record.list ? i : name], name, value);
   for (const [name, { value }] of now) if (name.startsWith('top: ')) put([name.slice('top: '.length)], name, value);
   return doc.toString({ lineWidth: 0 });
 }
 
-// Puts the ignore line for the shown words in the folder's .gitignore when
+// Puts the ignore line for a file of words in the folder's .gitignore when
 // nothing keeps that file out yet: an older plan's hasn't got it.
-function ignoreShown(dir, notes) {
-  if (ignored(dir, SHOWN)) return;
+function ignore(dir, words, notes) {
+  if (ignored(dir, words)) return;
   const file = path.join(dir, '.gitignore');
   const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-  fs.writeFileSync(file, `${before}${!before || before.endsWith('\n') ? '' : '\n'}${SHOWN}\n`);
-  notes.push(`NOTE added ${SHOWN} to .gitignore, which is left for you to commit with the plan`);
+  fs.writeFileSync(file, `${before}${!before || before.endsWith('\n') ? '' : '\n'}${words}\n`);
+  notes.push(`NOTE added ${words} to .gitignore, which is left for you to commit with the plan`);
+}
+
+// What the reading agent took out of the shown words, kept as weaknesses:
+// taking it out alone would hold it only while something else is open.
+function keepTakenOut(dir, records, shown, open, plan, notes) {
+  const out = [];
+  for (const { record: { file }, now, was } of records) {
+    for (const [name, entry] of now) {
+      if (!shown.shown?.includes(shownSum(file, name, entry.value)) || Object.hasOwn(shown[file] ?? {}, name)) continue;
+      if (was.has(name) && same(was.get(name).value, entry.value)) continue;
+      if (findingsOn(open.filter((f) => f.weakness), plan, file, name, entry).length) continue;
+      out.push({ entry: `${file} ${name}`, what: 'The agent that read this entry took it out of what could be committed.', why: 'It tells, or may tell, of a weakness that is still there.', date: new Date().toISOString().slice(0, 10) });
+      notes.push(`NOTE ${file} ${called(plan, name, entry)} was taken out of the shown words: ${WEAKNESSES} holds it now`);
+    }
+  }
+  if (!out.length) return;
+  ignore(dir, WEAKNESSES, notes);
+  const doc = parseDocument(readText(dir, WEAKNESSES) ?? '[]');
+  if (!doc.contents?.items) doc.contents = doc.createNode([]);
+  doc.contents.flow = false;
+  for (const w of out) doc.add(doc.createNode(w));
+  fs.writeFileSync(path.join(dir, WEAKNESSES), doc.toString({ lineWidth: 0 }));
+  open.push(...out.map(weakness));
 }
 
 export function commitRecords(folder, { message = MESSAGE, show = false, withText = false } = {}) {
@@ -431,7 +468,8 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
   const { open, unknown, deleted } = openFindings(dir);
   if (deleted) notes.push(`NOTE ${unknown}: what it had open then still holds, until a review writes a new one`);
   // what was shown was read beside what was open then, and maybe settled since
-  const beside = [...open.map((f) => contentHash([f.id, f.text])), ...(unknown ? [contentHash(unknown)] : [])];
+  // (a weakness needn't be: what it is about is held, whatever was read)
+  const beside = [...open.filter((f) => !f.weakness).map((f) => contentHash([f.id, f.text])), ...(unknown ? [contentHash(unknown)] : [])];
   const shownBefore = mapping(dir, SHOWN);
   const read = (file, name) => (beside.every((sum) => shownBefore.beside?.includes(sum)) ? shownBefore[file]?.[name] : undefined);
   const toRead = {};
@@ -448,6 +486,7 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
     if (text !== null) refuseHidden(record.file, text);
     records.push({ record, text, old, now: entriesOf(record, text), was: old === null ? new Map() : entriesOf(record, old) });
   }
+  keepTakenOut(dir, records.filter((r) => r.text !== null), shownBefore, open, plan, notes);
   const blobs = [];
   for (const { record, text, old, now, was } of records) {
     const { file } = record;
@@ -464,7 +503,7 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
         keep.set(name, entry.value);
         continue;
       }
-      const on = findingsOn(open, plan, name, entry);
+      const on = findingsOn(open, plan, file, name, entry);
       const confirmable = on.length > 0 && on.every((f) => f.mark);
       const toApply = file === ANSWERS && unapplied(entry.value, before?.value);
       const why = toApply || (on.length > 0 && !(show && confirmable));
@@ -476,7 +515,7 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
       }
       whole = false;
       if (before && name !== COMMENTS) keep.set(name, before.value);
-      if (why) notes.push(`HELD ${file} ${called(plan, name, entry)} (${toApply ? 'the reviewer wrote something here that has no outcome yet: apply it first' : confirmable ? `nobody has confirmed what a finding about this is marked: run --show-verdicts, and have ${READER} do it` : 'an open finding is about this'})`);
+      if (why) notes.push(`HELD ${file} ${called(plan, name, entry)} (${toApply ? 'the reviewer wrote something here that has no outcome yet: apply it first' : confirmable ? `nobody has confirmed what a finding about this is marked: run --show-verdicts, and have ${READER} do it` : on.some((f) => f.lost) ? `${FINDINGS} was deleted with a finding about this still open: held until a review writes a new one` : 'an open finding is about this'})`);
       else {
         unread += 1;
         (toRead[file] ??= {})[name] = entry.value;
@@ -500,9 +539,10 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
       fs.rmSync(file, { force: true });
       return { status: 'SHOWN', detail: 'nothing new to read (nothing was committed)', notes };
     }
-    ignoreShown(dir, notes);
+    ignore(dir, SHOWN, notes);
     const words = stringify(toRead, { lineWidth: 0, aliasDuplicateObjects: false });
-    fs.writeFileSync(file, `# What commit-records.mjs would commit with --with-text. Never checked in.\nbeside: [${beside.join(', ')}]\n${words}`);
+    const sums = Object.entries(toRead).flatMap(([f, entries]) => Object.entries(entries).map(([name, value]) => shownSum(f, name, value)));
+    fs.writeFileSync(file, `# What commit-records.mjs would commit with --with-text. Never checked in.\n# Take out an entry to keep it out; leave the two lists of sums alone.\nbeside: [${beside.join(', ')}]\nshown: [${sums.join(', ')}]\n${words}`);
     return { status: 'SHOWN', detail: `${SHOWN} (nothing was committed)`, notes, words };
   }
 

@@ -4,31 +4,40 @@
   "scope": "fixture",
   "items": {
     "solution-spec.components.billing-service": {
-      "level": "review"
+      "level": "review",
+      "of": "LQeqvUlwtRsXs5tB"
     },
     "solution-spec.components.client-directory": {
-      "level": "skip"
+      "level": "skip",
+      "of": "gef6EtDg8kFSe7gv"
     },
     "requirements.remind.at-most-weekly": {
-      "level": "review"
+      "level": "review",
+      "of": "R6hbmJ4YigfjklMn"
     },
     "requirements.remind.gentler-for-long-standing": {
-      "level": "skip"
+      "level": "skip",
+      "of": "u1HpdNLKT0QmoHw6"
     },
     "solution-spec.no-gos.taking-payment": {
-      "level": "review"
+      "level": "review",
+      "of": "P8cq9FyJtFlLgT1a"
     },
     "notes.wording-is-a-skill": {
-      "level": "review"
+      "level": "review",
+      "of": "qp2b8Z50OA5hDXny"
     },
     "notes.one-contact-per-client": {
-      "level": "skip"
+      "level": "skip",
+      "of": "K9sxD6N2Jvo0BUxD"
     },
     "notes.small-enough": {
-      "level": "skip"
+      "level": "skip",
+      "of": "YaOXcNSyCZGEfvAT"
     },
     "solution-spec.no-gos.multiple-contacts": {
-      "level": "skip"
+      "level": "skip",
+      "of": "Pw_Szj_IrmNMKMtk"
     }
   }
 }

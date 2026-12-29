@@ -20,6 +20,8 @@ const ANSWERS = 'review/answers.yaml';
 const RATINGS = 'review/attention.json';
 const TICKS = 'review/ticks.yaml';
 const SHOWN = 'review/shown-words.yaml';
+const LOGGED = 'review/logged-findings.yaml';
+const WEAKNESSES = 'review/open-weaknesses.yaml';
 const reviewed = (findings) => ({ format: 'https://github.com/clarabstract/spec-reviewer/blob/main/docs/findings-format.md', package: 'x', mode: 'spec', reviewed: { commit: 'abc1234', dirty: true, date: '2026-12-01' }, findings });
 const NO_FINDINGS = stringify(reviewed([]));
 const OLD = 'OLDsum_OLDsum-12';
@@ -119,8 +121,65 @@ test('an entry taken out of the shown words is not committed with the rest', (t)
   const shown = parse(fs.readFileSync(path.join(dir, SHOWN), 'utf8'));
   delete shown[PROVENANCE]['notes.a'];
   write(dir, SHOWN, shown);
-  assert.match(run(dir, '--with-text').stdout, /^HELD review\/provenance\.yaml 1 entry/m);
+  assert.match(run(dir, '--with-text').stdout, /^NOTE review\/provenance\.yaml notes\.a was taken out .*\n(?:.*\n)*HELD review\/provenance\.yaml notes\.a \(an open finding/m);
   assert.deepEqual(Object.keys(parse(inGit(dir, PROVENANCE))), ['notes.b']);
+  // nor later, with everything else settled, until its weakness is taken away
+  write(dir, 'review/findings.yaml', NO_FINDINGS);
+  assert.match(run(dir).stdout, /^HELD review\/provenance\.yaml notes\.a/m);
+  const kept = parse(fs.readFileSync(path.join(dir, WEAKNESSES), 'utf8'));
+  assert.deepEqual(kept.map((w) => w.entry), [`${PROVENANCE} notes.a`]);
+  assert.doesNotMatch(history(dir), /PRIVATE/);
+  write(dir, WEAKNESSES, []);
+  assert.match(run(dir).stdout, /^COMMITTED/);
+});
+
+test('what was taken out stays out though the finding is settled first, and its own weakness is not written twice', (t) => {
+  const dir = plan(t, {
+    'review/findings.yaml': reviewed([weak()]),
+    [PROVENANCE]: { 'notes.a': { origin: 'own', background: 'PRIVATE' }, 'notes.b': { origin: 'own', background: 'KNOWN' }, 'notes.c': { origin: 'own', background: 'fine' } },
+  });
+  run(dir, '--show-verdicts');
+  const shown = parse(fs.readFileSync(path.join(dir, SHOWN), 'utf8'));
+  delete shown[PROVENANCE]['notes.a'];
+  delete shown[PROVENANCE]['notes.b'];
+  write(dir, SHOWN, shown);
+  write(dir, WEAKNESSES, '# mine\n- on: notes.b\n  what: x\n');
+  write(dir, 'review/findings.yaml', NO_FINDINGS);
+  assert.match(run(dir, '--with-text').stdout, /^COMMITTED/m);
+  assert.deepEqual(Object.keys(parse(inGit(dir, PROVENANCE))), ['notes.c']);
+  const text = fs.readFileSync(path.join(dir, WEAKNESSES), 'utf8');
+  assert.match(text, /^# mine/);
+  assert.deepEqual(parse(text).map((w) => w.on ?? w.entry), ['notes.b', `${PROVENANCE} notes.a`]);
+});
+
+test('a weakness recorded after the words were read holds its own, and the rest goes in', (t) => {
+  const dir = plan(t, {
+    'review/findings.yaml': reviewed([weak()]),
+    [PROVENANCE]: { 'notes.a': { origin: 'own', background: 'PRIVATE' }, 'notes.b': { origin: 'own', background: 'fine' } },
+  });
+  run(dir, '--show-verdicts');
+  write(dir, WEAKNESSES, [{ on: 'notes.a', what: 'x' }]);
+  assert.match(run(dir, '--with-text').stdout, /^COMMITTED/m);
+  assert.deepEqual(Object.keys(parse(inGit(dir, PROVENANCE))), ['notes.b']);
+});
+
+test('a logged problem waits until its finding is settled', (t) => {
+  const small = weak({ id: 'small', severity: 'low', status: 'logged', outcome: 'It can wait.', breaks: 'x' });
+  const dir = plan(t, {
+    'review/findings.yaml': reviewed([small]),
+    [LOGGED]: [{ finding: 'small', on: 'notes.a', what: 'LOGGED words', why: 'rare', date: '2026-12-01' }, { on: 'notes.b', what: 'OTHER words', why: 'rare', date: '2026-12-01' }],
+  });
+  assert.match(run(dir).stdout, /^HELD review\/logged-findings\.yaml .*nobody has confirmed/m);
+  const of = run(dir, '--show-verdicts').stdout.match(/^OPEN finding:small \[of (\S+)\]/m)[1];
+  // the agent doesn't agree, so the mark comes off
+  write(dir, 'review/findings.yaml', reviewed([{ ...small, status: undefined, outcome: undefined }]));
+  assert.doesNotMatch(run(dir, '--with-text').stdout + history(dir), /COMMITTED .*logged[^]*LOGGED words/);
+  assert.doesNotMatch(history(dir), /LOGGED/);
+  write(dir, 'review/findings.yaml', reviewed([small]));
+  write(dir, 'review/findings-provenance.yaml', { 'finding:small': { 'outcome-confirmed': { by: 'reading-agent', status: 'logged', of } } });
+  assert.match(run(dir).stdout, /^COMMITTED/m);
+  assert.deepEqual(parse(inGit(dir, LOGGED)).map((e) => e.what), ['LOGGED words', 'OTHER words']);
+  assert.equal(git(dir, 'status', '--porcelain'), '');
 });
 
 test('what an open finding names is held in every record, and git keeps the last committed version', (t) => {
@@ -422,14 +481,14 @@ test('a decision settles a finding marked fixed or moot, on the wording and in t
   }
 });
 
-test('deleting findings.yaml settles nothing that was open in it, and is said', (t) => {
-  const dir = plan(t, { ...about, 'review/findings.yaml': reviewed([weak()]) });
+test('deleting findings.yaml settles nothing that was open in it, marked or not, and is said', (t) => {
+  const dir = plan(t, { ...about, 'review/findings.yaml': reviewed([weak({ status: 'fixed', outcome: 'Done.' })]) });
   run(dir);
   fs.rmSync(path.join(dir, 'review/findings.yaml'));
   for (const args of [['--show-verdicts'], ['--with-text'], []]) {
     const r = run(dir, ...args);
     assert.match(r.stdout, /^NOTE review\/findings\.yaml was deleted since the last run/m);
-    assert.match(r.stdout, /^HELD review\/provenance\.yaml requirements\.book\.confirm \(an open finding/m);
+    assert.match(r.stdout, /^HELD review\/provenance\.yaml requirements\.book\.confirm \(review\/findings\.yaml was deleted .*until a review writes a new one\)$/m);
   }
   assert.doesNotMatch(history(dir), /WORDS/);
   assert.equal(git(dir, 'status', '--porcelain').includes('solution-planner'), false);

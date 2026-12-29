@@ -9,7 +9,8 @@
 # cases can't reach the output. Problems are reported by key, never by quoting
 # the file. Drafts (.draft.feature, solution-spec.draft.yaml) aren't approved
 # yet and are skipped. In a git folder, uncommitted changes in the files it
-# reads may not be approved either: it prints them, and says so on stderr.
+# reads may not be approved either: it prints the plan as last committed, and
+# says so on stderr.
 #
 # --yaml prints YAML keyed by group, then name, with each statement as a
 #   folded string, instead of one `group.name: statement` line each.
@@ -18,7 +19,7 @@
 
 solution=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) || exit 1
 requirements="$solution/spec/requirements"
-spec="$solution/spec/solution-spec.yaml"
+spec=spec/solution-spec.yaml
 
 yaml=
 component=
@@ -38,15 +39,72 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-if [ ! -d "$requirements" ]; then
+# What git says of the approved files under spec/, in a word. In git, the
+# planner changes those files before anyone has approved the change.
+#   outside      not in a git folder, or one with no commit yet
+#   untracked    this folder's spec isn't in the last commit
+#   clean, changed
+#   unreadable   git isn't there, or can't read its own repository
+plan_state() (
+  cd "$solution" || { echo unreadable; exit; }
+  # Run from the folder, not with -C: Git Bash doesn't convert a path with
+  # a bracket or a quote in it.
+  if ! git rev-parse --git-dir >/dev/null 2>&1; then
+    at=$PWD
+    until [ -e "$at/.git" ]; do
+      [ -n "$at" ] || { echo outside; exit; }
+      at=${at%/*}
+    done
+    echo unreadable
+    exit
+  fi
+  if ! git rev-parse -q --verify HEAD >/dev/null 2>&1; then
+    if any=$(git rev-list -n 1 --all 2>/dev/null) && [ -z "$any" ]; then echo outside; else echo unreadable; fi
+    exit
+  fi
+  committed=$(git ls-tree --name-only HEAD spec/solution-spec.yaml 2>/dev/null) || { echo unreadable; exit; }
+  [ -n "$committed" ] || { echo untracked; exit; }
+  status=$(git --no-optional-locks status --porcelain --no-renames --untracked-files=all -- spec 2>/dev/null) || { echo unreadable; exit; }
+  if printf '%s\n' "$status" |
+    grep -E 'spec/(solution-spec\.yaml|model-providers/[^/]+\.yaml|requirements/[^/]+/[^/]+\.feature)"?$' |
+    grep -Eqv '\.draft\.(yaml|feature)"?$'; then echo changed; else echo clean; fi
+)
+
+# Whether to read the plan as last committed. The slice script has looked already.
+committed=
+if [ -z "${SLICE_CHECKED_GIT-}" ]; then
+  case $(plan_state) in
+    changed)
+      echo "Note: the plan's files have uncommitted changes, which may not be approved; these are the statements as last committed" >&2
+      committed=1
+      cd "$solution" || exit 1
+      ;;
+    untracked) echo "Note: the plan isn't in its git repository's last commit, so what this prints may not be approved yet" >&2 ;;
+    unreadable)
+      echo "Git can't read the repository the plan is in, so there's no telling what is approved. Run git status in the plan's folder to see why. Nothing was printed" >&2
+      exit 1
+      ;;
+  esac
+fi
+
+# A file of the plan, by its path from the solution folder: whether it's
+# there, and its text.
+has_file() {
+  if [ -n "$committed" ]; then git cat-file -e "HEAD:./$1" 2>/dev/null; else [ -f "$solution/$1" ]; fi
+}
+text_of() {
+  if [ -n "$committed" ]; then git show "HEAD:./$1"; else cat "$solution/$1"; fi
+}
+
+if [ -z "$committed" ] && [ ! -d "$requirements" ]; then
   echo "No requirements folder at $requirements" >&2
   exit 1
 fi
 
 # The top-level `solution:` value of the approved spec, or nothing.
 solution_name() {
-  [ -f "$spec" ] || return 0
-  awk '
+  has_file "$spec" || return 0
+  text_of "$spec" | awk '
     NR == 1 { sub(/^\357\273\277/, "") }
     { sub(/\r$/, "") }
     /^solution:/ {
@@ -57,13 +115,13 @@ solution_name() {
       print value
       exit
     }
-  ' "$spec"
+  '
 }
 
 # The requirement keys (group.name) a component lists, one per line. Reads
 # the spec by indentation, so it needs block style down to the component.
 component_keys() {
-  awk -v target="$1" '
+  text_of "$spec" | awk -v target="$1" '
     function indent(s) { match(s, /^ */); return RLENGTH }
     NR == 1 { sub(/^\357\273\277/, "") }
     {
@@ -105,12 +163,12 @@ component_keys() {
       }
     }
     END { if (!found) exit 3 }
-  ' "$spec"
+  '
 }
 
 if [ -n "$component" ]; then
-  if [ ! -f "$spec" ]; then
-    echo "No solution spec at $spec" >&2
+  if ! has_file "$spec"; then
+    echo "No solution spec at $solution/$spec" >&2
     exit 1
   fi
   keys=$(component_keys "$component")
@@ -122,13 +180,16 @@ if [ -n "$component" ]; then
   keys=$(printf '%s\n' "$keys" | awk 'NF && !seen[$0]++' | LC_ALL=C sort)
 else
   keys=$(
-    for file in "$requirements"/*/*.feature; do
+    if [ -n "$committed" ]; then
+      git ls-tree -r --name-only HEAD spec/requirements |
+        sed -n 's#^spec/requirements/\([^/]*\)/\([^/]*\)\.feature$#\1.\2#p' | grep -v '\.draft$'
+    else for file in "$requirements"/*/*.feature; do
       [ -f "$file" ] || continue
       name=${file##*/}
       case $name in *.draft.feature) continue ;; esac
       group=${file%/*}
       printf '%s.%s\n' "${group##*/}" "${name%.feature}"
-    done | LC_ALL=C sort
+    done; fi | LC_ALL=C sort
   )
 fi
 
@@ -136,7 +197,7 @@ fi
 # before any keyword could be a misplaced case, and with no keyword there's
 # no telling where the statement ends.
 statement_of() {
-  awk '
+  text_of "$1" | awk '
     NR == 1 { sub(/^\357\273\277/, "") }
     {
       line = $0
@@ -170,7 +231,7 @@ statement_of() {
         print text
       }
     }
-  ' "$1"
+  '
 }
 
 if [ -n "$yaml" ]; then
@@ -180,53 +241,13 @@ if [ -n "$yaml" ]; then
   [ -n "$keys" ] || echo '{}'
 fi
 
-# What git says of the approved files under spec/, in a word. In git, the
-# planner changes those files before anyone has approved the change.
-#   outside      not in a git folder, or one with no commit yet
-#   untracked    this folder's spec isn't in the last commit
-#   clean, changed
-#   unreadable   git isn't there, or can't read its own repository
-plan_state() (
-  cd "$solution" || { echo unreadable; exit; }
-  # Run from the folder, not with -C: Git Bash doesn't convert a path with
-  # a bracket or a quote in it.
-  if ! git rev-parse --git-dir >/dev/null 2>&1; then
-    at=$PWD
-    until [ -e "$at/.git" ]; do
-      [ -n "$at" ] || { echo outside; exit; }
-      at=${at%/*}
-    done
-    echo unreadable
-    exit
-  fi
-  if ! git rev-parse -q --verify HEAD >/dev/null 2>&1; then
-    if any=$(git rev-list -n 1 --all 2>/dev/null) && [ -z "$any" ]; then echo outside; else echo unreadable; fi
-    exit
-  fi
-  committed=$(git ls-tree --name-only HEAD spec/solution-spec.yaml 2>/dev/null) || { echo unreadable; exit; }
-  [ -n "$committed" ] || { echo untracked; exit; }
-  status=$(git --no-optional-locks status --porcelain --no-renames --untracked-files=all -- spec 2>/dev/null) || { echo unreadable; exit; }
-  if printf '%s\n' "$status" |
-    grep -E 'spec/(solution-spec\.yaml|model-providers/[^/]+\.yaml|requirements/[^/]+/[^/]+\.feature)"?$' |
-    grep -Eqv '\.draft\.(yaml|feature)"?$'; then echo changed; else echo clean; fi
-)
-
-# The slice script has looked already.
-if [ -z "${SLICE_CHECKED_GIT-}" ]; then
-  case $(plan_state) in
-    changed) echo "Note: the plan's files have uncommitted changes, so what this prints may not be approved yet" >&2 ;;
-    untracked) echo "Note: the plan isn't in its git repository's last commit, so what this prints may not be approved yet" >&2 ;;
-    unreadable) echo "Note: git can't read the repository the plan is in, so what this prints may not be approved yet" >&2 ;;
-  esac
-fi
-
 status=0
 last_group=
 for key in $keys; do
   group=${key%%.*}
   name=${key#*.}
-  file="$requirements/$group/$name.feature"
-  if [ ! -f "$file" ]; then
+  file="spec/requirements/$group/$name.feature"
+  if ! has_file "$file"; then
     echo "$key: listed on $component but has no approved requirement file" >&2
     status=1
     continue

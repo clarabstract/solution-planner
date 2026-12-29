@@ -1,16 +1,20 @@
 // A revision in progress: the server keeps showing the plan as it was when
 // `revising` ran, until `revised`, or until the mark expires.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { treeHtml } from './tree-html.mjs';
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { markRevised, markRevising, outcome, reply, startServer } from '../review-server.mjs';
 import { MARK, SNAPSHOT, endRevision, revisionNote, revisionStatus, startRevision } from 'review-viewer/review-revision.mjs';
 import { turnMessage } from 'review-viewer/warm-claude-code.mjs';
 import adapter from '../review-adapter.mjs';
+import { loadSolution } from '../load.mjs';
+import { itemSums } from '../unrated-items.mjs';
 import { FIXTURE } from './helpers.mjs';
 import { query, subscribe } from './gql.mjs';
 
@@ -23,6 +27,13 @@ function copyFixture() {
   cpSync(FIXTURE, dir, { recursive: true });
   rmSync(path.join(dir, 'review', 'index.html'), { force: true });
   return dir;
+}
+
+// rates every item and note as it reads now, the levels it has kept, as `revised` wants
+function rateAll(dir) {
+  const file = path.join(dir, 'review', 'attention.json');
+  const was = JSON.parse(readFileSync(file, 'utf8'));
+  writeFileSync(file, JSON.stringify({ ...was, items: Object.fromEntries([...itemSums(loadSolution(dir))].map(([ref, of]) => [ref, { level: was.items[ref]?.level ?? 'maybe', of }])) }));
 }
 
 async function serve(dir = copyFixture(), opts = {}) {
@@ -165,6 +176,7 @@ test('new and deleted requirement files during hold show only once it ends; the 
 
     const { opened, done } = events(s, (e) => e.event === 'reload');
     await opened;
+    rateAll(s.dir);
     assert.equal(markRevised(s.dir, { err: () => {} }), 0);
     await done;
     const now = (await state(s));
@@ -201,7 +213,7 @@ test('end with new check results: the state lists only the ones the held version
   }
 });
 
-test('broken files at end: the state says why the plan can\'t be read, and revised exits 1', async () => {
+test('broken files at end: revised says why the plan can\'t be read, exits 1 and leaves the version from before', async () => {
   const s = await serve();
   try {
     startRevision(s.dir, adapter);
@@ -212,9 +224,28 @@ test('broken files at end: the state says why the plan can\'t be read, and revis
     assert.equal(markRevised(s.dir, { err: (l) => lines.push(l) }), 1);
     assert.ok(lines.some((l) => /can't be read/.test(l)));
     await wait(300);
-    const r = await query(s, REVIEW);
-    assert.equal(r.errors[0].extensions.code, 'UNAVAILABLE');
-    assert.match(r.errors[0].message, /can't be read/);
+    assert.equal((await query(s, REVIEW)).errors, null);
+  } finally {
+    await s.close();
+  }
+});
+
+test('revised is refused, by its command too, while an item has no rating made of what it says now', async () => {
+  const s = await serve();
+  const held = () => existsSync(path.join(s.dir, 'review', 'revising.json'));
+  const command = () => spawnSync(process.execPath, [fileURLToPath(new URL('../review-server.mjs', import.meta.url)), 'revised', s.dir], { encoding: 'utf8' });
+  try {
+    rateAll(s.dir);
+    startRevision(s.dir, adapter);
+    const spec = ['solution-spec.draft.yaml', 'solution-spec.yaml'].map((f) => path.join(s.dir, 'spec', f)).find(existsSync);
+    writeFileSync(spec, readFileSync(spec, 'utf8').replace('Taking payment from within a reminder', 'Something else'));
+    const r = command();
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /^Not ended: 1 of .*\n {2}solution-spec\.no-gos\.taking-payment\n$/);
+    assert.ok(held());
+    rateAll(s.dir);
+    assert.equal(command().status, 0);
+    assert.ok(!held());
   } finally {
     await s.close();
   }
@@ -298,6 +329,7 @@ test('a reply written during a revision names what only the new plan has, and li
     const tree = async () => treeHtml((await state(s)).answers[0]?.outcomeTree ?? []);
     for (const stop = Date.now() + 4000; !(await tree()).includes('See') && Date.now() < stop;) await new Promise((r) => setTimeout(r, 50));
     assert.equal(await tree(), '<p>See <code>remind.added-now</code> (not on this page) and {name}.</p>');
+    rateAll(s.dir);
     markRevised(s.dir);
     const until = Date.now() + 4000;
     while (!(await tree()).includes('href="#requirement-remind.added-now"') && Date.now() < until) await new Promise((r) => setTimeout(r, 50));

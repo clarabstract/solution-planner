@@ -36,7 +36,7 @@ Everything approved is under `spec/`, and only that: it's what later stages read
     attention.json               record, committed
     answers.yaml                 record, committed: verdicts
     ticks.yaml                   record, committed: "cases reviewed" ticks, written by the server
-    logged-findings.yaml         committed: small problems left as they are
+    logged-findings.yaml         record, committed: small problems left as they are
     questions.yaml               working file
     seen.yaml                    which replies each reviewer has read; kept, never applied
     index.html                   generated
@@ -173,7 +173,7 @@ Good cases:
 - **Use a table for sets of inputs and outputs:** when cases differ only in their values, write one `Scenario Outline` with an `Examples` table rather than many near-identical cases.
 - **Keep Backgrounds short:** [rethink one that runs past 4 lines](https://cucumber.io/docs/gherkin/reference/).
 
-Cases can be drafted with an agent's help. A person reviews those of a requirement rated `high` (see [Attention](presentation-format.md#attention)) before approving them. Those of a requirement that a specialist decided or agreed with are checked by a test specialist instead, before anything is built on them (step 11 of the skill's flow). All others stay unreviewed drafts until something fails one. The implementing agent never sees or shows the case: it goes back to the planner, and the person decides, or the specialists do for a requirement that the security specialist decided or agreed with, where the reviewer's profile leaves its cases to them, whether the case, the statement or the code is wrong. A case that's wrong in the lenient direction passes silently, so rate `high` any requirement where that would be serious, such as isolation or access control.
+Cases can be drafted with an agent's help. A person reviews those of a requirement rated `high` (see [Attention](presentation-format.md#attention)) before approving them. Those of a requirement that the security specialist decided or agreed with are checked by a test specialist instead, before anything is built on them (step 11 of the skill's flow). All others stay unreviewed drafts until something fails one. The implementing agent never sees or shows the case: it goes back to the planner, and the person decides, or the specialists do for a requirement that the security specialist decided or agreed with, where the reviewer's profile leaves its cases to them, whether the case, the statement or the code is wrong. A case that's wrong in the lenient direction passes silently, so rate `high` any requirement where that would be serious, such as isolation or access control.
 
 ### Integrations
 
@@ -202,7 +202,7 @@ A later chat that loads the cases could overfit to them without meaning to. The 
 
 | File | What it does |
 | --- | --- |
-| `scripts/list-requirement-statements.ps1` and `.sh` | Print every statement at once, without the cases or any draft, so later stages have no need to open the files. One is for Windows, the other for macOS and Linux, and neither needs anything installed, except git when the folder is in a git repository. Each can print one component's statements only (`-Component`, `--component`), and print YAML keyed by group and then name (`-Yaml`, `--yaml`). In a git folder they say on stderr when the plan's files have changes that aren't committed, or git can't tell, since those may not be approved yet |
+| `scripts/list-requirement-statements.ps1` and `.sh` | Print every statement at once, without the cases or any draft, so later stages have no need to open the files. One is for Windows, the other for macOS and Linux, and neither needs anything installed, except git when the folder is in a git repository. Each can print one component's statements only (`-Component`, `--component`), and print YAML keyed by group and then name (`-Yaml`, `--yaml`). In a git folder, changes to the plan's files that aren't committed may not be approved yet, so they print the plan as last committed and say so on stderr. When git can't read the repository they print nothing |
 | `scripts/slice-component.ps1` and `.sh` | Write one component's slice of the plan into its package, so the package never needs this folder. In a git folder where the plan's files have uncommitted changes, the slice holds the plan as last committed, and stderr says so. If git can't read the repository, they write no slice. While they run, the committed files are in `.committed.<number>` in this folder, which git ignores; a run that was killed leaves it, and a later run removes it once it's ten minutes old. See [Slices](#slices) |
 | `AGENTS.md` | Says the folder belongs to the planner except `findings/`, how to raise a finding and where to get the skill, and asks agents to leave `spec/requirements/` alone unless they're planning the solution or editing cases at the user's request |
 | `.ignore` | Keeps cases, the tests that run them and the review page that shows them out of searches by tools that honour it, such as ripgrep. It doesn't stop direct reads |
@@ -326,5 +326,5 @@ An approved spec passes all of these:
 - **Dependencies:** connections have no cycles, which is also where build order comes from.
 - **Contracts:** `contract-owner` is the connection's `from` or `to`, and is always the `external` side if there is one.
 - **Workflows:** every job that starts by itself with nobody there is a `workflow`, except a scheduled script the plan uses unchanged (see [Component kinds](#component-kinds)). Each one the plan builds or changes says where it runs, and has a requirement saying what a missed run and a half-done run lead to.
-- **Specialists' cases:** before later stages start (step 11 of the skill's flow), `node scripts/unchecked-cases.mjs <solution folder>` prints `NONE LEFT`.
+- **Security cases:** before later stages start (step 11 of the skill's flow), `node scripts/unchecked-cases.mjs <solution folder>` prints `NONE LEFT`.
 - **Integrations:** each one is listed on at least two components, or on one if its statement names an outside caller.

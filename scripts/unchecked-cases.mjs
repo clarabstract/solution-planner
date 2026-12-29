@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Lists the requirements a specialist decided or agreed with whose test cases
-// a test specialist hasn't checked as they are now. Nobody else would notice a
+// Lists the requirements the security specialist decided or agreed with whose
+// test cases haven't been checked as they are now. Nobody else would notice a
 // weak one: that specialist never sees cases, and the reviewer isn't asked.
 //
 //   node unchecked-cases.mjs <solution folder>
@@ -30,21 +30,22 @@ import { casesHash } from './review-targets.mjs';
 import { isObject } from './util.mjs';
 
 // `needs-approval` isn't here: nothing is decided until the reviewer says so
-const SETTLED = ['agrees', 'decided'];
+// (nor `decided` in the block of a `told` entry: the reviewer decided it after
+// the specialist did, so the requirement and its cases are theirs)
 const OUTCOMES = ['adequate', 'corrected'];
-
-const settledBySpecialist = (entry) => entry?.origin === 'specialist' || SETTLED.includes(entry?.['specialist-review']?.outcome);
 
 // a specialist's name, however it's written: as the profile's table has it, or in kebab-case
 const nameKey = (name) => String(name ?? '').replace(/^\s*specialist agent:\s*/i, '').split(',')[0].trim().toLowerCase().replace(/[-_\s]+/g, ' ');
 const decidedBy = (entry) => [entry.specialist, entry['specialist-review']?.specialist].filter(Boolean).map(nameKey);
+// one that doesn't say which specialist may be the security one's
+const settledBySecurity = (entry) => (entry?.origin === 'specialist' || entry?.['specialist-review']?.outcome === 'agrees')
+  && (!decidedBy(entry).length || decidedBy(entry).some((name) => /\bsecurity\b/.test(name)));
 
 // Who may have checked the cases: a specialist that the reviewer's profile
-// names, or the reviewer, by their role or by one of `reviewers`, their own
-// name. The plan's author can't, whatever else it's called.
+// names, or the reviewer, as `reviewer` or by one of `reviewers`, their own
+// name, and nothing beside it: an agent's name can hold that word too.
 const isAuthor = (by) => /\b(?:planner|author)\b/i.test(by);
-const words = (s) => ` ${s.toLowerCase().split(/[^\p{L}\p{N}]+/u).join(' ')} `;
-const isReviewer = (by, reviewers) => /reviewer|\b(?:person|user)\b/i.test(by) || reviewers.some((name) => words(name).trim() && words(by).includes(words(name)));
+const isReviewer = (by, reviewers) => ['reviewer', ...reviewers.filter((name) => name.trim())].some((name) => nameKey(name) === nameKey(by) && !by.includes(','));
 
 // What else the record has entries for, none of which has cases.
 const NO_CASES = /^(?:solution-spec\.|notes\.|finding:)/;
@@ -78,7 +79,7 @@ export function uncheckedCases(loaded, record, { reviewers = [], specialists = n
       out.push({ ref, of: null, why: 'its file is not valid Gherkin' });
       continue;
     }
-    const entry = entries.find((e) => e.ref === ref && settledBySpecialist(e.entry))?.entry;
+    const entry = entries.find((e) => e.ref === ref && settledBySecurity(e.entry))?.entry;
     if (!entry) continue;
     const of = casesHash(model, ref);
     const checked = entry['cases-checked'];
@@ -95,7 +96,7 @@ export function uncheckedCases(loaded, record, { reviewers = [], specialists = n
   }
   const known = new Set(model.requirements.map((r) => `requirements.${r.key}`));
   for (const { key, ref, entry } of entries) {
-    if (settledBySpecialist(entry) && !known.has(ref) && !NO_CASES.test(ref)) out.push({ ref: key, of: null, why: 'a specialist decided it, and it matches no requirement file' });
+    if (settledBySecurity(entry) && !known.has(ref) && !NO_CASES.test(ref)) out.push({ ref: key, of: null, why: 'the security specialist decided it, and it matches no requirement file' });
   }
   for (const p of loaded.loadProblems ?? []) if (!p.startsWith('Requirement file ')) out.push({ ref: null, of: null, why: p });
   return out;
@@ -128,7 +129,7 @@ function main([dir, ...rest]) {
     const left = uncheckedCases(loaded, readProvenance(fsReader(full)), { reviewers, specialists });
     for (const u of left) console.log(!u.ref ? u.why : `${u.ref}${u.of ? ` [of ${u.of}]` : ''}: ${u.why}`);
     if (left.length) console.error(`${left.length} to settle`);
-    else console.log('NONE LEFT: the cases of everything a specialist decided have been checked');
+    else console.log('NONE LEFT: the cases of everything the security specialist decided have been checked');
     return left.length ? 1 : 0;
   } catch (e) {
     console.error(e instanceof LoadError ? e.message : `Failed: ${e.message}`);

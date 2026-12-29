@@ -1,4 +1,4 @@
-// What a specialist decided or agreed with needs its cases checked by a test
+// What the security specialist decided or agreed with needs its cases checked by a test
 // specialist, as they are now, before anything is built on them.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -23,9 +23,9 @@ const decided = { origin: 'specialist', specialist: 'security', decision: 'd' };
 const find = (entry, loaded = fixtureLoaded()) => uncheckedCases(loaded, { [ON]: entry }, WHO);
 const checked = (of, over = {}) => ({ ...decided, 'cases-checked': { by: 'test-adequacy', outcome: 'adequate', of, ...over } });
 
-test('only what a specialist decided or agreed with needs it', () => {
-  for (const entry of [decided, { origin: 'told', quote: 'q', 'specialist-review': { outcome: 'agrees' } }, { origin: 'told', quote: 'q', 'specialist-review': { outcome: 'decided' } }]) assert.deepEqual(find(entry).map((u) => u.ref), [ON]);
-  for (const entry of [undefined, { origin: 'own' }, { origin: 'told', quote: 'q' }, { origin: 'own', 'specialist-review': { outcome: 'cant-decide' } }, { origin: 'own', 'specialist-review': { outcome: 'needs-approval' } }]) assert.deepEqual(find(entry), []);
+test('only what the security specialist decided or agreed with needs it', () => {
+  for (const entry of [decided, { ...decided, specialist: 'Specialist agent: security' }, { ...decided, specialist: undefined }, { origin: 'told', quote: 'q', 'specialist-review': { specialist: 'security', outcome: 'agrees' } }, { origin: 'told', quote: 'q', 'specialist-review': { outcome: 'agrees' } }]) assert.deepEqual(find(entry).map((u) => u.ref), [ON]);
+  for (const entry of [{ ...decided, specialist: 'naming' }, { origin: 'told', quote: 'q', 'specialist-review': { specialist: 'naming', outcome: 'agrees' } }, { origin: 'told', quote: 'q', 'specialist-review': { specialist: 'security', outcome: 'decided' } }, undefined, { origin: 'own' }, { origin: 'told', quote: 'q' }, { origin: 'own', 'specialist-review': { outcome: 'cant-decide' } }, { origin: 'own', 'specialist-review': { outcome: 'needs-approval' } }]) assert.deepEqual(find(entry), []);
 });
 
 test('a check counts only for the wording and cases it was made on', () => {
@@ -61,14 +61,15 @@ test('the specialist that decided it cannot have checked its cases', () => {
 test('cases settled by the reviewer need their words', () => {
   const [{ of }] = find(decided);
   for (const over of [{}, { quote: '' }, { quote: '  ' }, { quote: null }, { quote: true }]) {
-    for (const by of ['reviewer', 'Reviewer', 'the reviewer', 'reviewer (dana)', 'test-adequacy, for the reviewer', 'the person', 'dana', 'Dana Example']) {
+    for (const by of ['reviewer', 'Reviewer', ' reviewer ', 'dana', 'Dana']) {
       const [left] = uncheckedCases(fixtureLoaded(), { [ON]: checked(of, { by, ...over }) }, WHO);
       assert.match(left?.why ?? 'none', /the reviewer.*no quote/, by);
     }
   }
   const all = (by, quote) => uncheckedCases(fixtureLoaded(), { [ON]: checked(of, { by, quote }) }, WHO);
   assert.deepEqual(all('dana', 'fine as they are'), []);
-  assert.match(all('bandana-tests')[0].why, /neither the reviewer nor a specialist/, 'a name that only holds the letters');
+  // a name that only holds the word or theirs is an agent's
+  for (const by of ['test-reviewer', 'spec-reviewer subagent', 'the reviewer', 'reviewer (dana)', 'reviewer, by an agent', 'the person', 'dana-tests', 'bandana']) assert.match(all(by, 'fine as they are')[0]?.why ?? 'none', /neither the reviewer nor a specialist/, by);
 });
 
 test("only the reviewer and the specialists their profile names can have checked cases", () => {

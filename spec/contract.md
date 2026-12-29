@@ -37,18 +37,18 @@ environment.
 Paths are inside the plan's folder, unless one says otherwise.
 
 - `plan`: `spec/solution-spec.yaml`, in the [solution spec
-  format](https://github.com/clarabstract/solution-planner/blob/v0.6/references/solution-spec-format.md).
+  format](https://github.com/clarabstract/solution-planner/blob/v0.8/references/solution-spec-format.md).
   It holds the components, what each owns and doesn't do, its
   requirements, who calls whom, the constraints and what is out. Until
   a new plan is approved it is `spec/solution-spec.draft.yaml`. There
   is [an
-  example](https://github.com/clarabstract/solution-planner/blob/v0.6/references/example-solution-spec.yaml).
+  example](https://github.com/clarabstract/solution-planner/blob/v0.8/references/example-solution-spec.yaml).
   @spec(partly: "spec-pipeline:requirements.integrations.problem-to-working-solution")
   @spec(partly: "spec-pipeline:requirements.approve.before-next-stage")
 - `requirement-files`: `spec/requirements/<activity>/<name>.feature`,
   one for each requirement, with its statement and its test cases, as
   the format says under [Requirement
-  files](https://github.com/clarabstract/solution-planner/blob/v0.6/references/solution-spec-format.md#requirement-files).
+  files](https://github.com/clarabstract/solution-planner/blob/v0.8/references/solution-spec-format.md#requirement-files).
   For a new plan they are `<name>.draft.feature` until approval, with
   the statement and no case. Only the planner, the person, whoever
   runs the cases, the test specialist and an agent that checks a
@@ -58,16 +58,16 @@ Paths are inside the plan's folder, unless one says otherwise.
 - `statements`: the wording of the requirements and never a case, as
   `<activity>.<name>: <statement>` lines. `list-statements` below
   prints it, and it is described with the [folder's
-  scripts](https://github.com/clarabstract/solution-planner/blob/v0.7/references/solution-spec-format.md#keeping-cases-out-of-later-work).
+  scripts](https://github.com/clarabstract/solution-planner/blob/v0.8/references/solution-spec-format.md#keeping-cases-out-of-later-work).
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
 - `slice`: one component's part of the plan, written into that
   component's package as `spec/plan/<solution>/`, in the format under
-  [Slices](https://github.com/clarabstract/solution-planner/blob/v0.6/references/solution-spec-format.md#slices).
+  [Slices](https://github.com/clarabstract/solution-planner/blob/v0.8/references/solution-spec-format.md#slices).
   `write-slice` below writes it.
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
   @spec(partly: "spec-pipeline:requirements.integrations.problem-to-working-solution")
 - `presentation`: `review/presentation.yaml`, in the [presentation
-  format](https://github.com/clarabstract/solution-planner/blob/v0.6/references/presentation-format.md):
+  format](https://github.com/clarabstract/solution-planner/blob/v0.8/references/presentation-format.md):
   how the plan is explained to the reviewer, and the notes on what
   they have to weigh. In a change made outside git it is
   `presentation.draft.yaml` until approval.
@@ -76,12 +76,12 @@ Paths are inside the plan's folder, unless one says otherwise.
 - `answers`: `review/answers.yaml`, the reviewer's verdicts and
   comments with what was done about each, and `review/ticks.yaml`, the
   requirements whose cases they have read, both in the [review answers
-  format](https://github.com/clarabstract/solution-planner/blob/v0.6/references/review-answers-format.md).
+  format](https://github.com/clarabstract/solution-planner/blob/v0.8/references/review-answers-format.md).
   The review page writes them; the skill adds what was done, and takes
   out an answer it has applied once the reviewer has seen that.
   @spec(partly: "spec-pipeline:requirements.review.decisions-kept")
 - `provenance`: `review/provenance.yaml`, in the [provenance
-  format](https://github.com/clarabstract/attention-rater/blob/v0.2/references/provenance-format.md):
+  format](https://github.com/clarabstract/attention-rater/blob/v0.4/references/provenance-format.md):
   where each item and note of the plan came from, and what was decided
   about it by whom.
   @spec(partly: "spec-pipeline:requirements.review.origin-shown")
@@ -92,7 +92,7 @@ Paths are inside the plan's folder, unless one says otherwise.
   of git from the start, and the rest on approval. They tell agents to
   leave the plan to this skill and its cases unread, and hold the
   commands for reading it without them, as [listed in the
-  format](https://github.com/clarabstract/solution-planner/blob/v0.7/references/solution-spec-format.md#keeping-cases-out-of-later-work).
+  format](https://github.com/clarabstract/solution-planner/blob/v0.8/references/solution-spec-format.md#keeping-cases-out-of-later-work).
   They stop no command from opening a case.
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
 
@@ -177,10 +177,10 @@ What it does with the person:
   @spec(partly: "spec-pipeline:requirements.approve.before-next-stage")
   @spec(partly: "spec-pipeline:requirements.review.security-goes-to-specialist")
 - `asks-for-case-review`: after approval it asks the reviewer to read
-  the test cases of each requirement rated Look, except those a
-  specialist settles, and to add any that are missing. Their tick
-  counts only for the wording and cases as they were then. All other
-  cases stay unreviewed drafts.
+  the test cases of each requirement rated Look, except those that
+  `security-cases-checked` covers, and to add any that are missing.
+  Their tick counts only for the wording and cases as they were then.
+  All other cases stay unreviewed drafts.
   @spec(partly: "spec-pipeline:requirements.approve.before-next-stage")
 - `says-when-ready`: it reports the plan as ready for later work only
   when it is approved, each case review it asked for is ticked as the
@@ -190,22 +190,24 @@ What it does with the person:
   @spec(partly: "spec-pipeline:requirements.test-cases.security-cases-checked")
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
 - `keeps-decisions`: the reviewer's answers and ticks, where each item
-  came from and the ratings are committed in the plan's repository,
-  before a review starts, each time answers are applied and on
-  approval, without anything else that is changed or staged. The
-  repository can be public, so what they say about something an open
-  finding names is held: git keeps the last committed version of it
-  until the finding is settled, as `reviewed-by-another-agent` says
-  for those of the plan's review. That covers notes on the item, and
-  whatever gives its reference. What the reviewer writes on the page
-  is held as well, until the skill has recorded what was done about
-  it. A weakness that an answer or a specialist's decision describes,
-  and that the plan doesn't fix yet, is recorded as open before the
-  commit. While any finding is open, or when nothing says that the
-  plan was reviewed, all other new words are committed only once an
-  agent that didn't write them has read them for a weakness that is
-  still there. What it isn't sure about stays out. The reviewer is
-  never asked to read them, and is told what is held. This is an
+  came from, the ratings and the list of small problems left are
+  committed in the plan's repository, before a review starts, each
+  time answers are applied and on approval, without anything else that
+  is changed or staged. The repository can be public, so what they say
+  about something an open finding names is held: git keeps the last
+  committed version of it until the finding is settled, as
+  `reviewed-by-another-agent` says for those of the plan's review.
+  That covers notes on the item, and whatever gives its reference.
+  What the reviewer writes on the page is held as well, until the
+  skill has recorded what was done about it. A weakness that an answer
+  or a specialist's decision describes, and that the plan doesn't fix
+  yet, is recorded as open before the commit. While any finding is
+  open, or when nothing says that the plan was reviewed, all other new
+  words are committed only once an agent that didn't write them has
+  read them for a weakness that is still there. What it isn't sure
+  about stays out, also once every finding is settled, until the plan
+  has fixed it or such an agent finds no weakness in it. The reviewer
+  is never asked to read them, and is told what is held. This is an
   agent's check, not a guarantee: what it misses stays in git for
   good. The plan's own files and the commit messages don't get this
   reading. If the records can't be committed, because the folder isn't
@@ -259,9 +261,10 @@ How the plan is checked:
   @spec(partly: "spec-pipeline:requirements.review.rounds-end")
 - `small-problems-wait`: a problem of low severity that isn't quick to
   fix can be left. It holds nothing up, is kept in
-  `review/logged-findings.yaml`, and is offered to the person once, in
-  one list. One that touches who can see or do what, or could lose
-  data, is never left. A weakness that is still open is kept in
+  `review/logged-findings.yaml`, which is committed as
+  `keeps-decisions` says, and is offered to the person once, in one
+  list. One that touches who can see or do what, or could lose data,
+  is never left. A weakness that is still open is kept in
   `review/open-weaknesses.yaml` instead, which git ignores.
   @spec(partly: "spec-pipeline:requirements.review.rounds-end")
   @spec(partly: "spec-pipeline:requirements.review.decisions-kept")
@@ -272,20 +275,21 @@ How the plan is checked:
   the skill does. The specialist works on copies without a test case,
   and never in the plan's folder. If the reviewer's profile says it
   decides alone, the reviewer isn't asked about the item. They are
-  when it hands one back, and nothing it says replaces their own
-  decision.
+  when it hands one back, whole or in part. Then a part that it
+  decided is shown to them as settled, and only their own words settle
+  the rest. Nothing it says replaces their own decision.
   @spec(partly: "spec-pipeline:requirements.review.security-goes-to-specialist")
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
-- `security-cases-checked`: the cases of every requirement that a
-  specialist decided or agreed with are checked before later work
-  starts, by an agent that didn't write the plan, the cases or the
-  component, and isn't that specialist. The skill corrects what it
+- `security-cases-checked`: the cases of every requirement that the
+  security specialist decided or agreed with are checked before later
+  work starts, by an agent that didn't write the plan, the cases or
+  the component, and isn't that specialist. The skill corrects what it
   finds weak, and has it look at most three times. Cases still weak
-  then go back to the specialist that decided the requirement, by name
-  only, to reword it or hand it to the person. The person is asked
-  about cases only when that happens, or when their profile doesn't
-  leave those cases to a test specialist: then what the check finds
-  goes to them, and the record quotes what they said.
+  then go back to that specialist, by name only, to reword it or hand
+  it to the person. The person is asked about cases only when that
+  happens, or when their profile doesn't leave those cases to a test
+  specialist: then what the check finds goes to them, or that it found
+  nothing, and the record quotes what they said.
   @spec(partly: "spec-pipeline:requirements.test-cases.security-cases-checked")
 - `learns-from-mistakes`: a rating the reviewer corrected, and a
   mistake found in something rated below Look, whether by a finding or
@@ -311,9 +315,9 @@ What happens after approval:
   the plan's own files, uncommitted until approved, after asking about
   any uncommitted work in them. Otherwise it is written as drafts
   beside them. So files in a folder in git can hold a change nobody
-  has approved, until it is committed. `write-slice` leaves such a
-  change out, and `list-statements` prints it and says so. A key taken
-  out is never used again.
+  has approved, until it is committed. `write-slice` and
+  `list-statements` leave such a change out. A key taken out is never
+  used again.
   @spec(partly: "spec-pipeline:requirements.integrations.wrong-plan-gets-fixed")
 - `reports-what-a-change-touches`: after a change it says which
   components need their contracts looked at again, which were held
@@ -337,9 +341,11 @@ What happens after approval:
   security specialist decided the requirement or agreed with it, and
   the reviewer's profile leaves those cases to a test specialist, the
   specialists settle it, and the person is told which of the three was
-  wrong. A wrong case or statement becomes a change to the plan. When
-  the code is wrong, the report says only which requirement isn't met
-  and how the outcome differs from its statement.
+  wrong. If the same requirement fails again after they found the code
+  wrong, the person decides. A wrong case or statement becomes a
+  change to the plan. When the code is wrong, the report says only
+  which requirement isn't met and how the outcome differs from its
+  statement.
   @spec(partly: "spec-pipeline:requirements.test-cases.person-settles-failures")
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
 - `keeps-cases-hidden`: it never puts a case in a slice, in a report
@@ -383,11 +389,14 @@ What its commands do:
   `list-requirement-statements.ps1`, with `-Component`. It needs
   nothing installed, except git when the folder is in a git
   repository. A requirement it can't read is named on stderr, without
-  quoting it, and left out. In a repository it prints what the files
-  say now. If that isn't what was last committed, or git can't tell, a
-  note on stderr says that it may not be approved yet. It exits 0 when
-  every statement asked for was printed, 2 when called wrongly, an
-  option it doesn't know or an empty key included, and 1 otherwise.
+  quoting it, and left out. When the plan is committed in git and its
+  approved files have uncommitted changes, which may not be approved,
+  it prints the plan as last committed, and a note on stderr says so.
+  If git can't read the repository, it prints nothing. If the plan's
+  folder isn't in the last commit, it prints what is on disk, and a
+  note says that. It exits 0 when every statement asked for was
+  printed, 2 when called wrongly, an option it doesn't know or an
+  empty key included, and 1 otherwise.
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
   @spec(partly: "spec-pipeline:requirements.setup.any-computer")
 - `write-slice`: `sh <folder>/scripts/slice-component.sh <component
@@ -420,16 +429,17 @@ What its commands do:
   @spec(partly: "spec-pipeline:requirements.test-cases.hidden-from-builders")
   @spec(partly: "spec-pipeline:requirements.review.security-goes-to-specialist")
 - `unchecked-cases`: `node <skill>/scripts/unchecked-cases.mjs
-  <folder>` lists on stdout, by name, each requirement a specialist
-  decided or agreed with whose cases haven't been checked as they are
-  now, and anything that could hide one. A check counts only when it
-  is recorded as made by the reviewer, by that word or by their name,
-  with a quote of what they said, or by a specialist that the
-  reviewer's profile names, other than the one that decided the
-  requirement. With none it prints a line starting `NONE LEFT`;
-  printing nothing means that it didn't run. It exits 0 with none
-  left, 1 with some, and 2 when it is called wrongly or can't read the
-  plan, its presentation or the record of where items came from.
+  <folder>` lists on stdout, by name, each requirement the security
+  specialist decided or agreed with whose cases haven't been checked
+  as they are now, and anything that could hide one. A check counts
+  only when it is recorded as made by the reviewer, by that word or
+  their name and nothing else, with a quote of what they said, or by a
+  specialist that the reviewer's profile names, other than the one
+  that decided the requirement. With none it prints a line starting
+  `NONE LEFT`; printing nothing means that it didn't run. It exits 0
+  with none left, 1 with some, and 2 when it is called wrongly or
+  can't read the plan, its presentation or the record of where items
+  came from.
   @spec(partly: "spec-pipeline:requirements.test-cases.security-cases-checked")
 - `unrated-items`: `node <skill>/scripts/unrated-items.mjs <folder>`
   prints a line, `<ref> [of <sum>]`, for each item and note of the
@@ -450,32 +460,35 @@ What its commands do:
   else. With the plan reviewed and nothing open, everything goes in at
   once, except what the reviewer wrote that has no outcome yet.
   Otherwise some written words wait to be read, as `keeps-decisions`
-  says.
-  `--show-verdicts` prints those words, puts them in
+  says. `--show-verdicts` prints those words, puts them in
   `review/shown-words.yaml`, which git ignores, and commits nothing.
-  It adds that file to the folder's `.gitignore` when an older
-  folder's doesn't have it, and leaves that change to be committed
-  with the plan. An entry taken out of the file stays uncommitted.
-  `--with-text` then commits what is still in it, if it reads as it
-  was shown and no finding has come in or changed since. It can't tell
-  whether anyone has read them, or who recorded that a finding is
-  settled: those are this skill's rules. It guards against slips, not
-  against someone set on getting words into git. The two can't be
-  given together. The records themselves are never changed.
-  A `HELD` line names an entry that is held, or how many in a file
-  wait to be read, and why. It never gives their words, a name that
-  isn't an item's reference included. A `NOTE` line says what to know
-  or do: that a file with something held mustn't be added to a commit
-  by hand, that the `.gitignore` was changed, or that
+  It adds a file of words that git should ignore to the folder's
+  `.gitignore` when an older folder's doesn't have it, and leaves that
+  change to be committed with the plan. An entry taken out of the file
+  stays uncommitted: the next run adds it to
+  `review/open-weaknesses.yaml`, which git ignores, and it is held
+  until it is taken out there. `--with-text` then commits what is
+  still in it, if it reads as it was shown and no finding has come in
+  or changed since. It can't tell whether anyone has read them, or who
+  recorded that a finding is settled: those are this skill's rules. It
+  guards against slips, not against someone set on getting words into
+  git. The two can't be given together. The records themselves are
+  never changed. A `HELD` line names an entry that is held, or how
+  many in a file wait to be read, and why. It never gives their words,
+  a name that isn't an item's reference included. A `NOTE` line says
+  what to know or do: that a file with something held mustn't be added
+  to a commit by hand, that the `.gitignore` was changed, or that
   `review/findings.yaml` was deleted since the last run, in which case
-  what it had open still holds. An `IGNORED` line names a record that
-  git's rules keep out. With `--show-verdicts`, an `OPEN` line gives
-  each unsettled finding of the review, what it is marked as, and the
-  sum that a decision on it or a confirmation is recorded with. The
-  last line starts `COMMITTED`, `UNCHANGED`, `SHOWN`, or `NO-HISTORY`
-  with the reason, and it exits 0. It exits 1 when it can't go on,
-  such as when a record or the findings can't be read, or a record has
-  an anchor, a tag or the same key twice, and 2 when called wrongly.
+  what it had open still holds until a review writes a new one, or
+  that an entry was added to the weaknesses. An `IGNORED` line names a
+  record that git's rules keep out. With `--show-verdicts`, an `OPEN`
+  line gives each unsettled finding of the review, what it is marked
+  as, and the sum that a decision on it or a confirmation is recorded
+  with. The last line starts `COMMITTED`, `UNCHANGED`, `SHOWN`, or
+  `NO-HISTORY` with the reason, and it exits 0. It exits 1 when it
+  can't go on, such as when a record or the findings can't be read, or
+  a record has an anchor, a tag or the same key twice, and 2 when
+  called wrongly.
   @spec(partly: "spec-pipeline:requirements.review.decisions-kept")
 - `review-server`: `node <skill>/scripts/review-server.mjs <folder>`
   serves the plan's review page, and its first line on stdout is

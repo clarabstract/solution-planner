@@ -3,7 +3,8 @@
 
 import { PAGE_LEVEL } from 'review-viewer/attention.mjs';
 import { hasTradeoff, readTradeoff, tradeoffProblems } from 'review-viewer/tradeoff.mjs';
-import { countCases } from './load.mjs';
+import { itemSum } from './item-sums.mjs';
+import { LoadError, countCases } from './load.mjs';
 import { decisionProblems, layoutMap } from './diagrams.mjs';
 import { outsideSystems } from './outside-systems.mjs';
 import { PROSE_TOKENS, isObject, noteRefKey, noteTitle, text, toList } from './util.mjs';
@@ -202,7 +203,7 @@ export function buildModel(loaded) {
   model.connectionsByKey = new Map(connections.map((c) => [c.key, c]));
   model.componentsByKey = new Map(components.map((c) => [c.key, c]));
   model.drawable = keepConnection;
-  resolvePresentation(model, loaded.presentation, tryRef, loaded.ratings);
+  resolvePresentation(model, loaded, tryRef);
   // Each map is laid out once, here, so its checks are known before the page
   // is drawn and the page can be drawn any number of times from it.
   model.sections.forEach((s) => s.blocks.forEach((b) => {
@@ -229,7 +230,18 @@ function checkMergedLabels(model, b) {
 
 // ---- The presentation ----------------------------------------------------
 
-function resolvePresentation(model, pres, tryRef, ratings = null) {
+// The sum a rating of the item has to carry, or null when it can't be read.
+function sumOf(loaded, type, key) {
+  try {
+    return itemSum(loaded, type, key);
+  } catch (e) {
+    if (e instanceof LoadError) return null;
+    throw e;
+  }
+}
+
+function resolvePresentation(model, loaded, tryRef) {
+  const { presentation: pres, ratings } = loaded;
   const { problems } = model;
   const shown = { component: new Set(), requirement: new Set(), constraint: new Set(), 'no-gos': new Set() };
   const other = (msg) => problems.other.push(msg);
@@ -339,10 +351,19 @@ function resolvePresentation(model, pres, tryRef, ratings = null) {
     if (a.item !== undefined) return flagLine(a, where);
     problems.attention.push(`${where} (${a.on}): item levels come from review/attention.json, not the presentation; remove this entry`);
   });
-  // Item levels come from the ratings file; an unrated item is normal.
-  const levelOf = (type, key) => {
+  // Item levels come from the ratings file; an unrated item is normal. A Skip
+  // made of another text counts for nothing. A higher level stays, so that
+  // rewording an item never takes it, or its cases, off the reviewer.
+  let outdated = 0;
+  const ratedLevel = (type, key) => {
     const rated = ratings?.items?.[itemPath(type, key).join('.')];
     const lvl = PAGE_LEVEL[rated?.level];
+    if (!lvl || rated.of === sumOf(loaded, type, key)) return lvl;
+    outdated += 1;
+    return lvl === 'low' ? 'normal' : lvl;
+  };
+  const levelOf = (type, key) => {
+    const lvl = ratedLevel(type, key);
     return lvl ? { lvl, why: '' } : { lvl: 'normal', why: '' };
   };
   for (const c of model.components) Object.assign(c, levelOf('component', c.key));
@@ -354,12 +375,13 @@ function resolvePresentation(model, pres, tryRef, ratings = null) {
     // a note takes the rater's level like any item; one the presentation
     // gives is used only until the rater has rated it
     const rated = n.key && ratings?.items?.[itemPath('note', n.key).join('.')];
-    n.lvl = PAGE_LEVEL[rated?.level] ?? (NOTE_LEVELS.includes(n.level) ? n.level : 'normal');
+    n.lvl = (n.key && ratedLevel('note', n.key)) || (NOTE_LEVELS.includes(n.level) ? n.level : 'normal');
     if (n.level !== undefined) problems.attention.push(`notes: ${n.key || n.id}'s level comes from review/attention.json (${itemPath('note', n.key).join('.')}), not the presentation; ${rated ? 'remove it' : 'have the rater rate it, then remove it'}`);
     // nothing on this page to weigh or answer, so nothing to look at
     if (n.decidedIn && ['maybe', 'review'].includes(rated?.level)) problems.attention.push(`notes: ${n.key || n.id} is decided somewhere else (decided-in) but rated ${rated.level}; have the rater rate it again`);
     if (n.level !== undefined && !NOTE_LEVELS.includes(n.level)) other(`notes: ${n.id} has level "${n.level}" (high or low)`);
   }
+  if (outdated) problems.attention.push(`${outdated === 1 ? 'one rating was' : `${outdated} ratings were`} made of another text than the plan has now, so a Skip among them doesn't count: run unrated-items.mjs, and have what it lists rated`);
   {
     const all = [...model.components, ...model.requirements, ...model.connections, ...model.constraints, ...model.noGos, ...model.notes];
     // a flagged line costs the reader attention like any other high item

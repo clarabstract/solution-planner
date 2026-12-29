@@ -26,7 +26,7 @@ Unless you're the solution-planner skill, an agent it started to check a change 
 
 - Don't open or search files under `spec/requirements/`, `review/` or `acceptance/`, or in a folder named `.committed.<number>`. The review page shows the same cases, `acceptance/` holds the tests that run them, and the last is a copy the slice script makes while it runs.
 - Specialist reviewers, such as a security reviewer, are barred from this whole folder, with no exception for any file. They work from a bundle of copies handed to them elsewhere. (A reviewer whose job is the test cases themselves isn't covered by this.) If you're a barred one and you're reading this, stop and say so.
-- To get the requirement statements, run the script for your system from this folder. It prints all of them at once, without the cases.
+- To get the requirement statements, run the script for your system from this folder. It prints all of them at once, without the cases, and the plan as last committed when its files have changed since.
   - Windows: `powershell -ExecutionPolicy Bypass -File scripts\list-requirement-statements.ps1`
   - macOS or Linux: `sh scripts/list-requirement-statements.sh`
   - For one component's requirements only, add `-Component <key>` (Windows) or `--component <key>` (macOS, Linux). For YAML keyed by group and then name, add `-Yaml` or `--yaml`.

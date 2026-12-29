@@ -33,11 +33,14 @@
 // is passed.
 
 import { existsSync, realpathSync } from 'node:fs';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as viewer from 'review-viewer/review-server.mjs';
 import { FileError } from 'review-viewer/review-files.mjs';
+import { LoadError } from './load.mjs';
 import adapter from './review-adapter.mjs';
 import { stampLegacyTicks } from './stamp-ticks.mjs';
+import { loadRated, unratedItems } from './unrated-items.mjs';
 
 export * from 'review-viewer/review-server.mjs';
 
@@ -45,7 +48,46 @@ export const startServer = (dir, opts = {}) => viewer.startServer(dir, { adapter
 export const reply = (dir, id, text, opts = {}) => viewer.reply(dir, id, text, { adapter, ...opts });
 export const outcome = (dir, address, text, opts = {}) => viewer.outcome(dir, address, text, { adapter, ...opts });
 export const markRevising = (dir, minutesFlag, opts = {}) => viewer.markRevising(dir, minutesFlag, { adapter, ...opts });
-export const markRevised = (dir, opts = {}) => viewer.markRevised(dir, { adapter, ...opts });
+
+// Ends a revision, unless the page would then show an item with a level made
+// of what it said before: the mark stays, and with it the version from before.
+export function markRevised(dir, opts = {}) {
+  const err = opts.err ?? ((line) => console.error(line));
+  try {
+    const loaded = loadRated(dir);
+    const left = loaded.ratings ? unratedItems(loaded) : []; // with no ratings the page shows no level
+    if (left.length) {
+      err(`Not ended: ${left.length} of the plan's items and notes have no rating made of what they say now, so the page still shows the version from before. Have them rated, then run this again:`);
+      for (const { ref } of left) err(`  ${ref}`);
+      return 1;
+    }
+  } catch (e) {
+    if (!(e instanceof LoadError)) throw e;
+    err(`Not ended: the revised plan can't be read, so the page still shows the version from before: ${String(e.message).split('\n')[0]}`);
+    return 1;
+  }
+  return viewer.markRevised(dir, { adapter, ...opts });
+}
+
+const revised = {
+  async run({ rest, flags, usage }) {
+    const [, dir] = rest;
+    if (!dir || rest.length > 2 || flags.minutes !== undefined) {
+      console.error(usage());
+      return 2;
+    }
+    if (!existsSync(dir) || adapter.check(path.resolve(dir))) {
+      console.error(existsSync(dir) ? adapter.check(path.resolve(dir)) : `${dir} doesn't exist`);
+      return 1;
+    }
+    try {
+      return markRevised(dir);
+    } catch (e) {
+      console.error(`Failed: ${e.message}`);
+      return 1;
+    }
+  },
+};
 
 const stampTicks = {
   valueFlags: ['as-of'],
@@ -74,7 +116,7 @@ const stampTicks = {
 // skill's folder.
 const startedAs = process.argv[1] && existsSync(process.argv[1]) ? realpathSync(process.argv[1]) : '';
 if (startedAs && import.meta.url === pathToFileURL(startedAs).href) {
-  viewer.runCli(process.argv, { adapter, commands: { 'stamp-ticks': stampTicks } }).then((code) => {
+  viewer.runCli(process.argv, { adapter, commands: { 'stamp-ticks': stampTicks, revised } }).then((code) => {
     if (code !== null) process.exitCode = code;
   });
 }

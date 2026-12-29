@@ -169,7 +169,7 @@ for (const shell of shells) {
     }
   });
 
-  test(`${shell.name}: uncommitted changes in a committed plan stay out of a slice, and are said with the statements`, { skip }, () => {
+  test(`${shell.name}: uncommitted changes in a committed plan stay out of a slice and of the statements, and both say so`, { skip }, () => {
     const { root, solution, pkg } = setUp();
     const git = gitIn(solution);
     const slice = () => shell.run('slice-component', [KEY, pkg], solution);
@@ -179,7 +179,9 @@ for (const shell of shells) {
     const clean = (what) => {
       const s = slice();
       assert.equal(s.status, 0, `${what}: ${s.stderr}`);
-      assert.doesNotMatch(s.stderr + statements().stderr, /uncommitted/, what);
+      const l = statements();
+      assert.doesNotMatch(s.stderr + l.stderr, /uncommitted/, what);
+      said = l.stdout;
     };
     const sliceFiles = () => {
       const dir = path.join(pkg, 'spec', 'plan', 'room-booking');
@@ -195,10 +197,14 @@ for (const shell of shells) {
       assert.deepEqual(readdirSync(solution).filter((name) => name.startsWith('.committed')), [], what);
       const l = statements();
       assert.equal(l.status, 0, l.stderr);
-      assert.match(l.stderr, /^Note: .*uncommitted changes/, what);
-      assert.notEqual(l.stdout, '');
+      assert.match(l.stderr, /^Note: .*uncommitted changes.*as last committed\r?\n$/, what);
+      assert.equal(l.stdout, said, what);
+      const own = shell.run('list-requirement-statements', [yaml, component, KEY], solution);
+      assert.equal(own.status, 0, own.stderr);
+      assert.equal(own.stdout.replaceAll('\r', ''), committed['spec/requirements.yaml'], what);
     };
     let committed;
+    let said;
     try {
       clean('outside git');
       git('init', '-q');
@@ -226,6 +232,7 @@ for (const shell of shells) {
       rmSync(spec);
       assert.equal(slice().status, 0);
       assert.deepEqual(sliceFiles(), committed, 'the spec gone from disk');
+      assert.equal(statements().stdout, said, 'the spec gone from disk');
       writeFileSync(spec, edited);
       const none = shell.run('slice-component', ['no-such-component', pkg], solution);
       assert.equal(none.status, 1);
@@ -243,7 +250,7 @@ for (const shell of shells) {
     }
   });
 
-  test(`${shell.name}: when git can't read its repository there is no slice, and the statements say so`, { skip }, () => {
+  test(`${shell.name}: when git can't read its repository there is no slice, and no statements either`, { skip }, () => {
     for (const [what, breakIt, env] of [
       ['an index it cannot read', (solution) => writeFileSync(path.join(solution, '.git', 'index'), 'not an index')],
       ['a repository of another account', () => {}, { GIT_TEST_ASSUME_DIFFERENT_OWNER: '1', GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1' }],
@@ -260,8 +267,9 @@ for (const shell of shells) {
         assert.match(s.stderr, /^Git can't read the repository.*No slice was written/, what);
         assert.deepEqual(readdirSync(at.pkg), [], what);
         const l = shell.run('list-requirement-statements', [], at.solution);
-        assert.equal(l.status, 0, l.stderr);
-        assert.match(l.stderr, /^Note: git can't read the repository.*may not be approved/, what);
+        assert.equal(l.status, 1, l.stderr);
+        assert.match(l.stderr, /^Git can't read the repository.*Nothing was printed/, what);
+        assert.equal(l.stdout, '', what);
       } finally {
         for (const name of Object.keys(env ?? {})) if (name in was) process.env[name] = was[name]; else delete process.env[name];
         rmSync(at.root, { recursive: true, force: true });
@@ -296,7 +304,10 @@ for (const shell of shells) {
         assert.match(s.stderr, /as last committed/, folder);
         assert.doesNotMatch(read(sliceOf(pkg)), UNAPPROVED, folder);
         assert.deepEqual(temporary(solution), [], folder);
-        assert.match(shell.run('list-requirement-statements', [], solution).stderr, /uncommitted changes/, folder);
+        const l = shell.run('list-requirement-statements', [], solution);
+        assert.match(l.stderr, /as last committed/, folder);
+        assert.notEqual(l.stdout, '', folder);
+        assert.doesNotMatch(l.stdout, UNAPPROVED, folder);
       } finally {
         rmSync(root, { recursive: true, force: true });
       }
