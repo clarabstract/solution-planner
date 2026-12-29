@@ -78,7 +78,7 @@ test('written words wait until they are shown, then are committed as shown', (t)
   const dir = plan(t, {
     [PROVENANCE]: { 'requirements.book.confirm': { origin: 'told', quote: 'QUOTED words', date: '2026-12-01' }, 'requirements.book.list': { origin: 'own' } },
     [RATINGS]: { version: 1, reviewer: 'someone', items: { 'requirements.book.confirm': { factors: { impact: { value: 'high', why: 'REASON given' } }, level: 'review' } } },
-    [ANSWERS]: { answers: [{ note: 'one', verdict: 'overrule', comment: 'COMMENTED here' }, { note: 'two', verdict: 'accept' }] },
+    [ANSWERS]: { answers: [{ note: 'one', verdict: 'overrule', comment: 'COMMENTED here', outcome: 'Done.' }, { note: 'two', verdict: 'accept' }] },
   });
   let r = run(dir);
   assert.equal(r.status, 0, r.stderr);
@@ -99,7 +99,7 @@ test('written words wait until they are shown, then are committed as shown', (t)
   assert.match(run(dir).stdout, /^HELD .*--show-verdicts/m);
 
   // changed since they were shown: that one waits again
-  write(dir, ANSWERS, { answers: [{ note: 'one', verdict: 'overrule', comment: 'EDITED since' }, { note: 'two', verdict: 'accept' }] });
+  write(dir, ANSWERS, { answers: [{ note: 'one', verdict: 'overrule', comment: 'EDITED since', outcome: 'Done.' }, { note: 'two', verdict: 'accept' }] });
   r = run(dir, '--with-text');
   assert.match(r.stdout, /^HELD review\/answers\.yaml 1 entry/m);
   assert.match(inGit(dir, PROVENANCE), /QUOTED/);
@@ -130,14 +130,14 @@ test('what an open finding names is held in every record, and git keeps the last
     'review/findings.yaml': NO_FINDINGS,
     [PROVENANCE]: { [item]: { origin: 'told', quote: 'BEFORE it' } },
     [RATINGS]: rating('BEFORE it'),
-    [ANSWERS]: { answers: [{ on: item, comment: 'BEFORE it' }] },
+    [ANSWERS]: { answers: [{ on: item, comment: 'BEFORE it', outcome: 'Done.' }] },
     [TICKS]: { ticks: [{ on: item, cases: 'reviewed', 'reviewed-hash': OLD }] },
   });
   commitAll(dir);
   write(dir, 'findings/hole.md', `It names \`${item}\`.\n`);
   write(dir, PROVENANCE, { [item]: { origin: 'told', quote: 'WEAKNESS now' }, 'solution-spec.components.billing': { origin: 'own' } });
   write(dir, RATINGS, rating('WEAKNESS now'));
-  write(dir, ANSWERS, { answers: [{ on: item, comment: 'WEAKNESS now' }, { note: 'free', verdict: 'accept' }] });
+  write(dir, ANSWERS, { answers: [{ on: item, comment: 'WEAKNESS now', outcome: 'Done again.' }, { note: 'free', verdict: 'accept' }] });
   write(dir, TICKS, { ticks: [{ on: item, cases: 'reviewed', 'reviewed-hash': 'NEWsum_NEWsum-34' }] });
   const shown = run(dir, '--show-verdicts');
   assert.doesNotMatch(shown.stdout, /WEAKNESS/);
@@ -152,7 +152,7 @@ test('what an open finding names is held in every record, and git keeps the last
   assert.equal(parse(inGit(dir, PROVENANCE))[item].quote, 'BEFORE it');
   assert.deepEqual(parse(inGit(dir, PROVENANCE))['solution-spec.components.billing'], { origin: 'own' });
   assert.equal(JSON.parse(inGit(dir, RATINGS)).items[item].factors.impact.why, 'BEFORE it');
-  assert.deepEqual(parse(inGit(dir, ANSWERS)).answers, [{ on: item, comment: 'BEFORE it' }, { note: 'free', verdict: 'accept' }]);
+  assert.deepEqual(parse(inGit(dir, ANSWERS)).answers, [{ on: item, comment: 'BEFORE it', outcome: 'Done.' }, { note: 'free', verdict: 'accept' }]);
   assert.equal(parse(inGit(dir, TICKS)).ticks[0]['reviewed-hash'], OLD);
   // the files themselves are left as they are
   assert.match(fs.readFileSync(path.join(dir, PROVENANCE), 'utf8'), /WEAKNESS/);
@@ -212,7 +212,7 @@ test('while anything is open, every new written word waits, whatever the finding
       'review/findings.yaml': NO_FINDINGS,
       [`findings/${id}.md`]: text,
       [PROVENANCE]: { 'requirements.book.confirm': { origin: 'own', added: 'WORDS' }, 'notes.b': { origin: 'own' } },
-      [ANSWERS]: { answers: [{ note: 'a', comment: 'WORDS too' }] },
+      [ANSWERS]: { answers: [{ note: 'a', comment: 'WORDS too', outcome: 'Done.' }] },
     });
     const r = run(dir);
     assert.match(r.stdout, /^HELD review\/provenance\.yaml 1 entry \(a finding is open: run --show-verdicts, have an agent that didn't write them/m, what);
@@ -256,7 +256,7 @@ test('a field that is meant to hold a value or a reference, and any name, can hi
 });
 
 test('a held entry whose name is no reference is not named', (t) => {
-  const dir = plan(t, { 'review/findings.yaml': reviewed([weak()]), [ANSWERS]: { answers: [{ on: 'requirements.book.confirm LEAK it is open', comment: 'x' }] } });
+  const dir = plan(t, { 'review/findings.yaml': reviewed([weak()]), [ANSWERS]: { answers: [{ on: 'requirements.book.confirm LEAK it is open', comment: 'x', outcome: 'Done.' }] } });
   const r = run(dir);
   assert.match(r.stdout, /^HELD review\/answers\.yaml an entry whose name isn't the reference of an item \(an open finding is about this\)$/m);
   assert.doesNotMatch(r.stdout, /LEAK/);
@@ -285,11 +285,38 @@ test('with a review on file and nothing open, everything is committed without a 
   const dir = plan(t, {
     'review/findings.yaml': NO_FINDINGS,
     [PROVENANCE]: '# a remark\nnotes.a:\n  origin: own\n  background: some words\nold.name: {origin: whatever}\n',
-    [ANSWERS]: { answers: [{ note: 'one', verdict: 'overrule', comment: 'a comment' }] },
+    [ANSWERS]: { answers: [{ note: 'one', verdict: 'overrule', comment: 'a comment', outcome: 'Done.' }] },
   });
   assert.match(run(dir).stdout, /^COMMITTED \w+ review\/provenance\.yaml review\/answers\.yaml\n$/);
   assert.match(inGit(dir, PROVENANCE), /a remark[^]*some words/);
   assert.equal(git(dir, 'status', '--porcelain'), '');
+});
+
+test('what the reviewer wrote waits until it is applied, whoever has read it and with nothing open', (t) => {
+  const item = 'requirements.book.confirm';
+  for (const said of [{ note: 'a', comment: 'WORDS' }, { note: 'a', verdict: 'overrule', comment: 'WORDS' }, { note: 'a', answer: 'WORDS' }, { on: item, missing: ['WORDS'] }, { on: item, comment: 'WORDS', outcome: ' ' }]) {
+    const what = JSON.stringify(said);
+    const dir = plan(t, { 'review/findings.yaml': NO_FINDINGS, [ANSWERS]: { answers: [said, { note: 'b', verdict: 'accept' }] }, [TICKS]: { ticks: [{ on: item, cases: 'reviewed', 'reviewed-hash': OLD }] } });
+    for (const args of said.verdict ? [[], ['--show-verdicts'], ['--with-text']] : [[]]) {
+      const r = run(dir, ...args);
+      assert.match(r.stdout, /^HELD review\/answers\.yaml (?:note: a|on: requirements\.book\.confirm) \(.*no outcome yet: apply it first\)$/m, what);
+      assert.doesNotMatch(r.stdout, /WORDS/, what);
+    }
+    assert.doesNotMatch(history(dir), /WORDS/, what);
+    assert.deepEqual(parse(inGit(dir, ANSWERS)).answers, [{ note: 'b', verdict: 'accept' }], what);
+    if (!said.verdict) continue;
+    assert.match(inGit(dir, TICKS), /reviewed/);
+    const applied = { ...said, outcome: 'Done.', resolved: '2026-12-01T10:00:00.000Z' };
+    write(dir, ANSWERS, { answers: [applied] });
+    assert.match(run(dir).stdout, /^COMMITTED/m, what);
+    // edited since: the page keeps the outcome of what it said before
+    const edited = { ...applied, comment: 'EDITED' };
+    write(dir, ANSWERS, { answers: [edited] });
+    assert.match(run(dir).stdout, /^HELD .*apply it first/m, what);
+    assert.doesNotMatch(history(dir), /EDITED/, what);
+    write(dir, ANSWERS, { answers: [{ ...edited, resolved: '2026-12-02T10:00:00.000Z' }] });
+    assert.match(run(dir).stdout, /^COMMITTED/m, what);
+  }
 });
 
 const about = { [PROVENANCE]: { 'requirements.book.confirm': { origin: 'own', added: 'WORDS' }, 'requirements.pay.once': { origin: 'own' } } };

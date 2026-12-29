@@ -197,18 +197,20 @@ What it does with the person:
   finding names is held: git keeps the last committed version of it
   until the finding is settled, as `reviewed-by-another-agent` says
   for those of the plan's review. That covers notes on the item, and
-  whatever gives its reference. A weakness that an answer or a
-  specialist's decision describes, and that the plan doesn't fix yet,
-  is recorded as open before the commit. While any finding is open, or
-  when nothing says that the plan was reviewed, all other new words
-  are committed only once an agent that didn't write them has read
-  them for a weakness that is still there. What it isn't sure about
-  stays out. The reviewer is never asked to read them, and is told
-  what is held. This is an agent's check, not a guarantee: what it
-  misses stays in git for good. The plan's own files and the commit
-  messages don't get this reading. If the records can't be committed,
-  because the folder isn't in git or its rules keep them out, the
-  person is told what has no history.
+  whatever gives its reference. What the reviewer writes on the page
+  is held as well, until the skill has recorded what was done about
+  it. A weakness that an answer or a specialist's decision describes,
+  and that the plan doesn't fix yet, is recorded as open before the
+  commit. While any finding is open, or when nothing says that the
+  plan was reviewed, all other new words are committed only once an
+  agent that didn't write them has read them for a weakness that is
+  still there. What it isn't sure about stays out. The reviewer is
+  never asked to read them, and is told what is held. This is an
+  agent's check, not a guarantee: what it misses stays in git for
+  good. The plan's own files and the commit messages don't get this
+  reading. If the records can't be committed, because the folder isn't
+  in git or its rules keep them out, the person is told what has no
+  history.
   @spec(partly: "spec-pipeline:requirements.review.decisions-kept")
 - `name-is-final`: the plan has a name in kebab-case, which other
   repositories use to refer to its items, as in
@@ -446,8 +448,9 @@ What its commands do:
 - `commit-records`: `node <skill>/scripts/commit-records.mjs <folder>`
   commits the review records named in `keeps-decisions` and nothing
   else. With the plan reviewed and nothing open, everything goes in at
-  once. Otherwise some written words wait to be read, as
-  `keeps-decisions` says.
+  once, except what the reviewer wrote that has no outcome yet.
+  Otherwise some written words wait to be read, as `keeps-decisions`
+  says.
   `--show-verdicts` prints those words, puts them in
   `review/shown-words.yaml`, which git ignores, and commits nothing.
   It adds that file to the folder's `.gitignore` when an older

@@ -16,6 +16,10 @@
 //   review/open-weaknesses.yaml, and what review/findings.yaml, the plan
 //   review's own, lists that isn't settled (see `settled` below), or lists as
 //   not checked: that review isn't finished.
+// - An answer with something the reviewer wrote in it (a comment, an answer, a
+//   missing case) is held until it has an outcome, which is written when it is
+//   applied: until then nobody may have read it. So is one whose words changed
+//   since the outcome that git has.
 // - While anything is open, all other new written words wait until an agent
 //   that didn't write them has read them. That agent also confirms what the
 //   planner marked a finding of the review as, which settles it. So the
@@ -361,6 +365,17 @@ function findingsOn(open, plan, name, { value, ref }) {
     || f.refs.some((r) => all.some((a) => about(r, a))));
 }
 
+// Whether an entry of the answers has words of the reviewer's that nobody has
+// said they dealt with: the page keeps an outcome when the comment is edited.
+const REVIEWER_WORDS = ['comment', 'answer', 'missing'];
+function unapplied(value, before) {
+  if (!isObject(value)) return false;
+  const said = (e) => REVIEWER_WORDS.map((k) => e?.[k] ?? null);
+  if (said(value).every((v) => v === null)) return false;
+  if (typeof value.outcome !== 'string' || !value.outcome.trim()) return true;
+  return Boolean(before?.outcome) && same([before.outcome, before.resolved], [value.outcome, value.resolved]) && !same(said(before), said(value));
+}
+
 // ---- What git gets -----------------------------------------------------------
 
 // The record's text with only the entries in `keep` (name -> value), in the
@@ -451,7 +466,8 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
       }
       const on = findingsOn(open, plan, name, entry);
       const confirmable = on.length > 0 && on.every((f) => f.mark);
-      const why = on.length > 0 && !(show && confirmable);
+      const toApply = file === ANSWERS && unapplied(entry.value, before?.value);
+      const why = toApply || (on.length > 0 && !(show && confirmable));
       const waits = (on.length || ((open.length || unknown) && hasWords(plan, name, entry)))
         && !(withText && same(read(file, name), entry.value));
       if (!why && !waits) {
@@ -460,7 +476,7 @@ export function commitRecords(folder, { message = MESSAGE, show = false, withTex
       }
       whole = false;
       if (before && name !== COMMENTS) keep.set(name, before.value);
-      if (why) notes.push(`HELD ${file} ${called(plan, name, entry)} (${confirmable ? `nobody has confirmed what a finding about this is marked: run --show-verdicts, and have ${READER} do it` : 'an open finding is about this'})`);
+      if (why) notes.push(`HELD ${file} ${called(plan, name, entry)} (${toApply ? 'the reviewer wrote something here that has no outcome yet: apply it first' : confirmable ? `nobody has confirmed what a finding about this is marked: run --show-verdicts, and have ${READER} do it` : 'an open finding is about this'})`);
       else {
         unread += 1;
         (toRead[file] ??= {})[name] = entry.value;
