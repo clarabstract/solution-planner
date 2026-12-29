@@ -65,7 +65,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { LEVEL_LABEL } from 'review-viewer/attention.mjs';
-import { OUTCOME_STATUSES, STATUSES, VERDICTS, contentHash, wordsSum } from 'review-viewer/review-files.mjs';
+import * as reviewFiles from 'review-viewer/review-files.mjs'; // whole: v0.43.0 has no wordsSum, and writes no words-of either
+import { OUTCOME_STATUSES, STATUSES, VERDICTS, contentHash } from 'review-viewer/review-files.mjs';
 import { decidesAlone, readProfile, resolveReviewer } from 'review-viewer/reviewer.mjs';
 import { specialistKey } from 'review-viewer/util.mjs';
 import { Lexer, parse, parseDocument, stringify } from 'yaml';
@@ -391,7 +392,7 @@ function unapplied(value, before) {
   const said = (e) => [...REVIEWER_WORDS.map((k) => e?.[k] ?? null), typed(e)];
   if (said(value).every((v) => v === null)) return false;
   if (typeof value.outcome !== 'string' || !value.outcome.trim()) return true;
-  if (typeof value['words-of'] === 'string') return value['words-of'] !== wordsSum(value);
+  if (typeof value['words-of'] === 'string') return value['words-of'] !== reviewFiles.wordsSum?.(value);
   return Boolean(before?.outcome) && same([before.outcome, before.resolved], [value.outcome, value.resolved]) && !same(said(before), said(value));
 }
 
