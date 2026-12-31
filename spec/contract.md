@@ -276,7 +276,9 @@ How the plan is checked:
   through, and no decision of theirs or a specialist's is overturned.
   A review after that reads only what changed. The summary names each
   fix taken as only wording. A change to a plan is reviewed the same
-  way, by itself.
+  way, without the rest of the plan. Small changes made at the same
+  time share one review, and a big or risky one is reviewed alone
+  first.
   @spec(partly: "spec-pipeline:requirements.review.rounds-end")
 - `small-problems-wait`: a problem of low severity that isn't quick to
   fix can be left. It holds nothing up, is kept in

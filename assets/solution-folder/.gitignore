@@ -3,6 +3,7 @@ review/index.html
 review/questions.yaml
 review/seen.yaml
 review/open-weaknesses.yaml
+review/half-finished-*.md
 review/findings.yaml
 review/findings-attention.json
 review/findings-provenance.yaml
