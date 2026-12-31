@@ -188,8 +188,8 @@ promises.reviewed-by-another-agent:
 promises.review-ends:
   origin: told
   quote: >-
-    "yes to all" on 2026-12-27, to three reviews at most; on 2026-12-29: "yes i think rather then a hard limit its better to have you take a step back and analyze (with a high end model) what's happening and act accordingly. The analysis should avoid wasting tokens but also try to get plan through if possible." "(this applies to all review types - plans and all components)"; to being asked only if the cause is theirs to decide or a medium or worse problem is still open: "yeah option A"
-  date: 2026-12-29
+    "yes to all" on 2026-12-27, to three reviews at most; on 2026-12-29: "yes i think rather then a hard limit its better to have you take a step back and analyze (with a high end model) what's happening and act accordingly. The analysis should avoid wasting tokens but also try to get plan through if possible." "(this applies to all review types - plans and all components)"; to being asked only if the cause is theirs to decide or a medium or worse problem is still open: "yeah option A"; on 2026-12-30, on small changes: "Parallel changes going into the same release get one review, if they're small. Big or risky ones are reviewed alone first. After fixes, only the fixes are re-reviewed."
+  date: 2026-12-30
   added: that three more rounds at most follow when it is nearly settled, and that nothing about who can see or do what, or about lost data, is left open
   specialist-review:
     specialist: security

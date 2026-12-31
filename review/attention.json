@@ -3,7 +3,7 @@
   "reviewer": "clara",
   "skill": "spec-component",
   "scope": "solution-planner",
-  "rated": "2026-12-31T07:48:11.476Z",
+  "rated": "2026-12-31T09:34:38.563Z",
   "items": {
     "arguments.request": {
       "factors": {
@@ -852,17 +852,17 @@
         "decided": {
           "value": "partly",
           "origin": "told",
-          "quote": "\"yes to all\" on 2026-12-27, to three reviews at most; on 2026-12-29: \"yes i think rather then a hard limit its better to have you take a step back and analyze (with a high end model) what's happening and act accordingly. The analysis should avoid wasting tokens but also try to get plan through if possible.\" \"(this applies to all review types - plans and all components)\"; to being asked only if the cause is theirs to decide or a medium or worse problem is still open: \"yeah option A\"",
-          "date": "2026-12-29",
-          "why": "The step back is theirs; three more rounds at most and the carve-out are added"
+          "quote": "\"yes to all\" on 2026-12-27, to three reviews at most; on 2026-12-29: \"yes i think rather then a hard limit its better to have you take a step back and analyze (with a high end model) what's happening and act accordingly. The analysis should avoid wasting tokens but also try to get plan through if possible.\" \"(this applies to all review types - plans and all components)\"; to being asked only if the cause is theirs to decide or a medium or worse problem is still open: \"yeah option A\"; on 2026-12-30, on small changes: \"Parallel changes going into the same release get one review, if they're small. Big or risky ones are reviewed alone first. After fixes, only the fixes are re-reviewed.\"",
+          "date": "2026-12-30",
+          "why": "The step back and batching are theirs; the further cap, open-problem carve-out and summary note are added"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The step back and when they are asked follow their words; security agreed the carve-out"
+          "why": "Follows their words; security agreed the carve-out"
         },
         "impact": {
           "value": "low",
-          "why": "A cap on extra rounds, easy to change"
+          "why": "Review counting rules, easy to change"
         },
         "leverage": {
           "value": "high",
@@ -870,7 +870,7 @@
         }
       },
       "specialist": null,
-      "of": "uQgo7RcSSICRVJEE",
+      "of": "-sryCni8FKJD_Ls0",
       "level": "skip",
       "route": "reviewer",
       "step": 4
