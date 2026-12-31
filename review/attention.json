@@ -3,7 +3,7 @@
   "reviewer": "clara",
   "skill": "spec-component",
   "scope": "solution-planner",
-  "rated": "2026-12-28T08:43:28.693Z",
+  "rated": "2026-12-31T07:48:11.476Z",
   "items": {
     "arguments.request": {
       "factors": {
@@ -26,7 +26,7 @@
         }
       },
       "specialist": null,
-      "of": "zN7LIMr0j5tGDl-r",
+      "of": "JN_HUugBXer0soHJ",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -52,7 +52,7 @@
         }
       },
       "specialist": null,
-      "of": "DEMc956oaBZz7i_z",
+      "of": "Tf3XA5OxgcMRGvGL",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -78,7 +78,7 @@
         }
       },
       "specialist": null,
-      "of": "mR_hAfzhCzYOfBgy",
+      "of": "GIryywgSLpx-YFYx",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -88,7 +88,7 @@
         "decided": {
           "value": "yes",
           "origin": "specialist",
-          "why": "The security specialist decided it, and it says no more"
+          "why": "The security specialist decided it as it is written"
         },
         "uncertainty": {
           "value": "low",
@@ -103,10 +103,10 @@
           "why": "Keeping cases from builders is for the security specialist"
         }
       },
-      "specialist": "security",
-      "of": "UN-lUQ6ZSw-9WAiC",
+      "specialist": null,
+      "of": "ul2VcAaMDYqRMhQa",
       "level": "skip",
-      "route": "specialist:security",
+      "route": "reviewer",
       "step": 1
     },
     "arguments.reviewer": {
@@ -130,7 +130,7 @@
         }
       },
       "specialist": null,
-      "of": "J4LuGK1Pv7wZQHnl",
+      "of": "ebaOJfkBCO9nwuo-",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -156,7 +156,7 @@
         }
       },
       "specialist": null,
-      "of": "gJW9WiRVRpkhzJD4",
+      "of": "2WcxAAPqlhLj2qtF",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -182,7 +182,7 @@
         }
       },
       "specialist": null,
-      "of": "sL-0n3ewcLYCCEPJ",
+      "of": "v36H2hoPel3wtFrr",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -208,7 +208,7 @@
         }
       },
       "specialist": null,
-      "of": "RjRAu5SGZTSqLjHj",
+      "of": "joy-wcLDiSDpb3ir",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -218,11 +218,11 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "The behaviour it serves is in the plan; the detail on record as added is the agent's own"
+          "why": "The plan asks for it; the file, its format and the draft name are the agent's own"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Format already in use, draft name keeps unapproved plans apart"
+          "why": "Format already in use, and the draft name keeps an unapproved plan apart"
         },
         "impact": {
           "value": "medium",
@@ -234,7 +234,7 @@
         }
       },
       "specialist": null,
-      "of": "-taKKzW7beEbmJBw",
+      "of": "EhvdyGfZNgJcoo3m",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -244,25 +244,26 @@
         "decided": {
           "value": "yes",
           "origin": "specialist",
-          "why": "The security specialist decided it, and it says no more"
+          "date": "2026-12-29",
+          "why": "The security specialist decided it as written, the list of who may open the files included"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Matches the format and the hidden-cases requirement"
+          "why": "Matches the hidden-cases requirement and the promise that keeps cases hidden"
         },
         "impact": {
           "value": "medium",
-          "why": "Who opens them protects holdout cases"
+          "why": "Who opens these files protects the holdout cases"
         },
         "leverage": {
           "value": "low",
           "why": "Who may see cases is for the security specialist"
         }
       },
-      "specialist": "security",
-      "of": "HynzTlzzy7dNrG_g",
+      "specialist": null,
+      "of": "5Ji6iVoDk9bNHQOP",
       "level": "skip",
-      "route": "specialist:security",
+      "route": "reviewer",
       "step": 1
     },
     "outputs.statements": {
@@ -286,7 +287,7 @@
         }
       },
       "specialist": null,
-      "of": "P7aUqNeNgP-waHUI",
+      "of": "jalgUQbXpOxmF00U",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -312,7 +313,7 @@
         }
       },
       "specialist": null,
-      "of": "r-PvqAIh_ZxPkYdR",
+      "of": "P5psCoh8TDsp-2oI",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -338,7 +339,7 @@
         }
       },
       "specialist": null,
-      "of": "VT3n_b-ToNnr7cFV",
+      "of": "lM0--KapelZ7lUq1",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -364,7 +365,7 @@
         }
       },
       "specialist": null,
-      "of": "GW2yS8wPfM1XUJ6U",
+      "of": "WAlIz0KrRbTQpmVX",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -390,7 +391,7 @@
         }
       },
       "specialist": null,
-      "of": "zIHZAKicow1KKBRE",
+      "of": "ZMi6mNOWMRK_IefQ",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -400,7 +401,7 @@
         "decided": {
           "value": "yes",
           "origin": "specialist",
-          "why": "The security specialist decided it, and it says no more"
+          "why": "The security specialist decided it as it is written"
         },
         "uncertainty": {
           "value": "low",
@@ -415,10 +416,10 @@
           "why": "Keeping cases unread is for the security specialist"
         }
       },
-      "specialist": "security",
-      "of": "t_a7gwGj_zXLFXdP",
+      "specialist": null,
+      "of": "31oyxSyq2wnAVydh",
       "level": "skip",
-      "route": "specialist:security",
+      "route": "reviewer",
       "step": 1
     },
     "promises.plans-and-stops": {
@@ -442,7 +443,7 @@
         }
       },
       "specialist": null,
-      "of": "w_z96MYGCIideQbO",
+      "of": "hPSSsfisEqqFaiBA",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -468,7 +469,7 @@
         }
       },
       "specialist": null,
-      "of": "eSvxLHHhxcSATXA2",
+      "of": "tr2GjQPFn-uE8Wsn",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -494,7 +495,7 @@
         }
       },
       "specialist": null,
-      "of": "5U4MZmVO_juULmBc",
+      "of": "qBzoYKgee-o2oEPc",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -520,7 +521,7 @@
         }
       },
       "specialist": null,
-      "of": "3l0nOTXSWoQFqGqa",
+      "of": "nQYqIeNErTV8Oj4j",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -528,29 +529,30 @@
     "promises.guesses-only-when-safe": {
       "factors": {
         "decided": {
-          "value": "yes",
+          "value": "partly",
           "origin": "told",
           "quote": "this should stick to the rules i specified earlier for spec-reviewer",
-          "why": "On record as the reviewer's own"
+          "date": "2026-12-27",
+          "why": "The quote only points to earlier rules, so it cannot show that each condition here is theirs"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The four things never guessed are stated, with the other way weighed"
+          "why": "Matches the requirement statements on guesses and on holding work only for Look"
         },
         "impact": {
           "value": "medium",
-          "why": "Decides what waits for the person; easy to change later"
+          "why": "Decides what goes ahead on a guess; easy to change later"
         },
         "leverage": {
           "value": "high",
-          "why": "What the person is asked is theirs"
+          "why": "What the person is and is not asked is theirs"
         }
       },
       "specialist": null,
-      "of": "Sz0PFIj_RNk1HMLf",
-      "level": "skip",
+      "of": "dF0nhv8ATh8-AzlL",
+      "level": "maybe",
       "route": "reviewer",
-      "step": 1
+      "step": 4
     },
     "promises.explains-on-a-page": {
       "factors": {
@@ -573,7 +575,7 @@
         }
       },
       "specialist": null,
-      "of": "9XwyTX6zb1pnm7cH",
+      "of": "k9iRuEdAoMwJiFh3",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -599,7 +601,7 @@
         }
       },
       "specialist": null,
-      "of": "ugmfr1Ak3Mxt1EuJ",
+      "of": "t8c_MgYSqVQwiPQ8",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -625,7 +627,7 @@
         }
       },
       "specialist": null,
-      "of": "ypyB0DXCCyuSzdv3",
+      "of": "U7PyDnUjAhbMcuB2",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -651,7 +653,7 @@
         }
       },
       "specialist": null,
-      "of": "yyNO7_pGf8vky1Mz",
+      "of": "b2uJn87d48-CJTjc",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -677,7 +679,7 @@
         }
       },
       "specialist": null,
-      "of": "v47cgelHzsZhJV54",
+      "of": "rNHyQVKa3w0SodbF",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -685,80 +687,82 @@
     "promises.waits-for-approval": {
       "factors": {
         "decided": {
-          "value": "yes",
+          "value": "partly",
           "origin": "told",
-          "quote": "yes to all",
-          "why": "On record as the reviewer's own"
+          "quote": "if its rated LOOK/HIGH yes pause, otehrwise continue / yes only for look like i asked for originally",
+          "date": "2026-12-29",
+          "why": "Pausing only on Look is theirs; the first version, Maybe items, changed cases and reviews are added"
         },
         "uncertainty": {
-          "value": "medium",
-          "why": "No requirement lets a plan change go ahead unapproved; the approve requirement speaks of contracts"
+          "value": "low",
+          "why": "Now agrees with the approval requirement statement and with their words"
         },
         "impact": {
           "value": "medium",
-          "why": "A specialist-settled change reaches later stages before the person sees it"
+          "why": "Changed cases and Maybe items reach later work before the person reads them"
         },
         "leverage": {
           "value": "high",
-          "why": "Whether anything changes without the person's approval is theirs"
+          "why": "What goes ahead without approval is theirs"
         }
       },
       "specialist": null,
-      "of": "IZjUSGaNPkP7Eqa-",
-      "level": "skip",
+      "of": "Lu4qEKMD33fZBnXg",
+      "level": "maybe",
       "route": "reviewer",
-      "step": 1
+      "step": 4
     },
     "promises.asks-for-case-review": {
       "factors": {
         "decided": {
-          "value": "yes",
+          "value": "partly",
           "origin": "told",
           "quote": "yes to all",
-          "why": "On record as the reviewer's own"
+          "date": "2026-12-27",
+          "why": "A bare yes; the security exclusion is recorded as added, stale ticks and unread drafts are not"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Stated plainly, with reading every case weighed"
+          "why": "Matches the statements, the reviewer profile and pausing only on Look"
         },
         "impact": {
-          "value": "high",
-          "why": "A weak case outside those read lets a mistake through unseen, at high stakes"
+          "value": "low",
+          "why": "Which cases are asked for is easy to change"
         },
         "leverage": {
           "value": "high",
-          "why": "Testing approach, a specialty, and what the reviewer reads"
+          "why": "Testing approach, and what the reviewer reads"
         }
       },
       "specialist": null,
-      "of": "NNv9wyuMHHIg5Fmo",
+      "of": "tWFy5V9EsniouRwG",
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 4
     },
     "promises.says-when-ready": {
       "factors": {
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "The behaviour it serves is in the plan; the detail on record as added is the agent's own"
+          "why": "The behaviour is in the plan; the three conditions and the new session are the agent's own"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Three conditions that each have a command or tick"
+          "why": "Each condition has a command or a tick, and the exception follows going ahead"
         },
         "impact": {
           "value": "medium",
-          "why": "Gates later work"
+          "why": "Decides when later work may start"
         },
         "leverage": {
-          "value": "medium",
-          "why": "Follows approvals already planned"
+          "value": "high",
+          "why": "When work may start, and what they must tick first, is theirs"
         }
       },
       "specialist": null,
-      "of": "4rlnEVczDeRCmGxo",
-      "level": "skip",
+      "of": "o2EkobfXFgVi-qJd",
+      "level": "maybe",
       "route": "reviewer",
       "step": 4
     },
@@ -767,11 +771,11 @@
         "decided": {
           "value": "yes",
           "origin": "specialist",
-          "why": "The security specialist decided it, and it says no more"
+          "why": "The security specialist decided it as it is written"
         },
         "uncertainty": {
-          "value": "medium",
-          "why": "Trusting an agent to clear words for a public repository is a real open trade"
+          "value": "low",
+          "why": "Settled by the specialist; the limit of an agent check is stated openly"
         },
         "impact": {
           "value": "high",
@@ -782,10 +786,10 @@
           "why": "What may become public about a weakness is for the security specialist"
         }
       },
-      "specialist": "security",
-      "of": "RYL_0tA7FCOCd6ha",
+      "specialist": null,
+      "of": "lSmx1JvsUUcztPQw",
       "level": "skip",
-      "route": "specialist:security",
+      "route": "reviewer",
       "step": 1
     },
     "promises.name-is-final": {
@@ -810,7 +814,7 @@
         }
       },
       "specialist": null,
-      "of": "ixzj0sUAEK2B2570",
+      "of": "C9AbSLVu4bGTfy2q",
       "level": "skip",
       "route": "reviewer",
       "step": 1
@@ -818,57 +822,58 @@
     "promises.reviewed-by-another-agent": {
       "factors": {
         "decided": {
-          "value": "yes",
-          "quote": "\"yes to all\" on 2026-12-27; on the early question, \"1 yes\" on 2026-12-28",
+          "value": "partly",
           "origin": "told",
-          "date": "2026-12-28",
-          "why": "The reviewer decided it"
+          "quote": "all good",
+          "date": "2026-12-29",
+          "why": "Their words cover review by another agent, the early question and other projects' parts; findings handling is added"
         },
         "uncertainty": {
-          "value": "medium",
-          "why": "The plan's independence requirement puts the review before the reviewer is asked, and this asks first"
+          "value": "low",
+          "why": "The limit is now their decision; reporting a problem to the owner is in the skill, not in this promise"
         },
         "impact": {
           "value": "medium",
-          "why": "A badly framed early question shapes much of the plan; the answer is reviewed later"
+          "why": "Callers cannot rely on a problem in another project's part being reported"
         },
         "leverage": {
           "value": "high",
-          "why": "Whether the person is asked before anything has been reviewed is theirs"
+          "why": "How far a plan review reaches is a design choice of theirs"
         }
       },
       "specialist": null,
-      "level": "skip",
+      "of": "QabGNjm8LworVveI",
+      "level": "maybe",
       "route": "reviewer",
-      "step": 1,
-      "of": "CooUrhRnwPAILJfG"
+      "step": 4
     },
     "promises.review-ends": {
       "factors": {
         "decided": {
-          "value": "yes",
+          "value": "partly",
           "origin": "told",
-          "quote": "yes to all",
-          "why": "On record as the reviewer's own"
+          "quote": "\"yes to all\" on 2026-12-27, to three reviews at most; on 2026-12-29: \"yes i think rather then a hard limit its better to have you take a step back and analyze (with a high end model) what's happening and act accordingly. The analysis should avoid wasting tokens but also try to get plan through if possible.\" \"(this applies to all review types - plans and all components)\"; to being asked only if the cause is theirs to decide or a medium or worse problem is still open: \"yeah option A\"",
+          "date": "2026-12-29",
+          "why": "The step back is theirs; three more rounds at most and the carve-out are added"
         },
         "uncertainty": {
           "value": "low",
-          "why": "The cap is stated and the other way weighed"
+          "why": "The step back and when they are asked follow their words; security agreed the carve-out"
         },
         "impact": {
-          "value": "medium",
-          "why": "What is left after three rounds goes to the person"
+          "value": "low",
+          "why": "A cap on extra rounds, easy to change"
         },
         "leverage": {
           "value": "high",
-          "why": "How much reaches the person is theirs"
+          "why": "How their work is reviewed"
         }
       },
       "specialist": null,
-      "of": "r1m7vhTb3ZD9st7Z",
+      "of": "uQgo7RcSSICRVJEE",
       "level": "skip",
       "route": "reviewer",
-      "step": 1
+      "step": 4
     },
     "promises.small-problems-wait": {
       "factors": {
@@ -879,7 +884,7 @@
         },
         "uncertainty": {
           "value": "low",
-          "why": "Follows the rounds-end requirement, with safety exceptions"
+          "why": "Follows the rounds-end statement; committing the list is under the specialist's decision on the records"
         },
         "impact": {
           "value": "low",
@@ -891,7 +896,7 @@
         }
       },
       "specialist": null,
-      "of": "EyBFgv1ayj3hMsAZ",
+      "of": "UNfX9VR9hmLiV8AV",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -901,7 +906,7 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "The behaviour it serves is in the plan; the detail on record as added is the agent's own"
+          "why": "The behaviour is in the plan; who runs it and how a split item is shown are on record as the agent's"
         },
         "uncertainty": {
           "value": "low",
@@ -917,7 +922,7 @@
         }
       },
       "specialist": null,
-      "of": "mnXsdSpBNNVAogVG",
+      "of": "Uf5wXO7CzKN3HtdK",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -926,25 +931,27 @@
       "factors": {
         "decided": {
           "value": "partly",
-          "origin": "own",
-          "why": "The behaviour it serves is in the plan; the detail on record as added is the agent's own"
+          "origin": "told",
+          "quote": "all good",
+          "date": "2026-12-29",
+          "why": "Little of it is in the confirmed list; the requirement and security carry the rest"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Follows the rater's rules for test specialists"
+          "why": "Follows the requirement and the step back they chose; security agreed"
         },
         "impact": {
           "value": "medium",
-          "why": "Weak security cases would pass unseen"
+          "why": "A weak case that slips through is not read by the person"
         },
         "leverage": {
-          "value": "medium",
-          "why": "The limits are the rater skill's to set"
+          "value": "high",
+          "why": "Automated testing approach, a specialty"
         }
       },
       "specialist": null,
-      "of": "xMCJ987jCY35h1kf",
-      "level": "skip",
+      "of": "IWtTAXkmA2Og39Ox",
+      "level": "maybe",
       "route": "reviewer",
       "step": 4
     },
@@ -969,7 +976,7 @@
         }
       },
       "specialist": null,
-      "of": "kDIVzNQDCock9VYH",
+      "of": "tvn-Z9C7xU8fuplV",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -995,7 +1002,7 @@
         }
       },
       "specialist": null,
-      "of": "9xJZ1uDvc-Fx7UJh",
+      "of": "z7dUZWtb0KPwz2EB",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -1021,7 +1028,7 @@
         }
       },
       "specialist": null,
-      "of": "PtNY5pXzAfuGEK5t",
+      "of": "TfZGsaZnPP_hL7_B",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -1029,18 +1036,19 @@
     "promises.changes-in-place": {
       "factors": {
         "decided": {
-          "value": "yes",
+          "value": "partly",
           "origin": "told",
-          "quote": "yes to the rest",
-          "why": "On record as the reviewer's own"
+          "quote": "if its rated LOOK/HIGH yes pause, otehrwise continue",
+          "date": "2026-12-29",
+          "why": "Going ahead on their words; leaving waiting changes out and the file handling are added"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Slices now refuse and statements warn while a change is uncommitted, and drafts are weighed as the other way"
+          "why": "Agrees with how a waiting change is left out elsewhere"
         },
         "impact": {
           "value": "medium",
-          "why": "Later stages could work from unapproved wording until it is approved or undone"
+          "why": "Later stages see only the committed plan while a change waits"
         },
         "leverage": {
           "value": "high",
@@ -1048,10 +1056,10 @@
         }
       },
       "specialist": null,
-      "of": "4e2d3RAInWzqEgGc",
-      "level": "skip",
+      "of": "keQwYS9_9hR6Zjig",
+      "level": "maybe",
       "route": "reviewer",
-      "step": 1
+      "step": 4
     },
     "promises.reports-what-a-change-touches": {
       "factors": {
@@ -1074,7 +1082,7 @@
         }
       },
       "specialist": null,
-      "of": "LI3SQsOiKVooXFPC",
+      "of": "mgphN-b24AjgzFIf",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -1100,7 +1108,7 @@
         }
       },
       "specialist": null,
-      "of": "TymYK15UY4qVPjaE",
+      "of": "0uWfWZ4H4HifZ1Nr",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -1110,23 +1118,23 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "The behaviour it serves is in the plan; the detail on record as added is the agent's own"
+          "why": "Follows its requirement; what is shown, repeat failures and test code are added"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Follows the failed-case requirement"
+          "why": "Each addition leans toward the person deciding; security agreed"
         },
         "impact": {
-          "value": "medium",
-          "why": "Sends a fix to the plan or the code"
+          "value": "low",
+          "why": "Mostly widens what reaches the person, easy to change"
         },
         "leverage": {
-          "value": "medium",
-          "why": "Already in the plan"
+          "value": "high",
+          "why": "Testing approach and what the person decides"
         }
       },
       "specialist": null,
-      "of": "q076m3Z0hAwsp1s9",
+      "of": "Z5PSPcjHBelGiIkh",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -1136,7 +1144,7 @@
         "decided": {
           "value": "yes",
           "origin": "specialist",
-          "why": "The security specialist decided it, and it says no more"
+          "why": "The security specialist decided it as it is written"
         },
         "uncertainty": {
           "value": "low",
@@ -1151,10 +1159,10 @@
           "why": "Who may see cases is for the security specialist"
         }
       },
-      "specialist": "security",
-      "of": "9VW800_4hzZa18NZ",
+      "specialist": null,
+      "of": "J3aNksqIjUSzor5Y",
       "level": "skip",
-      "route": "specialist:security",
+      "route": "reviewer",
       "step": 1
     },
     "promises.unattended-is-a-workflow": {
@@ -1178,7 +1186,7 @@
         }
       },
       "specialist": null,
-      "of": "d0vLE_JUhPt54OG0",
+      "of": "v7r8Q4BkyqOOSDDf",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -1204,7 +1212,7 @@
         }
       },
       "specialist": null,
-      "of": "hxO1d_YL0Gix0POs",
+      "of": "f99y_mtN2dPQb--F",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -1230,7 +1238,7 @@
         }
       },
       "specialist": null,
-      "of": "wcDD3GTw_7nHPyyz",
+      "of": "XKkMkfbuc4Qa5OJv",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -1240,11 +1248,11 @@
         "decided": {
           "value": "partly",
           "origin": "own",
-          "why": "The behaviour it serves is in the plan; the detail on record as added is the agent's own"
+          "why": "The statements require cases hidden; printing the last committed plan is the agent's own"
         },
         "uncertainty": {
           "value": "low",
-          "why": "Printing what the files say, with a warning, is stated plainly"
+          "why": "Matches the slice command"
         },
         "impact": {
           "value": "medium",
@@ -1252,11 +1260,11 @@
         },
         "leverage": {
           "value": "low",
-          "why": "Command details"
+          "why": "Command details; the choice about unapproved changes is rated at changes-in-place"
         }
       },
       "specialist": null,
-      "of": "PuAgHpPMTK7aOItq",
+      "of": "bWyrcNulHpxnEet2",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -1282,7 +1290,7 @@
         }
       },
       "specialist": null,
-      "of": "JRq-wuqR__BNp8E_",
+      "of": "ySsD_10Hb5JAurXL",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -1292,7 +1300,7 @@
         "decided": {
           "value": "yes",
           "origin": "specialist",
-          "why": "The security specialist decided it, and it says no more"
+          "why": "The security specialist decided it as it is written"
         },
         "uncertainty": {
           "value": "low",
@@ -1307,10 +1315,10 @@
           "why": "Keeping cases out of the copies is for the security specialist"
         }
       },
-      "specialist": "security",
-      "of": "gakcOVbvlJjiUSZ5",
+      "specialist": null,
+      "of": "YdrsrbO5BG4PEnn3",
       "level": "skip",
-      "route": "specialist:security",
+      "route": "reviewer",
       "step": 1
     },
     "promises.unchecked-cases": {
@@ -1322,7 +1330,7 @@
         },
         "uncertainty": {
           "value": "low",
-          "why": "Who counts as a checker is now stated"
+          "why": "Lists only the security specialist's requirements, as the statements say; security side agreed"
         },
         "impact": {
           "value": "medium",
@@ -1334,59 +1342,7 @@
         }
       },
       "specialist": null,
-      "of": "TpEy5_h1rA-P3tf9",
-      "level": "skip",
-      "route": "reviewer",
-      "step": 4
-    },
-    "promises.commit-records": {
-      "factors": {
-        "decided": {
-          "value": "yes",
-          "origin": "specialist",
-          "why": "The security specialist decided it, and it says no more"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Stated in full; the policy it carries out is rated at keeps-decisions"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "A fault would publish held words"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Holding words out of git is for the security specialist"
-        }
-      },
-      "specialist": "security",
-      "of": "-bdouw939xwcOJ8j",
-      "level": "skip",
-      "route": "specialist:security",
-      "step": 1
-    },
-    "promises.review-server": {
-      "factors": {
-        "decided": {
-          "value": "partly",
-          "origin": "own",
-          "why": "The behaviour it serves is in the plan; the detail on record as added is the agent's own"
-        },
-        "uncertainty": {
-          "value": "low",
-          "why": "Commands and first and last lines stated"
-        },
-        "impact": {
-          "value": "medium",
-          "why": "Callers wait on these lines"
-        },
-        "leverage": {
-          "value": "low",
-          "why": "Command details"
-        }
-      },
-      "specialist": null,
-      "of": "gnFqf8Z2HU_ULc_t",
+      "of": "95TBoBf6IfFunz4A",
       "level": "skip",
       "route": "reviewer",
       "step": 4
@@ -1412,7 +1368,59 @@
         }
       },
       "specialist": null,
-      "of": "mv93ocfVlh8taozv",
+      "of": "Er9qE9aRszjJUIaD",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 4
+    },
+    "promises.commit-records": {
+      "factors": {
+        "decided": {
+          "value": "yes",
+          "origin": "specialist",
+          "why": "The security specialist decided it as it is written"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Stated in full; the policy it carries out is rated at keeps-decisions"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "A fault would publish held words"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Holding words out of git is for the security specialist"
+        }
+      },
+      "specialist": null,
+      "of": "xk1eFjsFImV5fRSJ",
+      "level": "skip",
+      "route": "reviewer",
+      "step": 1
+    },
+    "promises.review-server": {
+      "factors": {
+        "decided": {
+          "value": "partly",
+          "origin": "own",
+          "why": "The behaviour it serves is in the plan; the detail on record as added is the agent's own"
+        },
+        "uncertainty": {
+          "value": "low",
+          "why": "Commands and first and last lines stated"
+        },
+        "impact": {
+          "value": "medium",
+          "why": "Callers wait on these lines"
+        },
+        "leverage": {
+          "value": "low",
+          "why": "Command details"
+        }
+      },
+      "specialist": null,
+      "of": "OD6RFvj5XJ93qcJj",
       "level": "skip",
       "route": "reviewer",
       "step": 4

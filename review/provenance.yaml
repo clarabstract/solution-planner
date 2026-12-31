@@ -1,18 +1,15 @@
 arguments.request:
   origin: own
   added: >
-    a rough description is enough, and with nothing to go on the
-    skill asks before reading anything
+    a rough description is enough, and with nothing to go on the skill asks before reading anything
 arguments.folder:
   origin: own
   added: >
-    the person picks the folder, one plan to a folder, and a
-    folder that already holds something is refused
+    the person picks the folder, one plan to a folder, and a folder that already holds something is refused
 arguments.change:
   origin: own
   added: >
-    the shape of a finding, that it is a file in findings/, and
-    that a change can also be asked for without one
+    the shape of a finding, that it is a file in findings/, and that a change can also be asked for without one
 arguments.failed-case:
   origin: specialist
   specialist: security
@@ -25,8 +22,7 @@ arguments.failed-case:
 arguments.reviewer:
   origin: own
   added: >
-    where the reviewer is looked for, in which order, and that the
-    person is asked once
+    where the reviewer is looked for, in which order, and that the person is asked once
 arguments.REVIEWER:
   origin: own
   added: >
@@ -38,23 +34,20 @@ arguments.REVIEWERS_ROOT:
 arguments.ATTENTION_RATER_DIR:
   origin: own
   added: >
-    the name of the variable, and the folder beside this one as
-    its default
+    the name of the variable, and the folder beside this one as its default
 outputs.plan:
   origin: own
   added: >
-    the file, its format, and the draft name that keeps an
-    unapproved plan apart
+    the file, its format, and the draft name that keeps an unapproved plan apart
 outputs.requirement-files:
   origin: specialist
   specialist: security
-  decision: "an agent that checks a change to the plan may open the requirement files too"
-  why: "the reviewer of a change is handed them with their cases, and specifies and builds nothing"
+  decision: "as written: an agent that checks a change to the plan, and the one that says why cases stay weak after three looks, may open the requirement files"
+  why: neither specifies nor builds anything
   checked:
-    - "SKILL.md: steps 7, 8 and 10"
-    - "SKILL.md: Revising a plan"
-    - "references/solution-spec-format.md"
-  date: 2026-12-27
+    - spec/contract.md
+    - SKILL.md
+  date: 2026-12-29
 outputs.statements:
   origin: own
   added: >
@@ -74,8 +67,7 @@ outputs.answers:
 outputs.provenance:
   origin: own
   added: >
-    that it is a file of its own in the plan's folder, in
-    attention-rater's format
+    that it is a file of its own in the plan's folder, in attention-rater's format
 outputs.folder-guards:
   origin: specialist
   specialist: security
@@ -89,8 +81,7 @@ outputs.folder-guards:
 promises.plans-and-stops:
   origin: own
   added: >
-    that the plan stands without the conversation, and that no
-    later stage is started
+    that the plan stands without the conversation, and that no later stage is started
 promises.stops-without-web-search:
   origin: own
   added: >
@@ -105,13 +96,11 @@ promises.stops-without-web-search:
 promises.sorts-the-whole-request:
   origin: own
   added: >
-    what can become of each part of a request, and that the
-    reviewer sees what was left out
+    what can become of each part of a request, and that the reviewer sees what was left out
 promises.asks-together:
   origin: own
   added: >
-    the numbered list, and that a question which could not change
-    the plan is not asked
+    the numbered list, and that a question which could not change the plan is not asked
 promises.guesses-only-when-safe:
   origin: told
   quote: "this should stick to the rules i specified earlier for spec-reviewer"
@@ -119,8 +108,7 @@ promises.guesses-only-when-safe:
 promises.explains-on-a-page:
   origin: own
   added: >
-    that the review happens on a page, what can be done there, and
-    what happens without one
+    that the review happens on a page, what can be done there, and what happens without one
 promises.splits-are-choices:
   origin: own
   added: >
@@ -128,63 +116,94 @@ promises.splits-are-choices:
 promises.choices-comparable:
   origin: own
   added: >
-    how often and how much a cost comes up, and that no
-    alternative is made up
+    how often and how much a cost comes up, and that no alternative is made up
 promises.lists-outside-systems:
   origin: own
   added: >
-    that each is a component with connections, and that another
-    agent looks for missing ones
+    that each is a component with connections, and that another agent looks for missing ones
 promises.shows-origin:
   origin: own
   added: >
-    that the reviewer's own words are kept with the day, and that
-    a specialist's decisions are told apart too
+    that the reviewer's own words are kept with the day, and that a specialist's decisions are told apart too
 promises.waits-for-approval:
   origin: told
-  quote: "yes to all"
-  date: 2026-12-27
+  quote: "if its rated LOOK/HIGH yes pause, otehrwise continue / yes only for look like i asked for originally"
+  date: 2026-12-29
+  added: "that the first version of a plan always waits, that Maybe items and changed cases stay to decide and hold nothing up, that the person is told, in the commit too, and that nothing goes ahead before its review and specialists are done"
+  specialist-review:
+    specialist: security
+    outcome: agrees
+    why: "nothing goes ahead while it waits for a specialist or a yes to a security change"
+    date: 2026-12-29
 promises.asks-for-case-review:
   origin: told
   quote: "yes to all"
   date: 2026-12-27
+  added: >
+    that only the cases of the security specialist's requirements are left out
 promises.says-when-ready:
   origin: own
+  title: "A plan is ready once every requested check is done"
+  gets: "Nothing gets built on a plan you haven't approved, or on test cases nobody has checked."
+  costs: "Later work waits until you've ticked each set of test cases the plan asked you to read, even after you approve the plan. You also open a new session to go on."
+  alternative:
+    text: "The plan is ready as soon as you approve it, and the test cases can be checked later."
+    gets: "Building starts sooner, by however long the ticks would have waited."
+    costs: "A weak test case may be found only after something was built and passed against it."
   added: >
     the three conditions, and the new session
 promises.keeps-decisions:
   origin: specialist
   specialist: security
-  decision: "an agent and not the person reads the words, a doubtful one stays out, and a weakness that an answer describes is recorded as open first"
-  why: "with nothing open, an answer that describes a weakness the review missed was committed at once"
+  decision: "as written: an agent and not the person reads the words, a doubtful one stays out, the reviewer's own words wait for their outcome, and small problems are kept the same way"
+  why: the contract calls it an agent's check and no guarantee
   checked:
-    - "scripts/commit-records.mjs"
-    - "SKILL.md: Review records"
-  date: 2026-12-27
+    - scripts/commit-records.mjs
+    - SKILL.md
+  date: 2026-12-29
 promises.name-is-final:
   origin: told
   quote: "yes to the rest"
   date: 2026-12-27
 promises.reviewed-by-another-agent:
   origin: told
-  quote: "\"yes to all\" on 2026-12-27; on the early question, \"1 yes\" on 2026-12-28"
-  date: 2026-12-28
-  title: "A big early question can be asked before the check"
-  gets: "You settle a question that much of the plan depends on before the rest is worked out, so the plan isn't built on a wrong guess."
-  costs: "Now and then you get a question that a second agent's check would have dropped."
+  quote: "\"yes to all\" on 2026-12-27; on the early question, \"1 yes\" on 2026-12-28; \"all good\" on 2026-12-29, to only the use of such a part being reviewed and its bugs always being reported there"
+  date: 2026-12-29
+  added: "that no review here covers a component that another project owns, so a problem inside one isn't looked for here"
+  title: "A plan's review skips components another project owns"
+  gets: "A review stays on your plan, and doesn't raise problems that only the other project can fix."
+  costs: "A problem inside such a component is found only by that project's own reviews. How your plan uses it is still reviewed."
   alternative:
-    text: "Every question waits until a second agent has checked the plan."
-    gets: "You are asked only what the check left standing."
-    costs: "The plan may have to be redone after your answer."
+    text: The review also reads each component the plan borrows from another project.
+    gets: A second look at those components.
+    costs: A longer review for each one, of work already reviewed where it is owned.
+  specialist-review:
+    specialist: security
+    outcome: agrees
+    why: what this plan hands the other component is still reviewed here, and the component itself in the project that owns it
+    checked:
+      - promises.reviewed-by-another-agent
+      - promises.specialist-decides
+    date: 2026-12-29
 promises.review-ends:
   origin: told
-  quote: "yes to all"
-  date: 2026-12-27
+  quote: >-
+    "yes to all" on 2026-12-27, to three reviews at most; on 2026-12-29: "yes i think rather then a hard limit its better to have you take a step back and analyze (with a high end model) what's happening and act accordingly. The analysis should avoid wasting tokens but also try to get plan through if possible." "(this applies to all review types - plans and all components)"; to being asked only if the cause is theirs to decide or a medium or worse problem is still open: "yeah option A"
+  date: 2026-12-29
+  added: that three more rounds at most follow when it is nearly settled, and that nothing about who can see or do what, or about lost data, is left open
+  specialist-review:
+    specialist: security
+    outcome: agrees
+    why: it names access and lost data, and protects decisions already made
+    checked:
+      - promises.review-ends
+      - promises.small-problems-wait
+      - promises.specialist-decides
+    date: 2026-12-29
 promises.small-problems-wait:
   origin: own
   added: >
-    the two files, what is never left, and that each problem is
-    offered once
+    the two files, what is never left, and that each problem is offered once
   title: "Small problems left in a plan are offered once"
   gets: "They hold nothing up, and you are not asked about the same ones again."
   costs: "One you pass over stays in the plan, and nobody raises it again. It is still in a list you can open."
@@ -195,14 +214,17 @@ promises.small-problems-wait:
 promises.specialist-decides:
   origin: own
   added: >
-    who runs the specialist, that it works on copies, and that the
-    reviewer's profile says which one decides alone
+    who runs the specialist, that it works on copies, and that the reviewer's profile says which one decides alone, and how an item that is partly the reviewer's is shown and settled
 promises.security-cases-checked:
-  origin: own
-  added: >
-    three looks at most, where cases still weak go, that the
-    person's words are recorded, and that the person is asked when
-    their profile names no test specialist for them
+  origin: told
+  quote: "all good"
+  date: 2026-12-29
+  added: "that what follows from the reviewer's part of a requirement is theirs, where cases still weak go, that the person's words are recorded, and that the person is asked when their profile names no test specialist for them"
+  specialist-review:
+    specialist: security
+    outcome: agrees
+    why: "the security specialist never sees a case"
+    date: 2026-12-29
 promises.learns-from-mistakes:
   origin: own
   added: >
@@ -210,16 +232,21 @@ promises.learns-from-mistakes:
 promises.holds-back-what-it-touches:
   origin: own
   added: >
-    what a finding that names no component does, and that the list
-    is given first
+    what a finding that names no component does, and that the list is given first
 promises.settles-findings:
   origin: own
   added: >
     who decides, and that the file is deleted either way
 promises.changes-in-place:
   origin: told
-  quote: "yes to the rest"
-  date: 2026-12-27
+  quote: "yes to the rest / if its rated LOOK/HIGH yes pause, otehrwise continue"
+  date: 2026-12-29
+  added: "that the statement script leaves a waiting change out too, that uncommitted work is asked about first, drafts outside git, and that a removed key is never used again"
+  specialist-review:
+    specialist: security
+    outcome: agrees
+    why: "a committed change that went ahead says so in its message"
+    date: 2026-12-29
 promises.reports-what-a-change-touches:
   origin: own
   added: >
@@ -230,23 +257,26 @@ promises.answers-later-stages:
     the two things a later stage can ask for
 promises.settles-failed-cases:
   origin: own
-  added: >
-    what the person is shown, that the profile has to leave the
-    cases to specialists, and what the report on wrong code says
+  added: |
+    what the person is shown, that the profile has to leave the cases to specialists, that a second failure goes to the person, where the first is kept, that what follows from the person's part is theirs, and what the report on wrong code says
+  specialist-review:
+    specialist: security
+    outcome: agrees
+    why: the test specialist sees the case, the security specialist only the statement
+    date: 2026-12-29
 promises.keeps-cases-hidden:
   origin: specialist
   specialist: security
-  decision: "it names every place that holds a case and every agent that is shown one, none of which specifies, builds or security-reviews a component"
-  why: "both lists left some out, and the rule itself is as strong as the requirement asks"
+  decision: "as written: it names every place that holds a case and every agent that is shown one, the one that says why cases stay weak after three looks included"
+  why: the lists agree, and none of those agents specifies, builds or security-reviews a component
   checked:
-    - "assets/solution-folder/scripts/slice-component.sh"
-    - "assets/solution-folder/scripts/slice-component.ps1"
-  date: 2026-12-27
+    - spec/contract.md
+    - SKILL.md
+  date: 2026-12-29
 promises.unattended-is-a-workflow:
   origin: own
   added: >
-    what counts as one, and the exception for a script already on
-    a schedule
+    what counts as one, and the exception for a script already on a schedule
 promises.says-where-it-runs:
   origin: own
   added: >
@@ -257,15 +287,12 @@ promises.plans-missed-and-half-done-runs:
     that the person is asked about both, and where the answers go
 promises.list-statements:
   origin: own
-  added: >
-    the command, its options, that it says when what it prints may
-    not be approved, and how it ends
+  added: >-
+    the command, its options, that it prints the plan as last committed and says so, or nothing when git can't read the repository, that a plan folder the last commit doesn't have is printed from disk with a note, and how it ends
 promises.write-slice:
   origin: own
   added: >
-    the command, what it refuses, that uncommitted changes to the
-    plan are left out, what happens when git can't tell, and how
-    it ends
+    the command, what it refuses, that uncommitted changes to the plan are left out, what happens when git can't tell, and how it ends
 promises.print-statements:
   origin: specialist
   specialist: security
@@ -277,23 +304,26 @@ promises.print-statements:
   date: 2026-12-27
 promises.unchecked-cases:
   origin: own
-  added: >
-    the command, its last line, how it ends, and who counts as a
-    checker: the reviewer, quoted, or a specialist their profile
-    names, other than the one that decided the requirement
+  added: |
+    the command, its last line, how it ends, and who counts as a checker: the reviewer, quoted, or a specialist their profile names, other than the one that decided the requirement; and that only the security specialist's requirements are listed
+  specialist-review:
+    specialist: security
+    outcome: agrees
+    why: a specialist without a name counts as security, which is the safe side
+    date: 2026-12-29
 promises.unrated-items:
   origin: own
   added: >
-    the command, what the sum is made of, that a rating of another
-    text counts for nothing, and how it ends
+    the command, what the sum is made of, that a rating of another text counts for nothing, and how it ends
 promises.commit-records:
   origin: specialist
   specialist: security
-  decision: "it says that it can't tell who read the words or settled a finding, and guards against slips, not intent"
-  why: "the command can be run straight after showing the words, and the record of a confirmation is a file the planner can write"
+  decision: "as written: an answer waits for its outcome, an entry taken out of the shown words is kept as an open weakness, and it says that it can't tell who read the words"
+  why: the contract calls it an agent's check and no guarantee
   checked:
-    - "scripts/commit-records.mjs"
-  date: 2026-12-27
+    - scripts/commit-records.mjs
+    - spec/contract.md
+  date: 2026-12-29
 promises.review-server:
   origin: own
   added: >
